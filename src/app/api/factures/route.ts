@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 import { logActivity } from "@/lib/activity-logger"
 import { errorResponse } from "@/lib/access"
+import { currentPerms } from "@/lib/current-perms"
+import { invoiceTransitionError } from "@/lib/invoice-lock"
 
 interface InvoiceLine {
   product_id: string | null
@@ -51,6 +53,8 @@ export async function POST(req: NextRequest)  {
     }
 
     if (requestedStatus !== "draft") {
+      const refused = invoiceTransitionError(await currentPerms(), "draft", requestedStatus)
+      if (refused) return NextResponse.json({ error: refused, id: invoice.id }, { status: 403 })
       const { error: stErr } = await db.from("invoices").update({ status: requestedStatus }).eq("id", invoice.id)
       // refused (e.g. goods not covered by stock nor by a recorded purchase): the invoice stays a draft, with the reason
       if (stErr) return NextResponse.json({ error: stErr.message, id: invoice.id }, { status: 409 })

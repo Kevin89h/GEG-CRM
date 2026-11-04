@@ -1,5 +1,6 @@
 import { createCompanyClient } from "@/lib/company"
 import { NextResponse } from "next/server"
+import { lockedInvoiceResponse } from "@/lib/invoice-lock"
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string; lineId: string }> }) {
   try {
@@ -17,6 +18,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     const { db } = await createCompanyClient()
+    const locked = await lockedInvoiceResponse(db, id)
+    if (locked) return locked
     // R1: link a free line of a DRAFT invoice to its catalogue sheet (designation, quantity and price unchanged)
     if (typeof body.product_id === "string" && body.product_id) {
       const { data: inv } = await db.from("invoices").select("status").eq("id", id).maybeSingle()
@@ -44,9 +47,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string; lineId: string }> }) {
   try {
-    const { lineId } = await params
+    const { id, lineId } = await params
     const { db } = await createCompanyClient()
-    const { error } = await db.from("invoice_lines").delete().eq("id", lineId)
+    const locked = await lockedInvoiceResponse(db, id)
+    if (locked) return locked
+    const { error } = await db.from("invoice_lines").delete().eq("id", lineId).eq("invoice_id", id)
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ success: true })

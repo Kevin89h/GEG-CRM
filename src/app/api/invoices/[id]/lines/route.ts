@@ -1,5 +1,6 @@
 import { createCompanyClient } from "@/lib/company"
 import { NextResponse } from "next/server"
+import { lockedInvoiceResponse } from "@/lib/invoice-lock"
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -8,6 +9,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { description, quantity, unit_price, discount, tva_rate, position } = body
 
     const { db } = await createCompanyClient()
+    const locked = await lockedInvoiceResponse(db, id)
+    if (locked) return locked
     // R1: a new line is created already linked to its catalogue sheet (designation and price of the sheet by default)
     let product: Record<string, unknown> | null = null
     if (typeof body.product_id === "string" && body.product_id) {
