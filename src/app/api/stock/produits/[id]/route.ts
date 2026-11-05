@@ -3,6 +3,7 @@ import { getSchemaFromRequest } from "@/lib/company"
 import { createSchemaClient } from "@/lib/supabase/admin"
 import { errorResponse, requireSchemaAccess } from "@/lib/access"
 import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, packagingError } from "@/lib/catalog-identity"
+import { hasPermission } from "@/lib/access"
 
 // Fields that make the identity of a sheet (A4 / A6): changing one of them re-runs the packaging and duplicate checks
 const IDENTITY = ["name", "brand", "product_type", "packaging", "packaging_other", "unit_id"]
@@ -78,6 +79,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       if ("unit_id" in update) update.unit_ids = update.unit_id ? [update.unit_id] : null
     }
 
+    // Purchase price and internal references need "produits.prix_achat" (D4); never returned without it
+    const seeBuy = await hasPermission("produits.prix_achat")
+    if (!seeBuy && ["buy_price", "buy_price_currency", "reference", "sku", "internal_notes"].some(k => k in update)) {
+      return NextResponse.json({ error: "Vos permissions ne permettent pas de modifier le prix d'achat ou les références internes" }, { status: 403 })
+    }
+
     const { data, error } = await db
       .from("products")
       .update(update)
@@ -86,7 +93,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .single()
 
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-    return NextResponse.json(data)
+    return NextResponse.json(seeBuy ? data : { ...data, buy_price: null, sku: null, internal_notes: null })
   } catch (err) {
     return errorResponse(err)
   }

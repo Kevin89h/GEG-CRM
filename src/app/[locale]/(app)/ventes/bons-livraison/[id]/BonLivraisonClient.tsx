@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Select"
 import { Modal } from "@/components/ui/Modal"
 import { formatDate } from "@/lib/utils"
 import { deliveryLineKind, suggestProducts } from "@/lib/delivery-rules"
+import { usePerms } from "@/components/PermissionsProvider"
 
 
 interface DNLine {
@@ -63,7 +64,7 @@ const statusConfig: Record<string, { label: string; color: string }> = {
 export default function BonLivraisonClient({ dn, lines: initialLines, warehouses: allWarehouses, locale, docSettings = {}, products = [], stock = [], remaining = {} }: Props) {
   const router = useRouter()
   // production role model: every user of the company may prepare, link and confirm a delivery note (as today)
-  const can = (k: string) => !!k
+  const { can } = usePerms()
   // GEG 24/11/2026: the user chooses the warehouse(s) of each line; nothing is chosen nor split automatically
   const warehouses = allWarehouses.filter(w => w.kind !== "direct")
   const directWarehouse = allWarehouses.find(w => w.kind === "direct") ?? null
