@@ -89,7 +89,8 @@ export default function DocumentsClient({ docs, focus, labels }: { docs: Doc[]; 
                     : <span className={d.lateDays ? "text-amber-700 font-medium" : "text-gray-500"}>{d.lateDays ? `En retard de ${d.lateDays} j` : "À déposer"}</span>}
                   {d.proofBy && <span className="block text-xs text-gray-400">{d.proofBy}, {formatDate(d.proofAt!)}</span>}
                 </td>
-                <td className="px-4 py-2 text-right">
+                <td className="px-4 py-2 text-right whitespace-nowrap">
+                  {d.type !== "BC" && <a className="inline-flex items-center px-3 py-1.5 mr-2 text-xs rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" href={`/api/stock/documents/${d.id}/pdf`} target="_blank" rel="noreferrer">Imprimer</a>}
                   {d.status === "a_signer" && (
                     <button disabled={busy === d.id} onClick={() => { target.current = d.id; fileRef.current?.click() }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50">
