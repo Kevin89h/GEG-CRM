@@ -1,9 +1,24 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 
+type CreditKind = "commercial" | "annulation" | "retour"
+
+/**
+ * D-A (décision GEG du 03/12/2026) : trois types d'avoir, aucun ne touche au stock.
+ * - commercial : mêmes lignes que la facture, en négatif (geste, erreur de prix) ; quantités à livrer inchangées ;
+ * - annulation : reprend seulement le reste à livrer de chaque ligne (libère la réservation) ;
+ * - retour     : plafonné au livré, déduction faite des avoirs de retour déjà émis ; la remise en stock se fait
+ *                séparément par un bon de retour client validé.
+ * Les plafonds sont aussi contrôlés par la base à l'émission (deux avoirs simultanés ne peuvent pas les dépasser).
+ */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { reason } = await req.json() as { reason?: string }
+  const body = await req.json() as { reason?: string; kind?: CreditKind }
+  const kind: CreditKind = body.kind ?? "commercial"
+  if (!["commercial", "annulation", "retour"].includes(kind)) {
+    return NextResponse.json({ error: "Type d'avoir invalide" }, { status: 400 })
+  }
+  const { reason } = body
   const { db } = await createCompanyClient()
 
   const { data: orig, error: origErr } = await db
@@ -20,18 +35,49 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: origLines } = await db
     .from("invoice_lines")
-    .select("description, quantity, unit_price, discount, position, tva_rate, product_id")
+    .select("id, description, quantity, unit_price, discount, position, tva_rate, product_id, line_type, print_on_pdf, print_on_delivery")
     .eq("invoice_id", id)
     .order("position")
 
+  // Quantités reprises par ligne selon le type d'avoir
+  let qtyFor: (lineId: string, invoiced: number) => number = (_l, invoiced) => invoiced
+  if (kind !== "commercial") {
+    const { data: deliv } = await db.from("invoice_line_delivery").select("invoice_line_id, delivered, remaining").eq("invoice_id", id)
+    const byLine = new Map((deliv ?? []).map(d => [d.invoice_line_id as string, d]))
+    const credited = new Map<string, number>()
+    if (kind === "retour") {
+      const { data: prev } = await db.from("invoices").select("id, invoice_lines(credit_of_line, quantity)")
+        .eq("credit_of", id).eq("credit_kind", "retour").in("status", ["sent", "partial", "paid"])
+      for (const inv of prev ?? []) for (const l of (inv.invoice_lines ?? []) as { credit_of_line: string | null; quantity: number }[]) {
+        if (l.credit_of_line) credited.set(l.credit_of_line, (credited.get(l.credit_of_line) ?? 0) + Math.abs(Number(l.quantity)))
+      }
+    }
+    qtyFor = (lineId) => {
+      const d = byLine.get(lineId)
+      if (!d) return 0   // service, remise ou commentaire : pas de marchandise à annuler ou retourner
+      return kind === "annulation" ? Number(d.remaining) : Math.max(Number(d.delivered) - (credited.get(lineId) ?? 0), 0)
+    }
+  }
+
+  const lines = (origLines ?? [])
+    .map(l => ({ l, q: l.line_type === "comment" ? 0 : qtyFor(l.id, Number(l.quantity)) }))
+    .filter(({ l, q }) => l.line_type === "comment" ? kind === "commercial" : q > 0)
+  if (!lines.some(({ l }) => l.line_type !== "comment")) {
+    return NextResponse.json({
+      error: kind === "annulation" ? "Rien à annuler : toute la marchandise de cette facture a été livrée."
+        : kind === "retour" ? "Rien à retourner : aucune quantité livrée qui ne soit déjà couverte par un avoir de retour."
+        : "Facture sans ligne",
+    }, { status: 400 })
+  }
+
+  // numbering unchanged from production (AVR-YYYY-MM-NNNN, count + 1): the numbering rework belongs to the general deployment
   const year = new Date().getFullYear()
   const month = String(new Date().getMonth() + 1).padStart(2, "0")
   const { count } = await db.from("invoices").select("*", { count: "exact", head: true }).ilike("number", "AVR-%")
-  const seq = String((count ?? 0) + 1).padStart(4, "0")
-  const number = `AVR-${year}-${month}-${seq}`
-
+  const number = `AVR-${year}-${month}-${String((count ?? 0) + 1).padStart(4, "0")}`
+  const kindLabel = { commercial: "Avoir commercial", annulation: "Annulation de marchandise non livrée", retour: "Retour de marchandise" }[kind]
   const noteText = [
-    `Avoir sur facture ${orig.number}`,
+    `${kindLabel} sur facture ${orig.number}`,
     reason ? `Motif : ${reason}` : null,
     orig.notes,
   ].filter(Boolean).join("\n")
@@ -46,29 +92,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       issue_date: new Date().toISOString().split("T")[0],
       due_date: orig.due_date ?? null,
       notes: noteText,
+      credit_of: id,
+      credit_kind: kind,
     }])
     .select("id")
     .single()
 
   if (cnErr || !creditNote) return NextResponse.json({ error: cnErr?.message ?? "Erreur création avoir" }, { status: 500 })
 
-  if (origLines && origLines.length > 0) {
-    const cnLines = origLines.map(l => ({
-      invoice_id: creditNote.id,
-      description: l.description,
-      quantity: -(Number(l.quantity)),
-      unit_price: Number(l.unit_price),
-      discount: Number(l.discount) || 0,
-      tva_rate: Number(l.tva_rate) || 0,
-      position: l.position,
-      product_id: l.product_id ?? null,
-    }))
+  const cnLines = lines.map(({ l, q }) => ({
+    invoice_id: creditNote.id,
+    description: l.description,
+    quantity: l.line_type === "comment" ? Number(l.quantity) : -q,
+    unit_price: Number(l.unit_price),
+    discount: Number(l.discount) || 0,
+    tva_rate: Number(l.tva_rate) || 0,
+    position: l.position,
+    product_id: l.product_id ?? null,
+    line_type: l.line_type ?? "product",
+    print_on_pdf: l.print_on_pdf !== false,
+    print_on_delivery: l.print_on_delivery === true,
+    credit_of_line: l.line_type === "comment" ? null : l.id,
+  }))
 
-    const { error: lineErr } = await db.from("invoice_lines").insert(cnLines)
-    if (lineErr) {
-      await db.from("invoices").delete().eq("id", creditNote.id)
-      return NextResponse.json({ error: lineErr.message }, { status: 500 })
-    }
+  const { error: lineErr } = await db.from("invoice_lines").insert(cnLines)
+  if (lineErr) {
+    await db.from("invoices").delete().eq("id", creditNote.id)
+    return NextResponse.json({ error: lineErr.message }, { status: 500 })
   }
 
   return NextResponse.json({ id: creditNote.id, number })

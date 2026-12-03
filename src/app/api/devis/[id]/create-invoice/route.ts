@@ -8,6 +8,7 @@ interface OrderLine {
   discount: number
   product_id?: string | null
   tva_exempt?: boolean | null
+  order_line_id?: string | null
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -63,8 +64,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (lines.length > 0) {
+    // AR-1 : chaque ligne de facture est rattachée à sa ligne de devis (même fiche produit), pour que la facture
+    // reprenne la réservation du devis sans la compter deux fois. Un identifiant étranger au devis est ignoré.
+    const { data: quoteLines } = await db.from("sales_order_lines").select("id, product_id").eq("order_id", id)
+    const quoteLine = new Map((quoteLines ?? []).map(q => [q.id as string, q.product_id as string | null]))
     const lineRows = lines.map((l, i) => ({
       invoice_id: invoice.id,
+      order_line_id: l.line_type !== "comment" && l.order_line_id && quoteLine.has(l.order_line_id)
+        && quoteLine.get(l.order_line_id) === (l.product_id ?? null) ? l.order_line_id : null,
       product_id: l.product_id ?? null,
       description: l.description,
       quantity: l.quantity,

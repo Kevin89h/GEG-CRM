@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { receptionNumber } from "@/lib/stock-numbers"
+import { nextReceptionNumber } from "@/lib/numbering"
 import { createSchemaClient } from "@/lib/supabase/admin"
 import { getCompanySchema } from "@/lib/company"
 import { errorResponse, requireSchemaAccess } from "@/lib/access"
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const r = await stockEngine<{ reception_id: string; number: string; status: string }>(db, "achat_receptionner", {
       p_order: id,
-      p_number: await receptionNumber(db),
+      p_number: await nextReceptionNumber(db),
       p_lines: lines.map(l => ({
         order_line_id: l.order_line_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price ?? 0),
         warehouse_id: l.warehouse_id ?? null, invoice_line_id: l.invoice_line_id ?? null, notes: l.notes ?? null,

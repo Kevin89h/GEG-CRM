@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { invoiceDeliveryNoteNumber } from "@/lib/stock-numbers"
+import { nextDeliveryNoteNumber } from "@/lib/numbering"
 import { createSchemaClient } from "@/lib/supabase/admin"
 import { getCompanySchema } from "@/lib/company"
 import { errorResponse, requireSchemaAccess } from "@/lib/access"
@@ -18,7 +18,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const access = await requireSchemaAccess(schema)
     const db = createSchemaClient(schema)
     const r = await stockEngine<{ id: string; number: string; reused: boolean }>(db, "livraison_preparer", {
-      p_invoice: id, p_number: await invoiceDeliveryNoteNumber(db), p_user: access.userId,
+      p_invoice: id, p_number: await nextDeliveryNoteNumber(db), p_user: access.userId,
     })
     if (!r.ok) return r.response
     // a free line of the invoice (no catalogue sheet) is copied « not linked »: it must be linked to its sheet on the

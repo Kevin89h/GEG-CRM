@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { quoteDeliveryNoteNumber } from "@/lib/stock-numbers"
+import { nextPartialDeliveryNoteNumber } from "@/lib/numbering"
 import { createSchemaClient } from "@/lib/supabase/admin"
 import { getCompanySchema } from "@/lib/company"
 import { errorResponse, requireSchemaAccess } from "@/lib/access"
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }, { status: 409 })
     }
 
-    const blNumber = await quoteDeliveryNoteNumber(db)
+    const blNumber = await nextPartialDeliveryNoteNumber(db)
     const { data: dn, error: dnError } = await db.from("delivery_notes")
       .insert([{ number: blNumber, order_id: id, status: "draft", user_id: access.userId, notes: notes ?? null }]).select("id, number").single()
     if (dnError || !dn) return NextResponse.json({ error: dnError?.message ?? "Impossible de créer le bon de livraison" }, { status: 400 })
@@ -68,15 +68,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const r = await stockEngine(db, "livraison_confirmer", { p_dn: dn.id, p_lines: [], p_user: access.userId })
     if (!r.ok) { await removeDraft(); return r.response }
 
-    // quote status from its lines (behaviour kept as before; ANO-002 is tracked separately)
-    const { data: allLines } = await db.from("sales_order_lines").select("quantity, qty_delivered, line_type").eq("order_id", id)
-    const goods = ((allLines ?? []) as { quantity: number; qty_delivered: number; line_type: string | null }[]).filter(l => l.line_type !== "comment")
-    if (goods.length) {
-      const all = goods.every(l => Number(l.qty_delivered ?? 0) >= Number(l.quantity ?? 0))
-      const any = goods.some(l => Number(l.qty_delivered ?? 0) > 0)
-      const newStatus = all ? "invoiced" : any ? "partial_delivery" : undefined
-      if (newStatus) await db.from("sales_orders").update({ status: newStatus }).eq("id", id)
-    }
+    // S-15 : le statut du devis ne change pas à la livraison (il reste « confirmé » jusqu'à sa facture). L'avancement
+    // de livraison est porté par les quantités livrées de ses lignes ; « partial_delivery » n'existe pas et « invoiced »
+    // sans facture faussait les réservations et les contrôles.
     return NextResponse.json({ deliveryNoteId: dn.id, number: dn.number })
   } catch (err) {
     return errorResponse(err)

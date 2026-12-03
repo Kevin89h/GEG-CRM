@@ -101,6 +101,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
   const [confirmModalOpen, setConfirmModalOpen] = useState(false)
   const [creditNoteModalOpen, setCreditNoteModalOpen] = useState(false)
   const [creditNoteReason, setCreditNoteReason] = useState("")
+  const [creditNoteKind, setCreditNoteKind] = useState<"commercial" | "annulation" | "retour">("commercial")
   const [creatingBL, setCreatingBL] = useState(false)
   const [creatingCreditNote, setCreatingCreditNote] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -482,7 +483,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
     const res = await fetch(`/api/invoices/${invoice.id}/credit-note`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: creditNoteReason || null }),
+      body: JSON.stringify({ reason: creditNoteReason || null, kind: creditNoteKind }),
     })
     const json = await res.json()
     setCreatingCreditNote(false)
@@ -1364,8 +1365,21 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
       <Modal open={creditNoteModalOpen} onClose={() => { setCreditNoteModalOpen(false); setCreditNoteReason("") }} title="Créer un avoir">
         <div className="space-y-4">
           <p className="text-sm text-gray-600">
-            Un avoir sera créé avec les mêmes lignes que la facture <strong>{invoice.number}</strong> en quantités négatives.
+            Un avoir brouillon sera créé sur la facture <strong>{invoice.number}</strong>. Aucun avoir ne modifie le stock.
           </p>
+          <fieldset className="space-y-2">
+            <legend className="block text-sm font-medium text-gray-700 mb-1">Type d&apos;avoir</legend>
+            {([
+              ["commercial", "Avoir commercial", "Geste ou erreur de prix : les quantités à livrer ne changent pas."],
+              ["annulation", "Annulation de marchandise non livrée", "Reprend les quantités restant à livrer : le reste à livrer diminue et la réservation est libérée."],
+              ["retour", "Retour de marchandise", "Plafonné aux quantités livrées. La remise en stock se fait par un bon de retour client validé, séparément."],
+            ] as const).map(([value, label, help]) => (
+              <label key={value} className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="radio" name="credit-kind" className="mt-1" checked={creditNoteKind === value} onChange={() => setCreditNoteKind(value)} />
+                <span><span className="font-medium text-gray-800">{label}</span><br /><span className="text-gray-500">{help}</span></span>
+              </label>
+            ))}
+          </fieldset>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Motif (optionnel)</label>
             <Input

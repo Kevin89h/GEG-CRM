@@ -262,3 +262,7 @@ insert into public.role_permissions (role, permission_key) values
 on conflict do nothing;
 -- AR-16 : jamais de valeur ni de coût pour un Commercial, même par permission individuelle (filtre de effective_permissions)
 update public.permission_catalog set grantable_to_sales_rep = false where key in ('stock.valeur', 'produits.prix_achat');
+
+-- AR-12 / AR-15 : espace PRIVÉ des justificatifs signés (lecture par lien temporaire émis par le serveur uniquement)
+insert into storage.buckets (id, name, public) values ('stock-justificatifs', 'stock-justificatifs', false)
+on conflict (id) do update set public = false;
