@@ -446,7 +446,7 @@ export default function NouveauMouvementClient({ warehouses, products, stockLeve
             {isLossType && form.valeur_unitaire && (
               <div className="flex justify-between">
                 <span className="text-gray-500">Valeur unitaire</span>
-                <span className="font-medium text-gray-900">{parseFloat(form.valeur_unitaire).toLocaleString("fr")} GNF</span>
+                <span className="font-medium text-gray-900">{parseFloat(form.valeur_unitaire).toLocaleString("fr")}</span>
               </div>
             )}
             {form.note && (
