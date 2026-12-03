@@ -71,6 +71,17 @@ begin
   end loop;
 end $do$;
 
+-- 3 bis. Ancien inventaire direct : rouvert
+do $do$
+declare s text;
+begin
+  foreach s in array array['geg_guinee', 'geg_singapore'] loop
+    if to_regprocedure(s || '.inventaire_valider(jsonb,uuid,text)') is not null then
+      execute format('grant execute on function %I.inventaire_valider(jsonb, uuid, text) to service_role', s);
+    end if;
+  end loop;
+end $do$;
+
 -- 4. Permissions ajoutées
 delete from public.user_permission_overrides where permission_key in ('stock.inventaire_valider', 'stock.retour_valider', 'stock.valeur_corriger', 'stock.retour_saisir');
 delete from public.role_permissions where permission_key in ('stock.inventaire_valider', 'stock.retour_valider', 'stock.valeur_corriger', 'stock.retour_saisir');

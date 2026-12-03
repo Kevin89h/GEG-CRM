@@ -821,6 +821,17 @@ begin
   end loop;
 end $$;
 
+-- AR-3 : l'ancien inventaire direct (ajustement immédiat, sans valideur distinct) est fermé dans la base
+do $do$
+declare s text;
+begin
+  foreach s in array array['geg_guinee', 'geg_singapore'] loop
+    if to_regprocedure(s || '.inventaire_valider(jsonb,uuid,text)') is not null then
+      execute format('revoke execute on function %I.inventaire_valider(jsonb, uuid, text) from service_role, public', s);
+    end if;
+  end loop;
+end $do$;
+
 -- -----------------------------------------------------------------------------------------------------------------
 -- AR-9 : permissions des nouvelles opérations (les validations sont réservées aux Admins et Super admins)
 -- -----------------------------------------------------------------------------------------------------------------

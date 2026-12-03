@@ -1,270 +1,215 @@
 "use client"
 
-import { useState, useMemo } from "react"
-import { useRouter } from "next/navigation"
-import { Save, Search, CheckCircle, AlertTriangle } from "lucide-react"
-import { getCompanyClientBrowser } from "@/lib/supabase/company-client-browser"
-import { useParams } from "next/navigation"
+import { useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import Link from "next/link"
+import { ClipboardList, AlertTriangle, CheckCircle, ArrowLeft, Search } from "lucide-react"
+import { Button } from "@/components/ui/Button"
+import { Select } from "@/components/ui/Select"
 import { usePerms } from "@/components/PermissionsProvider"
+import { stockOp } from "@/lib/stock-ops-client"
+import { formatDate } from "@/lib/utils"
 
-interface Product {
-  id: string
-  name: string
-  reference: string | null
-  /** false: deactivated product, listed only while it still holds stock */
-  is_active?: boolean
-  unit: { name: string } | null
+export interface Session {
+  id: string; number: string | null; warehouse: string; kind: string; period: string | null; scope: string; status: string
+  createdBy: string; createdAt: string; validatedBy: string | null; validatedAt: string | null
 }
-
-interface Warehouse {
-  id: string
-  name: string
+export interface CountRow {
+  productId: string; name: string; code: string | null; counted: number | null; recount: number | null
+  theoretical: number | null; justification: string | null; countedBy: string | null
 }
-
-interface Level {
-  product_id: string
-  warehouse_id: string
-  quantity: number
-}
-
 interface Props {
-  products: Product[]
-  warehouses: Warehouse[]
-  levels: Level[]
+  warehouses: { id: string; name: string }[]
+  products: { id: string; name: string; code: string | null }[]
+  sessions: Session[]
+  current: { session: Session; rows: CountRow[] } | null
+  missingMonthly: string[]
 }
 
-export default function InventaireClient({ products, warehouses, levels }: Props) {
+const STATUS: Record<string, { label: string; cls: string }> = {
+  comptage: { label: "Comptage en cours", cls: "bg-blue-50 text-blue-700" },
+  a_valider: { label: "À valider", cls: "bg-amber-50 text-amber-700" },
+  valide: { label: "Validé", cls: "bg-emerald-50 text-emerald-700" },
+  annule: { label: "Annulé", cls: "bg-gray-100 text-gray-500" },
+}
+
+export default function InventaireClient({ warehouses, products, sessions, current, missingMonthly }: Props) {
   const router = useRouter()
-  const params = useParams()
-  // Display only (D2): the page is reserved to "stock.inventaire", saving is checked again by the API;
-  // E5: the product reference is commercial, visible to everyone
+  const { locale } = useParams() as { locale: string }
   const { can } = usePerms()
-  const canSave = can("stock.inventaire")
-
-  // Build initial map: productId -> warehouseId -> quantity
-  const initialMap = useMemo(() => {
-    const map: Record<string, Record<string, number>> = {}
-    for (const p of products) map[p.id] = {}
-    for (const l of levels) {
-      if (!map[l.product_id]) map[l.product_id] = {}
-      map[l.product_id][l.warehouse_id] = l.quantity
-    }
-    return map
-  }, [products, levels])
-
-  const [values, setValues] = useState<Record<string, Record<string, string>>>(() => {
-    const map: Record<string, Record<string, string>> = {}
-    for (const p of products) {
-      map[p.id] = {}
-      for (const w of warehouses) {
-        map[p.id][w.id] = String(initialMap[p.id]?.[w.id] ?? 0)
-      }
-    }
-    return map
-  })
-
-  const [search, setSearch] = useState("")
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const canCount = can("stock.inventaire")
+  const canValidate = can("stock.inventaire_valider")
   const [error, setError] = useState<string | null>(null)
-  const [onlyNegative, setOnlyNegative] = useState(false)
+  const [busy, setBusy] = useState(false)
 
-  // Products whose recorded stock is negative in at least one warehouse (delivery with derogation)
-  const negativeIds = useMemo(() => {
-    const ids = new Set<string>()
-    for (const p of products) {
-      if (warehouses.some(w => (initialMap[p.id]?.[w.id] ?? 0) < 0)) ids.add(p.id)
-    }
-    return ids
-  }, [products, warehouses, initialMap])
+  // ouverture
+  const [wh, setWh] = useState(warehouses[0]?.id ?? "")
+  const [kind, setKind] = useState("mensuel")
+  const [scope, setScope] = useState("complet")
+  const [picked, setPicked] = useState<string[]>([])
+  const [pickSearch, setPickSearch] = useState("")
 
-  const filtered = useMemo(() =>
-    products.filter(p =>
-      (!onlyNegative || negativeIds.has(p.id)) && (
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.reference ?? "").toLowerCase().includes(search.toLowerCase()))
-    ), [products, search, onlyNegative, negativeIds])
+  // saisie
+  const [values, setValues] = useState<Record<string, { counted: string; recount: string; justification: string }>>(() =>
+    Object.fromEntries((current?.rows ?? []).map(r => [r.productId, {
+      counted: r.counted == null ? "" : String(r.counted), recount: r.recount == null ? "" : String(r.recount), justification: r.justification ?? "",
+    }])))
+  const [search, setSearch] = useState("")
 
-  // Count modified cells
-  const changedCount = useMemo(() => {
-    let count = 0
-    for (const p of products) {
-      for (const w of warehouses) {
-        const newVal = parseFloat(values[p.id]?.[w.id] ?? "0") || 0
-        const oldVal = initialMap[p.id]?.[w.id] ?? 0
-        if (newVal !== oldVal) count++
-      }
-    }
-    return count
-  }, [values, products, warehouses, initialMap])
-
-  function setValue(productId: string, warehouseId: string, val: string) {
-    setValues(prev => ({
-      ...prev,
-      [productId]: { ...prev[productId], [warehouseId]: val },
-    }))
-    setSaved(false)
+  const go = (id?: string) => router.push(`/${locale}/stock/inventaire${id ? `?session=${id}` : ""}`)
+  async function run(action: string, data: Record<string, unknown>, after?: (d: Record<string, unknown>) => void) {
+    setBusy(true); setError(null)
+    const r = await stockOp(action, data)
+    setBusy(false)
+    if (!r.ok) { setError(r.error); return false }
+    after?.(r.data); router.refresh(); return true
   }
 
-  async function handleSave() {
-    setSaving(true)
-    setError(null)
-
-    const { supabase } = getCompanyClientBrowser()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setError("Non authentifié"); setSaving(false); return }
-
-    const adjustments: { product_id: string; warehouse_id: string; newQuantity: number; currentQuantity: number }[] = []
-    for (const p of products) {
-      for (const w of warehouses) {
-        const newQty = parseFloat(values[p.id]?.[w.id] ?? "0") || 0
-        const oldQty = initialMap[p.id]?.[w.id] ?? 0
-        if (newQty !== oldQty) {
-          adjustments.push({ product_id: p.id, warehouse_id: w.id, newQuantity: newQty, currentQuantity: oldQty })
-        }
-      }
-    }
-
-    if (adjustments.length === 0) {
-      setSaving(false)
-      setSaved(true)
-      return
-    }
-
-    const res = await fetch("/api/inventaire/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adjustments, user_id: user.id }),
-    })
-    const json = await res.json()
-    if (!res.ok) {
-      setError(json.error ?? "Erreur lors de la sauvegarde")
-      setSaving(false)
-      return
-    }
-
-    setSaving(false)
-    setSaved(true)
-    router.refresh()
-    const locale = params.locale as string
-    setTimeout(() => router.push(`/${locale}/stock`), 1200)
+  // ------------------------------------------------------------------ liste et ouverture
+  if (!current) {
+    const pickList = products.filter(p => `${p.name} ${p.code ?? ""}`.toLowerCase().includes(pickSearch.toLowerCase())).slice(0, 50)
+    return (
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Inventaires</h1>
+          <p className="text-sm text-gray-500 mt-0.5">Comptage à l&apos;aveugle, puis validation par un Admin autre que la personne qui a compté. Le stock n&apos;est ajusté qu&apos;à la validation.</p>
+        </div>
+        {missingMonthly.length > 0 && (
+          <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-800 text-sm">
+            <AlertTriangle className="w-4 h-4 mt-0.5" />
+            <span>Inventaire mensuel non validé ce mois-ci : <strong>{missingMonthly.join(", ")}</strong>.</span>
+          </div>
+        )}
+        {canCount && (
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
+            <h2 className="font-semibold text-gray-800">Ouvrir un inventaire</h2>
+            <div className="grid grid-cols-3 gap-3">
+              <Select label="Dépôt" value={wh} onChange={e => setWh(e.target.value)} options={warehouses.map(w => ({ value: w.id, label: w.name }))} />
+              <Select label="Type" value={kind} onChange={e => setKind(e.target.value)} options={[{ value: "mensuel", label: "Mensuel (obligatoire)" }, { value: "intermediaire", label: "Intermédiaire" }]} />
+              <Select label="Périmètre" value={scope} onChange={e => setScope(e.target.value)} options={[{ value: "complet", label: "Tout le dépôt" }, { value: "partiel", label: "Produits choisis" }]} />
+            </div>
+            {scope === "partiel" && (
+              <div className="space-y-2">
+                <input className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" placeholder="Rechercher un produit…" value={pickSearch} onChange={e => setPickSearch(e.target.value)} />
+                <div className="max-h-48 overflow-auto border border-gray-100 rounded-lg divide-y">
+                  {pickList.map(p => (
+                    <label key={p.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+                      <input type="checkbox" checked={picked.includes(p.id)} onChange={e => setPicked(x => e.target.checked ? [...x, p.id] : x.filter(i => i !== p.id))} />
+                      <span className="text-gray-400 w-24">{p.code}</span>{p.name}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-500">{picked.length} produit(s) choisi(s)</p>
+              </div>
+            )}
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <Button disabled={busy || !wh} onClick={() => run("inventaire.ouvrir", { warehouse_id: wh, kind, scope, products: scope === "partiel" ? picked : null },
+              d => go(d.session_id as string))}>Ouvrir la session de comptage</Button>
+          </div>
+        )}
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
+              <th className="text-left px-4 py-2">PV</th><th className="text-left px-4 py-2">Dépôt</th><th className="text-left px-4 py-2">Type</th>
+              <th className="text-left px-4 py-2">Ouvert</th><th className="text-left px-4 py-2">Validé par</th><th className="text-left px-4 py-2">Statut</th>
+            </tr></thead>
+            <tbody className="divide-y divide-gray-50">
+              {sessions.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-400">Aucun inventaire</td></tr>}
+              {sessions.map(s => (
+                <tr key={s.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => go(s.id)}>
+                  <td className="px-4 py-2 font-medium">{s.number ?? "—"}</td>
+                  <td className="px-4 py-2">{s.warehouse}</td>
+                  <td className="px-4 py-2">{s.kind === "mensuel" ? `Mensuel ${s.period ?? ""}` : "Intermédiaire"}{s.scope === "partiel" ? " (partiel)" : ""}</td>
+                  <td className="px-4 py-2">{formatDate(s.createdAt)} — {s.createdBy}</td>
+                  <td className="px-4 py-2">{s.validatedBy ? `${s.validatedBy}, ${formatDate(s.validatedAt!)}` : "—"}</td>
+                  <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${STATUS[s.status]?.cls}`}>{STATUS[s.status]?.label ?? s.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
   }
+
+  // ------------------------------------------------------------------ session
+  const { session, rows } = current
+  const counting = session.status === "comptage"
+  const reviewing = session.status === "a_valider"
+  const shown = rows.filter(r => `${r.name} ${r.code ?? ""}`.toLowerCase().includes(search.toLowerCase()))
+  const missing = rows.filter(r => (values[r.productId]?.counted ?? "") === "").length
+  const final = (r: CountRow) => { const v = values[r.productId]; return v?.recount !== "" && v?.recount != null ? Number(v.recount) : r.counted }
+  const gaps = rows.filter(r => r.theoretical != null && final(r) !== r.theoretical)
+  const unjustified = gaps.filter(r => !(values[r.productId]?.justification ?? "").trim()).length
+
+  const saveCounts = () => run("inventaire.compter", {
+    session_id: session.id,
+    counts: rows.map(r => ({ product_id: r.productId, counted: values[r.productId]?.counted, recount: values[r.productId]?.recount, justification: values[r.productId]?.justification })),
+  })
+  const set = (id: string, k: "counted" | "recount" | "justification", v: string) => setValues(x => ({ ...x, [id]: { ...x[id], [k]: v } }))
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="max-w-6xl mx-auto space-y-4">
+      <Link href={`/${locale}/stock/inventaire`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800"><ArrowLeft className="w-4 h-4" /> Inventaires</Link>
+      <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Ajustement inventaire</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Modifiez les quantités directement dans le tableau puis enregistrez</p>
+          <h1 className="text-xl font-bold text-gray-900">{session.number ?? "Inventaire"} — {session.warehouse}</h1>
+          <p className="text-sm text-gray-500">{session.kind === "mensuel" ? `Mensuel ${session.period ?? ""}` : "Intermédiaire"} · ouvert par {session.createdBy} le {formatDate(session.createdAt)}</p>
         </div>
-        {canSave && (
-        <button
-          onClick={handleSave}
-          disabled={saving || changedCount === 0}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
-        >
-          {saved ? <CheckCircle className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-          {saved ? "Enregistré !" : saving ? "Enregistrement..." : `Enregistrer${changedCount > 0 ? ` (${changedCount} modif.)` : ""}`}
-        </button>
-        )}
+        <span className={`px-2.5 py-1 rounded-full text-xs ${STATUS[session.status]?.cls}`}>{STATUS[session.status]?.label}</span>
       </div>
+      {counting && <p className="text-sm text-blue-700 bg-blue-50 rounded-lg p-3">Comptage à l&apos;aveugle : saisissez la quantité physique comptée. Le stock du CRM s&apos;affichera après la soumission.</p>}
+      {reviewing && <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">{gaps.length} écart(s). Recomptez si besoin et justifiez chaque écart. La validation doit être faite par un Admin ou un Super admin qui n&apos;a pas compté.</p>}
+      {session.status === "valide" && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-lg p-3 flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Validé par {session.validatedBy} le {formatDate(session.validatedAt!)} : le stock a été ajusté et le PV est au registre des documents.</p>}
 
-      {/* Search */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Rechercher un produit..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-        {(negativeIds.size > 0 || onlyNegative) && (
-          <button
-            onClick={() => setOnlyNegative(v => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg font-medium transition ${onlyNegative ? "bg-red-600 text-white" : "bg-red-50 border border-red-200 text-red-700 hover:bg-red-100"}`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            Stock négatif ({negativeIds.size})
-          </button>
-        )}
-      </div>
-
-      {error && (
-        <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-4">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-          {error}
-        </div>
-      )}
+      <div className="relative"><Search className="w-4 h-4 absolute left-3 top-2.5 text-gray-400" />
+        <input className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg" placeholder="Rechercher…" value={search} onChange={e => setSearch(e.target.value)} /></div>
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
         <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-gray-50 border-b border-gray-100">
-              <th className="text-left px-4 py-3 font-medium text-gray-600 min-w-[240px]">Produit</th>
-              {warehouses.map(w => (
-                <th key={w.id} className="text-center px-4 py-3 font-medium text-gray-600 min-w-[120px]">{w.name}</th>
-              ))}
-              <th className="text-right px-4 py-3 font-medium text-gray-600 min-w-[80px]">Total</th>
-            </tr>
-          </thead>
+          <thead className="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
+            <th className="text-left px-3 py-2">Code</th><th className="text-left px-3 py-2">Produit</th><th className="text-right px-3 py-2">Compté</th>
+            {!counting && <><th className="text-right px-3 py-2">Stock CRM</th><th className="text-right px-3 py-2">Recompté</th><th className="text-right px-3 py-2">Écart</th><th className="text-left px-3 py-2">Justification</th></>}
+          </tr></thead>
           <tbody className="divide-y divide-gray-50">
-            {filtered.map(p => {
-              const total = warehouses.reduce((s, w) => s + (parseFloat(values[p.id]?.[w.id] ?? "0") || 0), 0)
-              const hasChange = warehouses.some(w => {
-                const newVal = parseFloat(values[p.id]?.[w.id] ?? "0") || 0
-                return newVal !== (initialMap[p.id]?.[w.id] ?? 0)
-              })
+            {shown.map(r => {
+              const v = values[r.productId] ?? { counted: "", recount: "", justification: "" }
+              const gap = r.theoretical == null ? null : (final(r) ?? 0) - r.theoretical
               return (
-                <tr key={p.id} className={`hover:bg-blue-50/20 transition-colors ${hasChange ? "bg-amber-50/40" : negativeIds.has(p.id) ? "bg-red-50/40" : ""}`}>
-                  <td className="px-4 py-2.5">
-                    <span className="font-medium text-gray-900">{p.name}</span>
-                    {p.reference && <span className="ml-2 text-xs text-gray-400 font-mono">{p.reference}</span>}
-                    {p.unit && <span className="ml-2 text-xs text-gray-500">({p.unit.name})</span>}
-                    {p.is_active === false && (
-                      <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-gray-200 text-gray-700" title="Produit désactivé : non vendable, affiché car il détient encore du stock">Désactivé</span>
-                    )}
-                    {negativeIds.has(p.id) && (
-                      <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-red-100 text-red-700">Stock négatif</span>
-                    )}
+                <tr key={r.productId} className={gap ? "bg-amber-50/40" : ""}>
+                  <td className="px-3 py-1.5 text-gray-400">{r.code}</td>
+                  <td className="px-3 py-1.5">{r.name}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {counting && canCount
+                      ? <input type="number" min="0" step="any" className="w-24 px-2 py-1 border border-gray-200 rounded text-right" value={v.counted} onChange={e => set(r.productId, "counted", e.target.value)} />
+                      : r.counted}
                   </td>
-                  {warehouses.map(w => {
-                    const original = initialMap[p.id]?.[w.id] ?? 0
-                    const current = parseFloat(values[p.id]?.[w.id] ?? "0") || 0
-                    const changed = current !== original
-                    return (
-                      <td key={w.id} className="px-3 py-2 text-center">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={values[p.id]?.[w.id] ?? "0"}
-                          onChange={e => setValue(p.id, w.id, e.target.value)}
-                          readOnly={!canSave}
-                          className={`w-24 px-2 py-1.5 text-sm text-center border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition ${
-                            changed
-                              ? "border-amber-400 bg-amber-50 text-amber-900 font-semibold"
-                              : current < 0
-                                ? "border-red-300 bg-red-50 text-red-700 font-semibold"
-                                : "border-gray-200 bg-white text-gray-700"
-                          }`}
-                        />
-                        {changed && (
-                          <div className={`text-[10px] mt-0.5 ${original < 0 ? "text-red-600 font-semibold" : "text-amber-600"}`}>était {original}</div>
-                        )}
-                      </td>
-                    )
-                  })}
-                  <td className={`px-4 py-2.5 text-right font-semibold ${total < 0 ? "text-red-600" : "text-gray-900"}`}>
-                    {total.toLocaleString("fr")}
-                  </td>
+                  {!counting && <>
+                    <td className="px-3 py-1.5 text-right text-gray-500">{r.theoretical}</td>
+                    <td className="px-3 py-1.5 text-right">{reviewing && canCount
+                      ? <input type="number" min="0" step="any" className="w-24 px-2 py-1 border border-gray-200 rounded text-right" value={v.recount} onChange={e => set(r.productId, "recount", e.target.value)} />
+                      : r.recount ?? ""}</td>
+                    <td className={`px-3 py-1.5 text-right font-medium ${gap ? (gap > 0 ? "text-emerald-700" : "text-red-600") : "text-gray-300"}`}>{gap ? (gap > 0 ? `+${gap}` : gap) : "0"}</td>
+                    <td className="px-3 py-1.5">{reviewing && canCount && gap
+                      ? <input className="w-full px-2 py-1 border border-gray-200 rounded" placeholder="Motif de l'écart" value={v.justification} onChange={e => set(r.productId, "justification", e.target.value)} />
+                      : r.justification ?? ""}</td>
+                  </>}
                 </tr>
               )
             })}
           </tbody>
         </table>
+      </div>
+
+      {error && <p className="text-sm text-red-600 whitespace-pre-line">{error}</p>}
+      <div className="flex flex-wrap gap-2 justify-end">
+        {(counting || reviewing) && canCount && <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm("Annuler cet inventaire ? Aucun stock ne sera modifié.")) run("inventaire.annuler", { session_id: session.id }, () => go()) }}>Annuler l&apos;inventaire</Button>}
+        {(counting || reviewing) && canCount && <Button variant="secondary" disabled={busy} onClick={saveCounts}>Enregistrer</Button>}
+        {counting && canCount && <Button disabled={busy || missing > 0} title={missing ? `${missing} produit(s) non compté(s)` : ""}
+          onClick={async () => { if (await saveCounts()) run("inventaire.soumettre", { session_id: session.id }) }}>Soumettre le comptage{missing ? ` (${missing} restant)` : ""}</Button>}
+        {reviewing && canValidate && <Button disabled={busy || unjustified > 0} title={unjustified ? `${unjustified} écart(s) sans justification` : ""}
+          onClick={async () => { if (await saveCounts() && window.confirm(`Valider l'inventaire ? ${gaps.length} ajustement(s) de stock seront enregistrés.`)) run("inventaire.valider", { session_id: session.id }) }}>
+          Valider et ajuster le stock</Button>}
       </div>
     </div>
   )
