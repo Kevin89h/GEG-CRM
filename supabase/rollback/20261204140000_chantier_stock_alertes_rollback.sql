@@ -32,5 +32,8 @@ delete from public.permission_catalog where key in ('ventes.doublon_valider', 's
 -- état d'avant : ces deux droits pouvaient être accordés individuellement à un Commercial
 update public.permission_catalog set grantable_to_sales_rep = true where key in ('stock.valeur', 'produits.prix_achat');
 
+-- espace des justificatifs : supprimé seulement s'il est vide (les documents signés sont des pièces probantes)
+delete from storage.buckets b where b.id = 'stock-justificatifs' and not exists (select 1 from storage.objects o where o.bucket_id = b.id);
+
 notify pgrst, 'reload schema';
 commit;

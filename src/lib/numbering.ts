@@ -52,27 +52,35 @@ export async function nextSupplierInvoiceNumber(db: Db): Promise<string> {
   return `${prefix}${pad(await nextSequence(db, "supplier_invoices", prefix, /^FF-\d{4}-\d{2}-(\d+)$/), 4)}`
 }
 
-/** Purchase receptions: BR/YYYY/NNNNN, global sequence. */
+// S-14 (chantier stock) : les documents de stock sont numérotés par la base (fonction numero_suivant) : compteur
+// verrouillé par société, type et année, initialisé sur le plus grand numéro existant (formats BL/AAAA/NNNNN et
+// BL-AAAA-MM-NNNNN compris). Deux validations simultanées ne peuvent plus obtenir le même numéro.
+type StockDocType = "BL" | "BR" | "BT" | "INV" | "BSI" | "BRC" | "BRF" | "PVR"
+type RpcDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> }
+async function stockNumber(db: Db, type: StockDocType): Promise<string> {
+  const { data, error } = await (db as unknown as RpcDb).rpc("numero_suivant", { p_type: type })
+  if (error || typeof data !== "string") throw new Error(error?.message ?? "Numérotation indisponible")
+  return data
+}
+
+/** Purchase receptions: BR/YYYY/NNNNN. */
 export async function nextReceptionNumber(db: Db): Promise<string> {
-  return `BR/${new Date().getFullYear()}/${pad(await nextSequence(db, "purchase_receptions", "BR/", /^BR\/\d{4}\/(\d+)$/), 5)}`
+  return stockNumber(db, "BR")
 }
 
-// Both delivery note formats share ONE sequence (as before): BL/YYYY/NNNNN (from an invoice) and
-// BL-YYYY-MM-NNNNN (partial delivery from a quote).
-async function nextDeliverySequence(db: Db): Promise<number> {
-  return Math.max(await nextSequence(db, "delivery_notes", "BL/", /^BL\/\d{4}\/(\d+)$/),
-                  await nextSequence(db, "delivery_notes", "BL-", /^BL-\d{4}-\d{2}-(\d+)$/))
-}
-
-/** Delivery notes from an invoice: BL/YYYY/NNNNN. */
+/** Delivery notes (from an invoice): BL/YYYY/NNNNN. */
 export async function nextDeliveryNoteNumber(db: Db): Promise<string> {
-  return `BL/${new Date().getFullYear()}/${pad(await nextDeliverySequence(db), 5)}`
+  return stockNumber(db, "BL")
 }
 
-/** Partial delivery notes from a quote: BL-YYYY-MM-NNNNN. */
+/** Delivery notes made directly from a quote: same sequence and format (BL/YYYY/NNNNN) since the stock chantier. */
 export async function nextPartialDeliveryNoteNumber(db: Db): Promise<string> {
-  const { year, month } = yearMonth()
-  return `BL-${year}-${month}-${pad(await nextDeliverySequence(db), 5)}`
+  return stockNumber(db, "BL")
+}
+
+/** Other stock documents: transfer, inventory report, internal issue, customer/supplier return, scrap report. */
+export async function nextStockDocumentNumber(db: Db, type: Exclude<StockDocType, "BL" | "BR">): Promise<string> {
+  return stockNumber(db, type)
 }
 
 /** Supplier credit notes: AFF-YYYY-MM-NNNN, global sequence. */

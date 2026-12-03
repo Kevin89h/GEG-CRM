@@ -473,6 +473,8 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
           product_id: (l as unknown as { product_id?: string }).product_id ?? null,
           tva_exempt: l.tva_exempt ?? false,
           unit_id: (l as unknown as { unit_id?: string }).unit_id ?? null,
+          // AR-1 : lien vers la ligne du devis (la facture reprend sa réservation sans double comptage)
+          order_line_id: (l as unknown as { id?: string }).id ?? null,
         }),
         user_id: user.id,
       }),
