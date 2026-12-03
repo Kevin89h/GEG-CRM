@@ -37,7 +37,16 @@ interface Props {
 
 type MoveType = "in" | "out" | "transfer" | "adjustment" | "damaged" | "lost" | "destroyed"
 
-const VALID_TYPES: MoveType[] = ["in", "out", "transfer", "adjustment", "damaged", "lost", "destroyed"]
+// Chantier stock (03/12/2026) : seules l'entrée et la sortie manuelles motivées restent ici. Les transferts (bon de
+// transfert en deux étapes), les ajustements (inventaire validé), la casse et le rebut (PV validé par un Admin) ont
+// leurs propres documents : la base refuse ces types en mouvement manuel.
+const VALID_TYPES: MoveType[] = ["in", "out"]
+const OTHER_FLOWS: { label: string; description: string; href: string }[] = [
+  { label: "Transfert entre dépôts", description: "Bon de transfert : départ, puis réception au dépôt d'arrivée", href: "stock/operations?onglet=transferts" },
+  { label: "Inventaire / ajustement", description: "Session d'inventaire, validée par un autre Admin", href: "stock/inventaire" },
+  { label: "Casse, perte, rebut", description: "PV de mise au rebut validé par un Admin", href: "stock/operations?onglet=rebut" },
+  { label: "Consommation interne", description: "Bon de sortie interne (véhicule, équipement, service)", href: "stock/operations?onglet=consommations" },
+]
 
 export default function NouveauMouvementClient({ warehouses, products, stockLevels, initialType, initialProductId, locale }: Props) {
   const router = useRouter()
@@ -254,6 +263,14 @@ export default function NouveauMouvementClient({ warehouses, products, stockLeve
             </button>
           )
         })}
+      </div>
+      <div className="grid grid-cols-2 gap-3 mb-6">
+        {OTHER_FLOWS.map(f => (
+          <a key={f.href} href={`/${locale}/${f.href}`} className="p-3 rounded-xl border border-dashed border-gray-200 text-left hover:bg-gray-50">
+            <p className="font-medium text-sm text-gray-700">{f.label} →</p>
+            <p className="text-xs text-gray-500 mt-0.5">{f.description}</p>
+          </a>
+        ))}
       </div>
 
       {/* Form */}
