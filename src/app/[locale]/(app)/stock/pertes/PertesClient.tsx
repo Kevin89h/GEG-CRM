@@ -40,7 +40,7 @@ const TYPE_CONFIG: Record<string, { label: string; icon: React.ElementType; colo
 type Period = "7" | "30" | "90" | "all"
 type FilterType = "all" | "damaged" | "lost" | "destroyed"
 
-export default function PertesClient({ moves }: { moves: Move[] }) {
+export default function PertesClient({ moves, currency }: { moves: Move[]; currency: string }) {
   const { locale } = useParams<{ locale: string }>()
   const [filterType, setFilterType] = useState<FilterType>("all")
   const [period, setPeriod] = useState<Period>("30")
@@ -141,7 +141,7 @@ export default function PertesClient({ moves }: { moves: Move[] }) {
         {totalValeur > 0 && (
           <div className="ml-auto text-sm text-gray-600">
             Valeur estimée perdue :{" "}
-            <span className="font-bold text-red-600">{totalValeur.toLocaleString("fr")} GNF</span>
+            <span className="font-bold text-red-600">{totalValeur.toLocaleString("fr")} {currency}</span>
           </div>
         )}
       </div>
@@ -199,7 +199,7 @@ export default function PertesClient({ moves }: { moves: Move[] }) {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-gray-700">
-                      {valeur != null ? `${valeur.toLocaleString("fr")} GNF` : "—"}
+                      {valeur != null ? `${valeur.toLocaleString("fr")} ${currency}` : "—"}
                     </td>
                   </tr>
                 )
