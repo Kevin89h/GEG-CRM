@@ -2,7 +2,14 @@ import { createCompanyClient, getCompanySchema } from "@/lib/company"
 import { createClient as createAdminClient } from "@supabase/supabase-js"
 import MouvementsClient from "./MouvementsClient"
 
-export default async function MouvementsPage() {
+// S-16 : tout l'historique est consultable — filtre par type et pagination faits par la base, total réel affiché
+const PAGE_SIZE = 200
+const TYPES = ["in", "out", "transfer", "adjustment", "damaged", "lost", "destroyed"]
+
+export default async function MouvementsPage({ searchParams }: { searchParams: Promise<{ type?: string; page?: string }> }) {
+  const sp = await searchParams
+  const type = TYPES.includes(sp.type ?? "") ? sp.type! : null
+  const page = Math.max(1, parseInt(sp.page ?? "1") || 1)
   const schema = await getCompanySchema()
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
@@ -15,11 +22,14 @@ export default async function MouvementsPage() {
   const { db } = await createCompanyClient()
   const queryDb = adminDb ?? db
 
-  const { data: moves, error } = await queryDb
+  let q = queryDb
     .from("stock_moves")
-    .select("id, type, quantity, created_at, notes, user_id, product_id, from_warehouse_id, to_warehouse_id")
+    .select("id, type, quantity, created_at, notes, reference, user_id, product_id, from_warehouse_id, to_warehouse_id", { count: "exact" })
+  if (type) q = q.eq("type", type)
+  const { data: moves, error, count } = await q
     .order("created_at", { ascending: false })
-    .limit(500)
+    .order("id", { ascending: false })
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
 
   if (error) console.error("stock_moves error:", error.message)
 
@@ -58,5 +68,5 @@ export default async function MouvementsPage() {
     to_warehouse: m.to_warehouse_id ? whMap[m.to_warehouse_id] ?? null : null,
   }))
 
-  return <MouvementsClient moves={movesWithUser} />
+  return <MouvementsClient moves={movesWithUser} total={count ?? movesWithUser.length} page={page} pageSize={PAGE_SIZE} type={type} />
 }
