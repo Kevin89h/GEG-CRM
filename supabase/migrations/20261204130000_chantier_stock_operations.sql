@@ -819,11 +819,11 @@ end $$;
 -- AR-9 : permissions des nouvelles opérations (les validations sont réservées aux Admins et Super admins)
 -- -----------------------------------------------------------------------------------------------------------------
 insert into public.permission_catalog (key, module, label, sort, sensitive, customizable, grantable_to_sales_rep) values
-  ('stock.inventaire_valider', 'stock', 'Valider un inventaire', 235, false, false, false),
-  ('stock.retour_valider', 'stock', 'Valider un retour ou une mise au rebut', 236, false, false, false),
-  ('stock.valeur_corriger', 'stock', 'Valider une valorisation (CUMP initial, coûts définitifs)', 237, true, false, false),
-  ('stock.retour_saisir', 'stock', 'Préparer un retour ou une mise au rebut', 238, false, true, false)
-on conflict (key) do update set label = excluded.label, customizable = excluded.customizable, grantable_to_sales_rep = excluded.grantable_to_sales_rep;
+  ('stock.inventaire_valider', 'Stock', 'Stock : valider un inventaire', 534, false, false, false),
+  ('stock.retour_valider', 'Stock', 'Stock : valider un retour ou une mise au rebut', 535, false, false, false),
+  ('stock.valeur_corriger', 'Stock', 'Stock : valider une valorisation (CUMP initial, coûts définitifs)', 536, true, false, false),
+  ('stock.retour_saisir', 'Stock', 'Stock : préparer un retour ou une mise au rebut', 537, false, true, false)
+on conflict (key) do update set module = excluded.module, label = excluded.label, sort = excluded.sort, customizable = excluded.customizable, grantable_to_sales_rep = excluded.grantable_to_sales_rep;
 insert into public.role_permissions (role, permission_key) values
   ('admin', 'stock.inventaire_valider'), ('super_admin', 'stock.inventaire_valider'),
   ('admin', 'stock.retour_valider'), ('super_admin', 'stock.retour_valider'),

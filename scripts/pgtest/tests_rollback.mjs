@@ -5,7 +5,7 @@ import { openSnapshot } from './q.mjs'
 import { MIGRATIONS, seed, S, U, val, report, results, stockIn } from './lib.mjs'
 
 const ROOT = path.resolve(path.dirname(MIGRATIONS[0]), '..', '..')
-const RB = ['20261204130000_chantier_stock_operations_rollback.sql', '20261204120000_chantier_stock_moteur_rollback.sql']
+const RB = ['20261204140000_chantier_stock_alertes_rollback.sql', '20261204130000_chantier_stock_operations_rollback.sql', '20261204120000_chantier_stock_moteur_rollback.sql']
   .map(f => path.join(ROOT, 'supabase', 'rollback', f))
 
 const fingerprint = async (db) => {
@@ -17,7 +17,8 @@ const fingerprint = async (db) => {
     views: await q(`select schemaname, viewname, md5(definition) from pg_views where schemaname in ('geg_guinee', 'geg_singapore') order by 1, 2`),
     functions: await q(`select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('geg_guinee', 'geg_singapore', 'public') order by 1, 2, 3`),
     constraints: await q(`select conrelid::regclass::text, conname, pg_get_constraintdef(oid) from pg_constraint where connamespace in ('geg_guinee'::regnamespace, 'geg_singapore'::regnamespace) and conname in ('warehouses_kind_check') order by 1, 2`),
-    permissions: await q(`select key from public.permission_catalog order by 1`),
+    permissions: await q(`select key, module, sort, customizable, grantable_to_sales_rep from public.permission_catalog order by 1`),
+    role_permissions: await q(`select role, permission_key from public.role_permissions order by 1, 2`),
   }
 }
 
@@ -36,11 +37,12 @@ const tl = await val(db, `insert into ${S}.stock_transfer_lines (transfer_id, pr
 await db.query(`select ${S}.transfert_expedier($1, $2)`, [t, U.manager])
 
 await db.exec(fs.readFileSync(RB[0], 'utf8'))
-try { await db.exec(fs.readFileSync(RB[1], 'utf8')); report('Retour arrière refusé tant qu\'un transfert est en route', false) }
+await db.exec(fs.readFileSync(RB[1], 'utf8'))
+try { await db.exec(fs.readFileSync(RB[2], 'utf8')); report('Retour arrière refusé tant qu\'un transfert est en route', false) }
 catch (e) { await db.exec('rollback'); report('Retour arrière refusé tant qu\'un transfert est en route', /en cours de route/.test(e.message), e.message.slice(0, 120)) }
 // le transfert est réceptionné : le retour arrière 1/3 est possible. Les fonctions 2/3 étant retirées, on réceptionne avec le moteur 1/3.
 await db.query(`select ${S}.transfert_receptionner($1, $2::jsonb, $3, true)`, [t, JSON.stringify([{ line_id: tl, quantity: 2 }]), U.manager])
-await db.exec(fs.readFileSync(RB[1], 'utf8'))
+await db.exec(fs.readFileSync(RB[2], 'utf8'))
 const after = await fingerprint(db)
 for (const k of Object.keys(before)) report(`Retour arrière : ${k} identiques à l'état d'avant le chantier`, before[k] === after[k],
   before[k] === after[k] ? '' : `avant ${before[k].length} c., après ${after[k].length} c.`)
