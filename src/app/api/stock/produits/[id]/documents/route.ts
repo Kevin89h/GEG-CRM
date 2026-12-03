@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { guard, requireSchemaAccess } from "@/lib/access"
+import { getCompanySchema } from "@/lib/company"
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await guard(() => requireSchemaAccess("geg_guinee"))
+  // D-C : société active (rien de Guinée en dur)
+  const schema = await getCompanySchema()
+  const denied = await guard(() => requireSchemaAccess(schema))
   if (denied) return denied
   const { id } = await params
   const body = await req.json()
-  const db = createAdminClient().schema("geg_guinee")
+  const db = createAdminClient().schema(schema)
 
   const { data, error } = await db
     .from("product_documents")

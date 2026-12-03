@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { guard, requireSchemaAccess } from "@/lib/access"
+import { getCompanySchema } from "@/lib/company"
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string; docId: string }> }) {
-  const denied = await guard(() => requireSchemaAccess("geg_guinee"))
+  // D-C : société active (rien de Guinée en dur)
+  const schema = await getCompanySchema()
+  const denied = await guard(() => requireSchemaAccess(schema))
   if (denied) return denied
   const { docId } = await params
   const admin = createAdminClient()
-  const db = admin.schema("geg_guinee")
+  const db = admin.schema(schema)
 
   const { data: doc, error: fetchError } = await db
     .from("product_documents")

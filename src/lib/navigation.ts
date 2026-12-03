@@ -44,12 +44,10 @@ export interface NavAccess {
 }
 
 /**
- * Menu entries that open another page in a given company. GEG Singapour has no stock in use:
- * its Stock entry opens the products catalogue, so it is checked with that page's permission ("produits.voir").
+ * Menu entries that open another page in a given company. D-C (03/12/2026): every stock function exists for each
+ * company, so the Stock entry opens the stock dashboard everywhere (GEG Singapour included).
  */
-const COMPANY_ENTRY_PATHS: Record<string, Record<string, string>> = {
-  geg_singapore: { stock: "stock/produits" },
-}
+const COMPANY_ENTRY_PATHS: Record<string, Record<string, string>> = {}
 
 /** Page actually opened for this path in the active company (the path itself in most cases). */
 export function companyEntryPath(path: string, activeSchema: string | undefined): string {
