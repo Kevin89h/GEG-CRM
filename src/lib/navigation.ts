@@ -39,6 +39,25 @@ export interface NavAccess {
   schemas: string[]
   /** Effective permissions in the active company */
   perms: PermissionSet
+  /** Active company schema (some menu entries open another page depending on it) */
+  activeSchema?: string
+}
+
+/**
+ * Menu entries that open another page in a given company. D-C (03/12/2026): every stock function exists for each
+ * company, so the Stock entry opens the stock dashboard everywhere (GEG Singapour included).
+ */
+const COMPANY_ENTRY_PATHS: Record<string, Record<string, string>> = {}
+
+/** Page actually opened for this path in the active company (the path itself in most cases). */
+export function companyEntryPath(path: string, activeSchema: string | undefined): string {
+  const clean = path.replace(/^\/+|\/+$/g, "")
+  return (activeSchema && COMPANY_ENTRY_PATHS[activeSchema]?.[clean]) || path
+}
+
+/** Path the menu item links to in the active company */
+export function navItemPath(item: NavItem, access: NavAccess): string {
+  return companyEntryPath(item.path, access.activeSchema)
 }
 
 export function isNavLocked(item: NavItem, access: NavAccess): boolean {

@@ -10,11 +10,15 @@ import { getAccess, hasPermission } from "@/lib/access"
 import { MANAGER_ROLES } from "@/lib/catalog-identity"
 import { getCompanyName, getCompanySchema } from "@/lib/company"
 
+type Props = Parameters<typeof ProductDetailClient>[0]
+
+// Product fiche of the ACTIVE company: an id from the other company is "not found".
+// D-C (03/12/2026): stock (levels, moves, warehouses) is read for the active company, GEG Singapour included.
 export default async function ProductDetailPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { locale, id } = await params
-  await requireSchemaPage("geg_guinee")
-  const db = createAdminClient().schema("geg_guinee")
-  const supabase = await createClient()
+  const schema = await getCompanySchema()
+  const stockEnabled = true
+  const db = createSchemaClient(schema)
 
   const { data: { user } } = await supabase.auth.getUser()
   const { data: profile } = user

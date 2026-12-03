@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { requireSchemaPage } from "@/lib/access"
+import { getCompanySchema } from "@/lib/company"
 import StockDashboard from "./StockDashboard"
 import type { Warehouse } from "@/types"
 
@@ -23,16 +24,12 @@ function normalizeJoin<T>(val: T | T[] | null | undefined): T | null {
   return val ?? null
 }
 
-export default async function StockPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ alertes?: string }> }) {
+export default async function StockPage({ searchParams }: { searchParams: Promise<{ alertes?: string }> }) {
   const { alertes } = await searchParams
-  // GEG Singapour has no stock in use: the Stock menu opens its products catalogue directly
-  // (the menu entry and the middleware already lead there with the "produits.voir" check, see lib/navigation)
-  if ((await getCompanySchema()) === "geg_singapore") {
-    const { locale } = await params
-    redirect(`/${locale}/stock/produits`)
-  }
-  await requireSchemaPage("geg_guinee")
-  const supabase = createAdminClient().schema("geg_guinee")
+  // D-C (03/12/2026) : tableau de bord de la société active, Singapour compris (rien de Guinée en dur)
+  const schema = await getCompanySchema()
+  await requireSchemaPage(schema)
+  const supabase = createAdminClient().schema(schema)
 
   const [{ data: levels }, { data: warehouses }, { data: products }, { data: seuils }] = await Promise.all([
     supabase
