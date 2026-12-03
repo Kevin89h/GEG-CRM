@@ -196,6 +196,12 @@ begin
       execute format('grant select, insert, update, delete on %I.%I to service_role', s, t);
     end loop;
     execute format('grant usage on sequence %I.stock_cost_history_id_seq to service_role', s);
+
+    -- AR-6 : point de départ du CUMP = quantités détenues aujourd'hui (tous dépôts et emplacements), NON valorisées :
+    -- aucun coût historique n'est inventé ; la valorisation initiale est saisie et justifiée par un Admin (cump_initialiser).
+    execute format($q$insert into %1$I.stock_valuation (product_id, quantity, quantity_valued, unit_cost)
+                      select product_id, sum(quantity), 0, null from %1$I.stock_levels where product_id is not null group by product_id
+                      on conflict (product_id) do nothing$q$, s);
   end loop;
 end $$;
 

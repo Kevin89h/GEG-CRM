@@ -140,27 +140,38 @@ begin
       join %1$I.stock_disponibilite d on d.product_id = p.id
       where coalesce(p.is_active, true) and p.min_stock_alert and coalesce(p.product_type, 'storable') in ('storable', 'consumable')
         and d.physique <= coalesce(p.min_stock, 20)
+        -- négoce pur exclu : une référence qui n'a jamais eu de stock physique (achat-revente en direct) n'est pas suivie
+        -- tant qu'aucun seuil n'est saisi pour elle ; un seuil saisi la fait entrer dans le suivi
+        and (p.min_stock is not null
+             or exists (select 1 from %1$I.stock_moves m join %1$I.warehouses w on w.id = coalesce(m.to_warehouse_id, m.from_warehouse_id)
+                        where m.product_id = p.id and w.kind = 'physical'))
     $v$, s);
     execute format('revoke all on %I.stock_alertes_seuil from anon, authenticated', s);
     execute format('grant select on %I.stock_alertes_seuil to service_role', s);
 
-    -- AR-14 : notification quotidienne des Managers et Admins de la société (une par produit et par jour)
+    -- AR-14 : notification quotidienne des Managers et Admins de la société : UN récapitulatif par personne et par jour
+    -- (nombre de références sous le seuil, les plus critiques nommées), avec le lien vers la liste complète
     execute format($f$
       create or replace function %1$I.seuils_notifier() returns int
       language plpgsql set search_path = %1$I, public as $b$
-      declare n int;
+      declare n int; v_count int; v_body text;
       begin
+        select count(*) into v_count from stock_alertes_seuil;
+        if v_count = 0 then return 0; end if;
+        select string_agg(geg_libelle_produit(a.product_id) || ' : ' || geg_qte(a.physique) || ' (seuil ' || geg_qte(a.seuil)
+                          || ', disponible ' || geg_qte(a.disponible_immediat) || ', en commande ' || geg_qte(a.en_commande) || ')', ' ; ')
+          into v_body
+        from (select * from stock_alertes_seuil order by physique - seuil, physique limit 5) a;
         insert into public.notifications (user_id, type, title, body, link, read)
-        select u.id, 'stock_seuil', 'Stock sous le seuil minimum',
-               geg_libelle_produit(a.product_id) || ' : ' || geg_qte(a.physique) || ' en stock (seuil ' || geg_qte(a.seuil) || ', réservé ' || geg_qte(a.reserve)
-               || ', disponible ' || geg_qte(a.disponible_immediat) || ', en commande ' || geg_qte(a.en_commande) || ').',
-               '/stock/produits/' || a.product_id, false
-        from stock_alertes_seuil a cross join geg_destinataires(array['manager', 'admin']) u
+        select u.id, 'stock_seuil', v_count || ' référence(s) sous le seuil minimum',
+               v_body || case when v_count > 5 then ' ; et ' || (v_count - 5) || ' autre(s).' else '.' end,
+               '/stock?alertes=seuil&societe=' || %2$L, false
+        from geg_destinataires(array['manager', 'admin']) u
         where not exists (select 1 from public.notifications x where x.user_id = u.id and x.type = 'stock_seuil'
-                          and x.link = '/stock/produits/' || a.product_id and x.created_at >= current_date);
+                          and x.link = '/stock?alertes=seuil&societe=' || %2$L and x.created_at >= current_date);
         get diagnostics n = row_count;
         return n;
-      end $b$ $f$, s);
+      end $b$ $f$, s, s);
 
     -- AR-12 / AR-15 : relance des justificatifs signés manquants (J+1, puis chaque jour)
     execute format($f$
