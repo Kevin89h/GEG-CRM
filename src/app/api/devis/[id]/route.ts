@@ -3,6 +3,7 @@ import { createCompanyClient } from "@/lib/company"
 import { logActivity } from "@/lib/activity-logger"
 import { currentPerms } from "@/lib/current-perms"
 import { allows } from "@/lib/permissions"
+import { dbErrorBody } from "@/lib/stock-engine"
 
 // PATCH: update order fields (status, payment_terms, valid_until, client_order_ref, tva, etc.)
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -64,7 +65,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .select("id, status, number, payment_terms, valid_until, client_order_ref, tva")
     .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  // refus de la base (AR-11 doublon possible, AR-1 réservation impossible…) : message et détail transmis à l'écran
+  if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
 
   const label = body.status
     ? `Statut devis ${data.number} → ${body.status}`

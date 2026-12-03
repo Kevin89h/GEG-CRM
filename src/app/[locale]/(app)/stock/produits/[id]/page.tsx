@@ -4,7 +4,11 @@ import { getAccess, requireSchemaPage } from "@/lib/access"
 import { MANAGER_ROLES } from "@/lib/catalog-identity"
 import { notFound } from "next/navigation"
 import ProductDetailClient from "./ProductDetailClient"
-import { hasPermission } from "@/lib/access"
+import StockChantierPanel from "./StockChantierPanel"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { getAccess, hasPermission } from "@/lib/access"
+import { MANAGER_ROLES } from "@/lib/catalog-identity"
+import { getCompanyName, getCompanySchema } from "@/lib/company"
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { locale, id } = await params
@@ -18,7 +22,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     : { data: null }
   void profile
   // Edit, delete and internal references: "produits.gerer" / "produits.prix_achat" (D4)
-  const [isAdmin, seeBuyPrice] = await Promise.all([hasPermission("produits.gerer"), hasPermission("produits.prix_achat")])
+  const [isAdmin, seeBuyPrice, seeValue] = await Promise.all([hasPermission("produits.gerer"), hasPermission("produits.prix_achat"), hasPermission("stock.valeur")])
+  // AR-16 : la valorisation n'est lue (et envoyée au navigateur) que pour les détenteurs de « stock.valeur »
+  const [{ data: valuation }, { data: company }] = await Promise.all([
+    seeValue ? db.from("stock_valuation").select("quantity, quantity_valued, unit_cost").eq("product_id", id).maybeSingle() : Promise.resolve({ data: null }),
+    createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
+  ])
 
   const [
     { data: product },
@@ -56,7 +65,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const incoming = (moves ?? []).filter(m => m.type === "in").reduce((s, m) => s + Number(m.quantity), 0)
   const outgoing = (moves ?? []).filter(m => m.type === "out").reduce((s, m) => s + Number(m.quantity), 0)
 
+  const v = valuation as { quantity: number; quantity_valued: number; unit_cost: number | null } | null
   return (
+    <>
     <ProductDetailClient
       product={(seeBuyPrice ? product : { ...product, buy_price: null, buy_price_currency: null, sku: null, internal_notes: null }) as Parameters<typeof ProductDetailClient>[0]["product"]}
       stockLevels={(stockLevels ?? []) as unknown as Parameters<typeof ProductDetailClient>[0]["stockLevels"]}
@@ -72,5 +83,18 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       isAdmin={isAdmin}
       canValidatePackaging={MANAGER_ROLES.includes((await getAccess())?.role ?? "")}
     />
+    {stockEnabled && (
+      <StockChantierPanel
+        productId={id}
+        warehouses={(warehouses ?? []) as { id: string; name: string }[]}
+        minStock={product.min_stock == null ? null : Number(product.min_stock)}
+        minStockAlert={product.min_stock_alert !== false}
+        valuation={seeValue ? {
+          quantity: Number(v?.quantity ?? totalStock), quantityValued: Number(v?.quantity_valued ?? 0),
+          unitCost: v?.unit_cost == null ? null : Number(v.unit_cost), currency: (company as { currency: string | null } | null)?.currency ?? "",
+        } : null}
+      />
+    )}
+    </>
   )
 }

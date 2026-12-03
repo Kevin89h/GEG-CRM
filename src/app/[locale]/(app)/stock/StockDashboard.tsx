@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { Package, ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, SlidersHorizontal, Warehouse as WarehouseIcon, Plus, Download, ClipboardList, AlertTriangle } from "lucide-react"
+import { Package, ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, SlidersHorizontal, Warehouse as WarehouseIcon, Plus, Download, ClipboardList, AlertTriangle, FileSignature } from "lucide-react"
 import { exportToXls } from "@/lib/exportXls"
 import { Badge } from "@/components/ui/Badge"
 import type { Warehouse } from "@/types"
@@ -21,13 +21,15 @@ interface Props {
   levels: StockLevelRow[]
   warehouses: Warehouse[]
   products: { id: string; name: string; reference: string | null; category: { name: string; color: string } | null; unit: { name: string } | null }[]
+  thresholdAlerts: { productId: string; name: string; threshold: number; physical: number; reserved: number; available: number; ordered: number }[]
+  showAlerts: boolean
 }
 
 const categoryColors: Record<string, "blue" | "yellow" | "gray" | "green" | "purple"> = {
   blue: "blue", yellow: "yellow", gray: "gray", green: "green", purple: "purple",
 }
 
-export default function StockDashboard({ levels, warehouses, products }: Props) {
+export default function StockDashboard({ levels, warehouses, products, thresholdAlerts, showAlerts }: Props) {
   const { locale } = useParams<{ locale: string }>()
   const t = useTranslations("stock")
   // Display only (D2): manual moves and losses need "stock.mouvement_manuel", the inventory "stock.inventaire",
@@ -36,6 +38,8 @@ export default function StockDashboard({ levels, warehouses, products }: Props) 
   const canMove = can("stock.mouvement_manuel")
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>("all")
   const [search, setSearch] = useState("")
+  const [onlyNegative, setOnlyNegative] = useState(false)
+  const [alertsOpen, setAlertsOpen] = useState(showAlerts)
 
   // Pivot: produit → { warehouseId → quantity }
   const pivot: Record<string, { product: StockLevelRow["product"]; byWarehouse: Record<string, number> }> = {}
@@ -90,6 +94,14 @@ export default function StockDashboard({ levels, warehouses, products }: Props) 
             <span className="hidden sm:inline">Inventaire</span>
           </Link>
           )}
+          <Link href={`/${locale}/stock/operations`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
+            <ArrowLeftRight className="w-4 h-4" />
+            <span className="hidden sm:inline">Opérations</span>
+          </Link>
+          <Link href={`/${locale}/stock/documents`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
+            <FileSignature className="w-4 h-4" />
+            <span className="hidden sm:inline">Documents</span>
+          </Link>
           {canMove && (
           <Link href={`/${locale}/stock/pertes`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition">
             <AlertTriangle className="w-4 h-4" />
@@ -123,6 +135,31 @@ export default function StockDashboard({ levels, warehouses, products }: Props) 
           )}
         </div>
       </div>
+
+      {thresholdAlerts.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50">
+          <button onClick={() => setAlertsOpen(o => !o)} className="w-full flex items-center gap-2 px-4 py-3 text-sm text-amber-800 text-left">
+            <AlertTriangle className="w-4 h-4" /><strong>{thresholdAlerts.length}</strong> référence(s) sous le seuil minimum <span className="ml-auto text-xs">{alertsOpen ? "Masquer" : "Afficher"}</span>
+          </button>
+          {alertsOpen && (
+            <table className="w-full text-sm bg-white">
+              <thead className="text-xs text-gray-500 uppercase bg-gray-50"><tr>
+                <th className="text-left px-4 py-2">Produit</th><th className="text-right px-4 py-2">Physique</th><th className="text-right px-4 py-2">Seuil</th>
+                <th className="text-right px-4 py-2">Réservé</th><th className="text-right px-4 py-2">Disponible</th><th className="text-right px-4 py-2">En commande</th>
+              </tr></thead>
+              <tbody className="divide-y divide-gray-50">
+                {thresholdAlerts.map(a => (
+                  <tr key={a.productId}>
+                    <td className="px-4 py-1.5">{can("produits.voir") ? <Link className="text-blue-700 hover:underline" href={`/${locale}/stock/produits/${a.productId}`}>{a.name}</Link> : a.name}</td>
+                    <td className="px-4 py-1.5 text-right font-medium text-red-600">{a.physical}</td><td className="px-4 py-1.5 text-right">{a.threshold}</td>
+                    <td className="px-4 py-1.5 text-right">{a.reserved}</td><td className="px-4 py-1.5 text-right">{a.available}</td><td className="px-4 py-1.5 text-right">{a.ordered}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
 
       {/* Quick actions */}
       {canMove && (
