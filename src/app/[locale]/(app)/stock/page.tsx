@@ -31,16 +31,28 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   await requireSchemaPage(schema)
   const supabase = createAdminClient().schema(schema)
 
+  // S-13 : lecture complète, par pages de 1 000 (plafond de l'API), pour ne jamais tronquer le tableau de bord
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const all = async (build: () => any) => {
+    const rows: Record<string, unknown>[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await build().range(from, from + 999)
+      if (error) return { data: rows.length ? rows : null }
+      rows.push(...(data ?? []))
+      if (!data || data.length < 1000) return { data: rows }
+    }
+  }
   const [{ data: levels }, { data: warehouses }, { data: products }, { data: seuils }] = await Promise.all([
-    supabase
+    all(() => supabase
       .from("stock_levels")
       .select("*, product:products!inner(id, name, reference, product_type, category:product_categories(name, color), unit:units(name)), warehouse:warehouses(id, name, city)")
       .neq("product.product_type", "service")
-      .order("updated_at", { ascending: false }),
+      .order("updated_at", { ascending: false })
+      .order("id")),
     supabase.from("warehouses").select("*").eq("is_active", true).eq("kind", "physical").order("name"),
-    supabase.from("products").select("id, name, reference, category:product_categories(name, color), unit:units(name)").eq("is_active", true).not("product_type", "in", "(service,discount)").order("name"),
+    all(() => supabase.from("products").select("id, name, reference, category:product_categories(name, color), unit:units(name)").eq("is_active", true).not("product_type", "in", "(service,discount)").order("name").order("id")),
     // AR-14 : références sous le seuil minimum (20 par défaut), négoce pur exclu — liste complète
-    supabase.from("stock_alertes_seuil").select("product_id, seuil, physique, reserve, disponible_immediat, en_commande"),
+    all(() => supabase.from("stock_alertes_seuil").select("product_id, seuil, physique, reserve, disponible_immediat, en_commande").order("product_id")),
   ])
 
   const typedLevels: LevelRow[] = (levels ?? []).map((l: Record<string, unknown>) => ({
