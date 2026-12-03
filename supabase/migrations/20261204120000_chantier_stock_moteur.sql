@@ -120,13 +120,32 @@ end $$;
 -- -----------------------------------------------------------------------------------------------------------------
 -- 2. S-09 : plus aucune écriture directe dans les tables de stock depuis le navigateur (le moteur seul écrit)
 -- -----------------------------------------------------------------------------------------------------------------
+-- Les règles supprimées sont sauvegardées (texte exact) pour le retour arrière.
+create table if not exists public.geg_politiques_sauvegardees (
+  id bigserial primary key, migration text not null, schemaname text not null, tablename text not null, policyname text not null,
+  definition text not null, saved_at timestamptz not null default now());
+alter table public.geg_politiques_sauvegardees enable row level security;
+revoke all on public.geg_politiques_sauvegardees from anon, authenticated;
+
 do $$
 declare s text; p record;
 begin
   foreach s in array array['geg_guinee', 'geg_singapore'] loop
+    insert into public.geg_politiques_sauvegardees (migration, schemaname, tablename, policyname, definition)
+    select '20261204120000', s, g.table_name, '(droit) ' || g.grantee || ' ' || g.privilege_type,
+           format('grant %s on %I.%I to %I', g.privilege_type, s, g.table_name, g.grantee)
+    from information_schema.role_table_grants g
+    where g.table_schema = s and g.table_name in ('stock_levels', 'stock_moves') and g.grantee in ('anon', 'authenticated')
+      and g.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE');
     execute format('revoke insert, update, delete, truncate on %I.stock_levels, %I.stock_moves from anon, authenticated', s, s);
-    for p in select policyname, tablename from pg_policies
+    for p in select * from pg_policies
              where schemaname = s and tablename in ('stock_levels', 'stock_moves') and cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL') loop
+      insert into public.geg_politiques_sauvegardees (migration, schemaname, tablename, policyname, definition)
+      values ('20261204120000', s, p.tablename, p.policyname,
+              format('create policy %I on %I.%I as %s for %s to %s%s%s', p.policyname, s, p.tablename, p.permissive, p.cmd,
+                     (select string_agg(case when r = 'public' then 'public' else quote_ident(r) end, ', ') from unnest(p.roles) r),
+                     case when p.qual is not null then ' using (' || p.qual || ')' else '' end,
+                     case when p.with_check is not null then ' with check (' || p.with_check || ')' else '' end));
       execute format('drop policy if exists %I on %I.%I', p.policyname, s, p.tablename);
     end loop;
   end loop;
