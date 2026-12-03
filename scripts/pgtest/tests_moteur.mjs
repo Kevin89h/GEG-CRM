@@ -5,6 +5,10 @@ const db = await newDb()
 const ids = await seed(db)
 const g = ids[S]
 await db.exec("begin")
+// Le contrôle des doublons commerciaux (AR-11, migration 3/3) a sa propre batterie : neutralisé ici, où les scénarios
+// enchaînent volontairement des devis et factures semblables pour un même client.
+for (const sc of ['geg_guinee', 'geg_singapore']) for (const t of ['invoices', 'sales_orders'])
+  await db.exec(`alter table ${sc}.${t} disable trigger stock_regles_doublons`)
 
 // --- S-09 : aucune écriture directe dans les tables de stock depuis le navigateur
 await db.exec(`savepoint s9; set local role authenticated; select set_config('request.jwt.claim.sub', '${U.admin}', true)`)

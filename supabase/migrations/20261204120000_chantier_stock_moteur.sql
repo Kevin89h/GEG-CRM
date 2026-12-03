@@ -686,9 +686,9 @@ end $$;
 -- 6. AR-9 : nouvelles permissions (catalogue de Dev). Les validations sont réservées aux Admins et Super admins.
 -- -----------------------------------------------------------------------------------------------------------------
 insert into public.permission_catalog (key, module, label, sort, sensitive, customizable, grantable_to_sales_rep) values
-  ('stock.transfert', 'stock', 'Effectuer un transfert entre dépôts', 233, false, true, false),
-  ('stock.valider_ecart', 'stock', 'Valider un écart de transfert', 234, false, false, false)
-on conflict (key) do update set label = excluded.label, customizable = excluded.customizable, grantable_to_sales_rep = excluded.grantable_to_sales_rep;
+  ('stock.transfert', 'Stock', 'Stock : transfert entre dépôts (départ, réception)', 532, false, true, false),
+  ('stock.valider_ecart', 'Stock', 'Stock : valider un écart de transfert', 533, false, false, false)
+on conflict (key) do update set module = excluded.module, label = excluded.label, sort = excluded.sort, customizable = excluded.customizable, grantable_to_sales_rep = excluded.grantable_to_sales_rep;
 insert into public.role_permissions (role, permission_key) values
   ('manager', 'stock.transfert'), ('admin', 'stock.transfert'), ('super_admin', 'stock.transfert'),
   ('admin', 'stock.valider_ecart'), ('super_admin', 'stock.valider_ecart')
