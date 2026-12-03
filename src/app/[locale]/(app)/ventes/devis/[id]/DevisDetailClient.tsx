@@ -18,6 +18,7 @@ import { ProductPickerDialog, type CatalogProduct } from "@/components/sales/Pro
 import StockAlert, { type Availability } from "@/components/sales/StockAlert"
 import QuoteStatusBadge from "@/components/QuoteStatusBadge"
 import { TC_FIELDS, effectiveTerms, type QuoteTerms } from "@/lib/quote-terms"
+import DoublonDialog, { type Similar } from "@/components/stock/DoublonDialog"
 
 interface Line {
   id: string
@@ -87,6 +88,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
   const router = useRouter()
   const { can } = usePerms()
   const [loading, setLoading] = useState(false)
+  const [dup, setDup] = useState<{ message: string; similaires: Similar[] } | null>(null)
   const [addingLine, setAddingLine] = useState(false)
   // Catalogue picker: "new" adds a line, a line id attaches that free line to a product (R1)
   const [pickerTarget, setPickerTarget] = useState<"new" | string | null>(null)
@@ -384,6 +386,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
   }
 
   async function confirm() {
+    setDup(null)
     setLoading(true)
     const res = await fetch(`/api/devis/${order.id}`, {
       method: "PATCH",
@@ -392,6 +395,8 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
     })
     if (!res.ok) {
       const json = await res.json()
+      // AR-11 : doublon possible → seconde validation par un Admin
+      if (json.code === "doublon") { setDup({ message: json.error, similaires: json.similaires ?? [] }); setLoading(false); return }
       alert(json.error ?? "Erreur lors de la confirmation")
       setLoading(false)
       return
@@ -492,6 +497,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
 
   return (
     <div className="max-w-5xl mx-auto">
+      {dup && <DoublonDialog kind="devis" docId={order.id} message={dup.message} similaires={dup.similaires} onClose={() => setDup(null)} onApproved={confirm} />}
       <Link href={`/${locale}/ventes/devis`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
         <ArrowLeft className="w-4 h-4" /> {t("backToQuotes")}
       </Link>

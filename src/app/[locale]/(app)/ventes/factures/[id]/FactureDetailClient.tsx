@@ -17,6 +17,7 @@ import ActivityLog from "@/components/ActivityLog"
 import ShareButton from "@/components/ShareButton"
 import { ProductPickerDialog, type CatalogProduct } from "@/components/sales/ProductPicker"
 import StockAlert from "@/components/sales/StockAlert"
+import DoublonDialog, { type Similar } from "@/components/stock/DoublonDialog"
 import { formatRate, ageInDays, rateOrigin, DOC_RATES_STALE_DAYS, rateToInput, roundAmount } from "@/lib/document-rates-shared"
 
 interface Line {
@@ -114,6 +115,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
   const [creatingBL, setCreatingBL] = useState(false)
   const [creatingCreditNote, setCreatingCreditNote] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [dup, setDup] = useState<{ status: string; message: string; similaires: Similar[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notes, setNotes] = useState(initial.notes ?? "")
   const [notesSaving, setNotesSaving] = useState(false)
@@ -492,7 +494,9 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
     })
     if (!res.ok) {
       const json = await res.json()
-      setError(json.error ?? t("serverError"))
+      // AR-11 : doublon possible → seconde validation par un Admin, puis nouvel essai
+      if (json.code === "doublon") setDup({ status, message: json.error, similaires: json.similaires ?? [] })
+      else setError(json.error ?? t("serverError"))
       setSaving(false)
       return
     }
@@ -698,6 +702,8 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
 
   return (
     <div className="max-w-4xl mx-auto">
+      {dup && <DoublonDialog kind="facture" docId={invoice.id} message={dup.message} similaires={dup.similaires} onClose={() => setDup(null)}
+        onApproved={() => { const s = dup.status; setDup(null); updateStatus(s) }} />}
       <Link href={`/${locale}/ventes/factures`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
         <ArrowLeft className="w-4 h-4" /> {t("backToInvoices")}
       </Link>

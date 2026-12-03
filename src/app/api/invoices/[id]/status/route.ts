@@ -1,6 +1,7 @@
 import { createCompanyClient } from "@/lib/company"
 import { NextResponse } from "next/server"
 import { errorResponse } from "@/lib/access"
+import { dbErrorBody } from "@/lib/stock-engine"
 import { currentPerms } from "@/lib/current-perms"
 import { invoiceStatus, invoiceTransitionError } from "@/lib/invoice-lock"
 
@@ -19,7 +20,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (refused) return NextResponse.json({ error: refused }, { status: 403 })
 
     const { error } = await db.from("invoices").update({ status }).eq("id", id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 409 })
+    if (error) return NextResponse.json(dbErrorBody(error), { status: 409 })   // AR-11 : détail des documents semblables
     return NextResponse.json({ success: true })
   } catch (err) {
     return errorResponse(err)

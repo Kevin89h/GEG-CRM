@@ -105,6 +105,41 @@ export async function POST(req: NextRequest) {
             quantity: num(l.quantity), condition: l.condition === "endommage" ? "endommage" : "bon", notes: txt(l.notes),
           })))
       }
+      case "retour_client.preparer": {
+        // lignes retournables d'une facture émise : chaque ligne facturée avec le BL qui l'a livrée (D-A : lien facture + BL)
+        await need("stock.retour_saisir")
+        const { data: inv } = await db.from("invoices").select("id, number, status, order_id, credit_of").eq("number", txt(body.invoice_number) ?? "").maybeSingle()
+        if (!inv || inv.credit_of || !["sent", "partial", "paid"].includes(inv.status)) return NextResponse.json({ error: "Facture émise introuvable (un avoir ne peut pas être retourné)" }, { status: 404 })
+        const { data: il } = await db.from("invoice_lines").select("id, product_id, description, quantity").eq("invoice_id", inv.id).not("product_id", "is", null)
+        const blQ = db.from("delivery_notes").select("id, number, invoice_id, order_id").eq("status", "delivered")
+        const { data: bls } = inv.order_id ? await blQ.or(`invoice_id.eq.${inv.id},and(invoice_id.is.null,order_id.eq.${inv.order_id})`) : await blQ.eq("invoice_id", inv.id)
+        const blIds = (bls ?? []).map(b => b.id)
+        const { data: dl } = blIds.length ? await db.from("delivery_note_lines").select("id, delivery_note_id, product_id, quantity, invoice_line_id").in("delivery_note_id", blIds) : { data: [] }
+        const ilIds = (il ?? []).map(l => l.id)
+        const { data: deliv } = ilIds.length ? await db.from("invoice_line_delivery").select("invoice_line_id, delivered").in("invoice_line_id", ilIds) : { data: [] }
+        const { data: done } = ilIds.length ? await db.from("customer_return_lines").select("invoice_line_id, delivery_note_line_id, quantity, customer_returns!inner(status)").in("invoice_line_id", ilIds).eq("customer_returns.status", "valide") : { data: [] }
+        const blNum = new Map((bls ?? []).map(b => [b.id, b.number]))
+        const rows = (il ?? []).flatMap(l => (dl ?? []).filter(d => d.product_id === l.product_id && (!d.invoice_line_id || d.invoice_line_id === l.id)).map(d => ({
+          invoice_line_id: l.id, delivery_note_line_id: d.id, product_id: l.product_id, description: l.description, bl: blNum.get(d.delivery_note_id) ?? "",
+          bl_quantity: Number(d.quantity), delivered: Number((deliv ?? []).find(x => x.invoice_line_id === l.id)?.delivered ?? 0),
+          returned: (done ?? []).filter(x => x.invoice_line_id === l.id).reduce((s, x) => s + Number(x.quantity), 0),
+        })))
+        return NextResponse.json({ invoice: { id: inv.id, number: inv.number }, rows })
+      }
+      case "retour_fournisseur.preparer": {
+        await need("stock.retour_saisir")
+        const { data: po } = await db.from("purchase_orders").select("id, number, supplier_name").eq("number", txt(body.order_number) ?? "").maybeSingle()
+        if (!po) return NextResponse.json({ error: "Commande fournisseur introuvable" }, { status: 404 })
+        const { data: recs } = await db.from("purchase_receptions").select("id, number, purchase_reception_lines(id, product_id, description, quantity, warehouse_id)").eq("order_id", po.id)
+        const recLines = (recs ?? []).flatMap(r => ((r.purchase_reception_lines ?? []) as { id: string; product_id: string | null; description: string; quantity: number; warehouse_id: string | null }[])
+          .filter(l => l.product_id).map(l => ({ ...l, reception: r.number })))
+        const ids = recLines.map(l => l.id)
+        const { data: done } = ids.length ? await db.from("supplier_return_lines").select("reception_line_id, quantity, supplier_returns!inner(status)").in("reception_line_id", ids).eq("supplier_returns.status", "valide") : { data: [] }
+        return NextResponse.json({ order: po, rows: recLines.map(l => ({
+          reception_line_id: l.id, product_id: l.product_id, description: l.description, reception: l.reception, warehouse_id: l.warehouse_id,
+          received: Number(l.quantity), returned: (done ?? []).filter(x => x.reception_line_id === l.id).reduce((s, x) => s + Number(x.quantity), 0),
+        })) })
+      }
       case "retour_client.valider": return engine("retour_client_valider", { p_id: body.id, p_user: user })
       case "retour_client.lier_avoir": {
         // avoir éventuel, jamais créé automatiquement : on le rattache au retour (même facture d'origine)
@@ -153,6 +188,13 @@ export async function POST(req: NextRequest) {
       case "cump.initialiser":
         return engine("cump_initialiser", { p_product: body.product_id, p_unit_cost: num(body.unit_cost), p_note: txt(body.note), p_user: user })
       case "cump.definitif": return engine("cump_couts_definitifs", { p_order: body.order_id, p_user: user, p_note: txt(body.note) })
+
+      // ------------------------------------------------------------------ STK-11 fiche de stock (quantités seulement, aucune valeur)
+      case "fiche.stock": {
+        await need("stock.voir")
+        const { data, error } = await db.rpc("fiche_stock", { p_product: body.product_id, p_warehouse: body.warehouse_id || null, p_from: body.from || null, p_to: body.to || null })
+        return error ? NextResponse.json({ error: error.message }, { status: 400 }) : NextResponse.json({ rows: data ?? [] })
+      }
 
       // ------------------------------------------------------------------ AR-14 seuils
       case "seuil.modifier": {

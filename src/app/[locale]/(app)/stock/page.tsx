@@ -25,7 +25,8 @@ function normalizeJoin<T>(val: T | T[] | null | undefined): T | null {
   return val ?? null
 }
 
-export default async function StockPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function StockPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ alertes?: string }> }) {
+  const { alertes } = await searchParams
   // GEG Singapour has no stock in use: the Stock menu opens its products catalogue directly
   // (the menu entry and the middleware already lead there with the "produits.voir" check, see lib/navigation)
   if ((await getCompanySchema()) === "geg_singapore") {
@@ -35,7 +36,7 @@ export default async function StockPage({ params }: { params: Promise<{ locale: 
   await requireSchemaPage("geg_guinee")
   const supabase = createAdminClient().schema("geg_guinee")
 
-  const [{ data: levels }, { data: warehouses }, { data: products }] = await Promise.all([
+  const [{ data: levels }, { data: warehouses }, { data: products }, { data: seuils }] = await Promise.all([
     supabase
       .from("stock_levels")
       .select("*, product:products!inner(id, name, reference, product_type, category:product_categories(name, color), unit:units(name)), warehouse:warehouses(id, name, city)")
@@ -43,6 +44,8 @@ export default async function StockPage({ params }: { params: Promise<{ locale: 
       .order("updated_at", { ascending: false }),
     supabase.from("warehouses").select("*").eq("is_active", true).eq("kind", "physical").order("name"),
     supabase.from("products").select("id, name, reference, category:product_categories(name, color), unit:units(name)").eq("is_active", true).neq("product_type", "service").order("name"),
+    // AR-14 : références sous le seuil minimum (20 par défaut), négoce pur exclu — liste complète
+    supabase.from("stock_alertes_seuil").select("product_id, seuil, physique, reserve, disponible_immediat, en_commande"),
   ])
 
   const typedLevels: LevelRow[] = (levels ?? []).map((l: Record<string, unknown>) => ({
@@ -79,6 +82,11 @@ export default async function StockPage({ params }: { params: Promise<{ locale: 
       levels={typedLevels}
       warehouses={(warehouses ?? []) as Warehouse[]}
       products={typedProducts}
+      thresholdAlerts={((seuils ?? []) as Record<string, unknown>[]).map(s => ({
+        productId: s.product_id as string, name: typedProducts.find(p => p.id === s.product_id)?.name ?? "—",
+        threshold: Number(s.seuil), physical: Number(s.physique), reserved: Number(s.reserve), available: Number(s.disponible_immediat), ordered: Number(s.en_commande),
+      })).sort((a, b) => (a.physical - a.threshold) - (b.physical - b.threshold))}
+      showAlerts={alertes === "seuil"}
     />
   )
 }
