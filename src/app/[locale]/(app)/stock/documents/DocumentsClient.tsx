@@ -29,7 +29,13 @@ export default function DocumentsClient({ docs, focus, labels }: { docs: Doc[]; 
   async function upload(file: File) {
     const id = target.current
     if (!id) return
-    setBusy(id); setError(null)
+    setError(null)
+    // AR-12 : contrôles faits AVANT l'envoi (un fichier trop lourd n'atteint jamais le serveur), mêmes règles que le serveur
+    if (file.size > 15 * 1024 * 1024) { setError("Fichier trop volumineux (15 Mo au plus) : le justificatif n'a pas été enregistré."); return }
+    if (file.type && !["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(file.type)) {
+      setError("Format accepté : PDF, JPEG, PNG, WEBP ou HEIC. Le justificatif n'a pas été enregistré."); return
+    }
+    setBusy(id)
     const fd = new FormData(); fd.append("file", file)
     try {
       const res = await fetch(`/api/stock/documents/${id}/justificatif`, { method: "POST", body: fd })
