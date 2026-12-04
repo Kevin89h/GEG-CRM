@@ -448,12 +448,12 @@ export default function UtilisateursClient({ users: initial, companies, currentU
               <p className="mt-1.5 pl-6">
                 {accessRequest.kind === "company" ? (
                   canAssignCompanies
-                    ? <>Pour l&apos;autoriser : cochez la société <strong>GEG Singapore</strong> dans sa fiche ci-dessous, puis enregistrez.</>
+                    ? <>Pour lui donner accès, cochez <strong>GEG Singapore</strong> dans sa fiche ci-dessous, puis cliquez sur <strong>Sauvegarder</strong>.</>
                     : <>Seul un <strong>super admin</strong> peut lui attribuer la société GEG Singapore.</>
                 ) : requester && !requester.manageable ? (
                   <>Vous ne pouvez pas modifier ce compte : demandez à un <strong>super admin</strong>.</>
                 ) : (
-                  <>Pour l&apos;autoriser : passez son rôle à <strong>Manager</strong> (accès à tous les modules métier), ou à <strong>Admin</strong> s&apos;il doit aussi gérer les comptes de sa société. Le rôle se change dans sa fiche, ouverte ci-dessous, puis « Sauvegarder ».</>
+                  <>Pour lui donner accès, changez son rôle en <strong>Manager</strong> dans sa fiche ci-dessous, puis cliquez sur <strong>Sauvegarder</strong>.</>
                 )}
               </p>
             </>
