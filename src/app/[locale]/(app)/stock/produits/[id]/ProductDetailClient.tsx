@@ -97,6 +97,8 @@ interface Props {
   stockEnabled: boolean
   /** M5: Manager or above, may validate a packaging « Autre » */
   canValidatePackaging?: boolean
+  /** AR-6: CUMP valuation (only sent to holders of "stock.valeur"). null unit cost = stock not valued yet, never 0 */
+  valuation?: { quantity: number; quantityValued: number; unitCost: number | null; currency: string } | null
 }
 
 const PACKAGING_OPTIONS = ["1 L", "4 L", "5 L", "20 L", "200 L", "208 L", "Autre"]
@@ -116,6 +118,7 @@ function splitMissing(text: string | null | undefined): string[] {
 }
 
 export default function ProductDetailClient({
+  valuation,
   product: initial, stockLevels, moves, documents: initialDocs,
   totalStock, incoming, outgoing,
   categories, units, warehouses, locale, isAdmin, companyName, stockEnabled, canValidatePackaging = false,
@@ -422,7 +425,12 @@ export default function ProductDetailClient({
     }
   }
 
-  const stockValue = totalStock * (product.buy_price ?? 0)
+  // AR-6: the stock value is the CUMP of the VALUED quantity; stock without a justified cost is shown as "Non valorisé",
+  // never as 0 and never estimated from the catalogue buy price
+  const stockValueLabel = !valuation ? null
+    : valuation.unitCost == null ? "Non valorisé"
+    : formatCurrency(valuation.unitCost * valuation.quantityValued, valuation.currency)
+      + (valuation.quantityValued < valuation.quantity ? ` (${valuation.quantity - valuation.quantityValued} non valorisé(s))` : "")
   const forecast = totalStock + incoming - outgoing
 
   const TABS: { key: Tab; label: string; adminOnly?: boolean }[] = [
@@ -679,7 +687,7 @@ export default function ProductDetailClient({
               { label: t("statEntrees"), value: formatNumber(incoming), color: "text-emerald-600", onClick: () => setTab("mouvements") },
               { label: t("statSorties"), value: formatNumber(outgoing), color: "text-red-500", onClick: () => setTab("mouvements") },
               { label: t("statPrevu"), value: formatNumber(forecast), color: forecast < 0 ? "text-red-600" : "text-purple-600", onClick: () => setTab("inventaire") },
-              ...(seeStockValue && seeBuyPrice && product.buy_price ? [{ label: t("statValeurStock"), value: formatCurrency(stockValue, product.buy_price_currency), color: "text-gray-700", onClick: undefined }] : []),
+              ...(seeStockValue && stockValueLabel ? [{ label: t("statValeurStock"), value: stockValueLabel, color: valuation?.unitCost == null || (valuation && valuation.quantityValued < valuation.quantity) ? "text-amber-700" : "text-gray-700", onClick: undefined }] : []),
             ].map(({ label, value, color, onClick }) => (
               <div key={label}
                 className={`flex-1 min-w-[80px] px-3 md:px-6 py-3 text-center ${onClick ? "hover:bg-gray-50 cursor-pointer" : ""} transition`}

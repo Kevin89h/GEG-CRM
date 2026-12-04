@@ -91,6 +91,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       companyName={companyName}
       stockEnabled={stockEnabled}
       canValidatePackaging={MANAGER_ROLES.includes((await getAccess())?.role ?? "")}
+      valuation={seeValue ? {
+        quantity: Number(v?.quantity ?? totalStock), quantityValued: Number(v?.quantity_valued ?? 0),
+        unitCost: v?.unit_cost == null ? null : Number(v.unit_cost), currency: (company as { currency: string | null } | null)?.currency ?? "",
+      } : null}
     />
     {stockEnabled && (
       <StockChantierPanel
