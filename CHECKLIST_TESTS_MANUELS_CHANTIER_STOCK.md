@@ -105,7 +105,7 @@ Les tests se suivent sur les mêmes fiches. C'est pourquoi les quantités attend
 | 19 | M | Livrer la facture du test 6, puis Opérations › Retours clients › Nouveau : saisir son numéro, « Rechercher » | Les lignes livrées apparaissent avec leur BL et la quantité maximale | |
 | 20 | M | Retourner 1 en bon état et 1 endommagé, choisir le dépôt, enregistrer ; tenter de valider | Brouillon créé ; pas de bouton « Valider » pour un Manager | |
 | 21 | A1 | Valider le retour | Bon état : remis en stock. Endommagé : isolé, non vendable. **Aucun avoir créé** | |
-| 22 | A1 | Sur la facture, créer un avoir de type « Retour » au-delà du livré | Refusé | |
+| 22 | A1 | Sur la facture, créer un avoir de type « Retour » | Il reprend exactement les quantités revenues (bons de retour validés), aucun mouvement de stock ; au-delà : refusé | |
 | 23 | A1 | Avoir de type « Commercial » | Émis ; aucun mouvement de stock | |
 | 24 | M | Opérations › Retours fournisseurs : à partir d'une commande reçue, retourner une quantité ; A1 valide ; puis « Avoir reçu » avec une référence | Bon BRF ; stock diminué ; suivi de l'avoir enregistré | |
 | 25 | M puis A1 | Opérations › Mise au rebut avec justification ; A1 valide | PV de rebut ; sortie définitive | |
@@ -147,7 +147,7 @@ Les tests se suivent sur les mêmes fiches. C'est pourquoi les quantités attend
 
 | # | Compte | Étapes | Résultat attendu | OK / KO |
 |---|---|---|---|---|
-| 44 | A1 | Achats › PO-TEST-CH-2-040722 › Réceptionner : 10, à Lambanyi, à 250 000 | **Réception complète** : bon BR numéroté, commande « Reçue ». P2 Lambanyi +10. CUMP **250 000** | |
+| 44 | A1 | Achats › nouvelle commande de 10 P2 à 200 000 + frais d'approche (prix de revient 250 000) › Réceptionner : 10, à Lambanyi | **Réception complète** : bon BR numéroté, commande « Reçue ». P2 Lambanyi +10. CUMP **250 000** | |
 | 45 | A1 | Réceptionner de nouveau PO-TEST-CH-2 | Impossible : plus rien à recevoir | |
 | 46 | A1 | PO-TEST-CH-3-040722 › Réceptionner **4** à Lambanyi, à 310 000 | **Réception partielle** : commande « Partielle », reste 6. P2 Lambanyi +4. CUMP **267 142,86** (3 740 000 / 14) | |
 | 47 | A1 | PO-TEST-CH-3 › Réceptionner **7** (le reste est de 6) | **Réception excessive refusée** : « Quantité supérieure au reste à recevoir… (commandé 10, déjà reçu 4, reste 6, saisi 7). Rien n'a été enregistré. » Stock inchangé | |
@@ -167,7 +167,7 @@ Les tests se suivent sur les mêmes fiches. C'est pourquoi les quantités attend
 | 54 | M | « Livrer » le reste en **deux dépôts** : 4 depuis Lambanyi + 3 depuis Siguiri, sur le même BL | **Multi-dépôts** : un seul BL, deux lignes de dépôt ; Lambanyi −4, Siguiri −3 ; reste 0 | |
 | 55 | M | Tenter de livrer 1 de plus | Refusé : rien à livrer | |
 | 56 | M | Sur une autre facture, livrer depuis un dépôt qui n'a pas assez de stock | Refusé avec un message précis (produit, dépôt, disponible, demandé). Rien n'est sorti | |
-| 57 | M | Imprimer le BL du test 54 | PDF avec quantités, dépôts, zones de signature, **aucune valeur** | |
+| 57 | M | Imprimer le BL du test 54 | PDF avec quantités et zones de signature ; **aucune valeur, aucun dépôt** (information interne) | |
 | 58 | A1 | PO-TEST-CH-4-040722 › Réceptionner 3, emplacement « **Livraison directe** », **sans** choisir de ligne de facture | Refusé : « indiquez la ligne de facture du client » | |
 | 59 | A1 | Même réception, avec la ligne de FAC-TEST-CH-D-040722 | Réception enregistrée ; **aucun stock** ajouté à Lambanyi, Siguiri ou Kankan | |
 | 60 | M | FAC-TEST-CH-D › « Livrer » depuis « Livraison directe » : 3 | **Livraison directe** : BL confirmé ; facture livrée ; stocks physiques inchangés | |

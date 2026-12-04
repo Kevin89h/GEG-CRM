@@ -17,10 +17,10 @@ Données : PRD-00461 (P1, huile, 20 Lambanyi + 6 Siguiri, valorisée), PRD-00462
 
 | # | Parcours | Concept métier validé | Profils | Durée indicative | Points de contrôle couverts ensemble | Variantes testées par Claude |
 |---|---|---|---|---|---|---|
-| 1 | **Achat → réception → coût moyen** | Une réception d'achat (complète, partielle, sur plusieurs dépôts) fait entrer le stock, produit un BR et recalcule le coût moyen pondéré | A1, C | 20 min | 44, 46, 48, 49, 51, 50 | 45, 47 |
+| 1 | **Commande d'achat → frais d'approche → réceptions → coût moyen** | Une commande avec ses frais donne un prix de revient (assurance exclue) ; ses réceptions (complète, partielle, sur plusieurs dépôts) font entrer le stock, produisent un BR et recalculent le coût moyen pondéré | A1, C | 30 min | 44, 46, 48, 49, 51, 50 | 45, 47 |
 | 2 | **Vente stockée de bout en bout** | Devis → réservation → contrôle de doublon → facture → livraison partielle puis multi-dépôts → BL signé → fiche de stock | M, A1 | 35 min | 52, 53, 54, 57, 3, 4, 5, 69, 26, 30 | 1, 2, 6, 27, 33, 55, 56 |
 | 3 | **Livraison directe (négoce)** | La marchandise va du fournisseur au client sans passer par un dépôt : aucune variation des stocks physiques | A1, M | 15 min | 59, 60, 71 | 58, 61 |
-| 4 | **Après-vente client** | Annulation du reste à livrer, retour physique (bon état / endommagé), avoir commercial sans stock | M, A1 | 25 min | 63, 19, 20, 21, 23, 65 | 22, 62, 64 |
+| 4 | **Après-vente client** | Annulation du reste à livrer, retour physique (bon état / endommagé), **avoir « Retour » lié au retour physique sans second mouvement de stock**, avoir commercial sans stock | M, A1 | 30 min | 63, 19, 20, 21, 22, 23, 65 | 22, 62, 64 |
 | 5 | **Sorties hors vente** | Consommation interne, retour fournisseur, mise au rebut : chaque sortie a son bon, son motif, son validateur | M, A1 | 20 min | 17, 24, 25 | 18 |
 | 6 | **Transfert vers Kankan avec écart** | Expédition → transit → réception partielle → écart validé par un Admin → bon de transfert signé | M, A1 | 20 min | 7, 8, 10, 11, 66 | 9, 36 |
 | 7 | **Inventaire en session** | Comptage à l'aveugle, double contrôle (un autre Admin valide), ajustement justifié, PV | A1, A2 | 20 min | 12, 13, 15, 16 | 14 |
@@ -33,29 +33,50 @@ Total ensemble : environ 3 heures, réparties en plusieurs séances si besoin. C
 4. **Conséquences** : stock, disponibilité commerciale, coût moyen, facture, sont-ils justes ?
 5. **Documents et notifications** : le bon document est-il produit, numéroté, imprimable, signable ? La bonne personne est-elle prévenue ?
 
-### Parcours 1 — Achat → réception → coût moyen (détail)
+### Parcours 1 — Commande d'achat → frais d'approche → réceptions → coût moyen (détail)
 
-Point de départ : P2 (PRD-00462, graisse EP2) n'a **aucun stock**. Deux commandes d'achat confirmées de 10 unités chacune : PO-TEST-CH-2-040722 (250 000 GNF l'unité) et PO-TEST-CH-3-040722 (310 000 GNF l'unité).
+**Point de départ**
+- P2 (PRD-00462, TEST CHANTIER GRAISSE EP2 4 L) n'a **aucun stock**.
+- Une commande d'achat existante, PO-TEST-CH-3-040722, est confirmée : 10 unités à 310 000 GNF, sans frais.
+- Vous créez vous-même la première commande, avec ses frais d'approche.
+
+**Chiffres à saisir à l'étape 1.1** : 10 × 200 000 GNF FOB, fret 300 000, assurance 100 000, droits de douane 150 000, transport vers l'entrepôt 50 000.
+
+**Calcul attendu** :
+- Frais comptés dans le prix de revient : fret + douane + transport = 500 000, soit **+ 50 000 par unité**.
+- L'assurance (100 000) est payée mais **exclue** du prix de revient, selon la position du comptable (AR-6).
+- **Prix de revient attendu : 250 000 GNF par unité.**
 
 | Étape | Profil | Action | Résultat attendu | Ce qu'on juge ensemble |
 |---|---|---|---|---|
-| 1.1 | A1 | Stock › Produits › P2 (PRD-00462) : regarder le stock et le bloc de valorisation | Stock 0 dans chaque dépôt ; pas de coût moyen (rien n'est encore entré) | La fiche dit-elle clairement où en est le produit ? |
-| 1.2 | A1 | Achats › PO-TEST-CH-2 › « Réceptionner » : 10 à Lambanyi | Réception complète : BR numéroté, commande « Reçue » ; P2 Lambanyi = 10 ; coût moyen 250 000 | Formulaire clair ? Message de confirmation lisible ? (n° 44) |
-| 1.3 | A1 | PO-TEST-CH-3 › « Réceptionner » **4** à Lambanyi | Réception partielle : commande « Partielle », reste 6 ; P2 Lambanyi = 14 ; coût moyen (10 × 250 000 + 4 × 310 000) / 14 = **267 143** | Le reste à recevoir est-il visible sans calcul ? (n° 46) |
-| 1.4 | A1 | PO-TEST-CH-3 › « Réceptionner » les **6** restants à **Siguiri** | Commande « Reçue » ; P2 = 14 Lambanyi + 6 Siguiri ; coût moyen **280 000** (5 600 000 / 20) | (n° 48) |
-| 1.5 | A1 | Fiche P2 › fiche de stock de Lambanyi, puis de Siguiri | 3 entrées, chacune avec son BR ; soldes 14 et 6 ; valorisation 20 × 280 000 = 5 600 000 | La fiche de stock se lit-elle comme un registre ? (n° 49) |
-| 1.6 | A1 | Stock › Documents : imprimer un des BR | PDF : fournisseur, commande, quantités, dépôt, zones de signature | Le document est-il utilisable au dépôt ? (n° 51) |
-| 1.7 | C | Ouvrir la fiche P2 avec le compte Commercial | Quantités visibles ; aucun coût moyen ni aucune valeur | (n° 50) |
+| 1.1 | A1 | Achats › Nouveau : fournisseur « TEST CHANTIER Fournisseur » (ou en créer un), devise GNF, incoterm **CIF**, 1 ligne P2 × 10 à 200 000, fret 300 000, assurance 100 000. Enregistrer | Commande créée en brouillon. Les frais apparaissent dans « Frais annexes » | Le formulaire est-il clair ? |
+| 1.2 | A1 | Sur la commande : ajouter « Droits de douane » 150 000 et « Transport → entrepôt » 50 000 | « Prix de revient par produit » : FOB 200 000 + frais 50 000 = **250 000 / u**. Mention « Assurance … exclue du prix de revient » | Le calcul du prix de revient est-il lisible et juste ? |
+| 1.3 | A1 | « Confirmer », puis « Commander », puis « En transit » | Statuts successifs. La commande compte dans les achats à recevoir de P2 | L'enchaînement des statuts correspond-il à la réalité ? |
+| 1.4 | A1 | « Réceptionner » : 10 à Lambanyi | **Réception complète** : BR numéroté, commande « Reçue ». P2 Lambanyi = 10. **Coût moyen 250 000** (= le prix de revient de 1.2) | Le coût moyen de la fiche correspond-il au prix de revient de la commande ? (n° 44) |
+| 1.5 | A1 | PO-TEST-CH-3 : « Commander », « En transit », puis « Réceptionner » **4** à Lambanyi | **Réception partielle** : commande « Partielle », reste 6. P2 Lambanyi = 14. Coût moyen (10 × 250 000 + 4 × 310 000) / 14 = **267 143** | Le reste à recevoir est-il visible ? (n° 46) |
+| 1.6 | A1 | PO-TEST-CH-3 : réceptionner les **6** restants à **Siguiri** | Commande « Reçue ». P2 = 14 Lambanyi + 6 Siguiri. Coût moyen (2 500 000 + 3 100 000) / 20 = **280 000** | (n° 48) |
+| 1.7 | A1 | Fiche P2 › fiche de stock de Lambanyi, puis de Siguiri ; bloc « Valorisation » | 3 entrées, chacune avec son BR ; soldes 14 et 6. Valeur 20 × 280 000 = 5 600 000 | La fiche de stock se lit-elle comme un registre ? (n° 49) |
+| 1.8 | A1 | Stock › Documents : imprimer un BR | PDF : fournisseur, commande, quantités, dépôt, zones de signature | Le document est-il utilisable au dépôt ? (n° 51) |
+| 1.9 | C | Ouvrir la fiche P2 avec le compte Commercial | Quantités visibles ; aucun coût moyen, aucune valeur, aucun prix d'achat | (n° 50) |
 
-Variantes déjà testées par Claude (n° 45 : seconde réception d'une commande soldée refusée ; n° 47 : réception au-delà du reste refusée avec un message chiffré) : rien à refaire ensemble.
+**Variantes déjà testées par Claude** (rien à refaire ensemble) :
+- n° 45 : une commande déjà soldée ne peut pas être réceptionnée une seconde fois ;
+- n° 47 : une réception au-delà du reste est refusée, avec un message chiffré.
+
+PO-TEST-CH-2 (ancienne commande à 250 000) a été annulée sur Dev : votre commande la remplace.
 
 ### Parcours 2 à 8 — étapes principales
 
-**2. Vente stockée** (P1) : M crée un devis de 12 P1 au client test et le confirme (réservation 12) → nouveau devis même client / même produit : fenêtre « Doublon possible » → « Demander la validation d'un Admin » → A1 reçoit la notification, confirme avec un motif → M transforme le premier devis en facture et l'émet (pas de double réservation) → « Livrer » 5 depuis Lambanyi (BL, reste à livrer 7) → livrer le reste en 4 Lambanyi + 3 Siguiri sur un même BL → imprimer le BL (aucune valeur) → « Déposer le signé » → fiche de stock de P1 avec les pièces.
+**2. Vente stockée** (P1) : M crée un devis de 12 P1 au client test et le confirme (réservation 12) → nouveau devis même client / même produit : fenêtre « Doublon possible » → « Demander la validation d'un Admin » → A1 reçoit la notification, confirme avec un motif → M transforme le premier devis en facture et l'émet (pas de double réservation) → « Livrer » 5 depuis Lambanyi (BL, reste à livrer 7) → livrer le reste en 4 Lambanyi + 3 Siguiri sur un même BL → imprimer le BL (aucune valeur, **aucun dépôt**) → « Déposer le signé » → fiche de stock de P1 avec les pièces.
 
 **3. Livraison directe** (P4) : A1 réceptionne PO-TEST-CH-4 en « Livraison directe » en choisissant la ligne de FAC-TEST-CH-D → M livre depuis « Livraison directe » → stocks physiques inchangés → M dépose la photo du BL signé.
 
-**4. Après-vente client** : facture de 4 P1 livrée de 1 → avoir « Annulation » (3, le reste ; réservation libérée) → retour client sur la facture du parcours 2 : 1 bon + 1 endommagé, brouillon par M, validation par A1 (bon remis en stock, endommagé isolé, aucun avoir automatique) → avoir « Commercial » sans mouvement de stock → impression de l'avoir.
+**4. Après-vente client** :
+- facture de 4 P1 livrée de 1 → avoir « Annulation » de 3 (le reste) ; la réservation est libérée ;
+- retour client sur la facture du parcours 2 : 1 en bon état + 1 endommagé. M prépare le brouillon, A1 le valide. Le bon état est remis en stock, l'endommagé est isolé, aucun avoir n'est créé automatiquement ; le bon de retour client imprimé ne montre **pas le dépôt** ;
+- sur la facture, avoir **« Retour »** : il reprend **exactement les 2 unités revenues**, et non tout le livré. À son émission, **aucun mouvement de stock** : la fiche de stock montre une seule entrée, celle du bon de retour. Un second avoir « Retour » est refusé (« Rien à avoirer… ») ;
+- avoir « Commercial » sans mouvement de stock ;
+- impression de l'avoir.
 
 **5. Sorties hors vente** : consommation interne de 2 (BSI) → retour fournisseur sur une commande reçue (validé par A1, puis « Avoir reçu » avec référence) → mise au rebut justifiée avec photo (PV de rebut).
 
@@ -94,8 +115,8 @@ Variantes déjà testées par Claude (n° 45 : seconde réception d'une commande
 |---|---|
 | Points vérifiés par au moins un contrôle autonome | 74 |
 | Point vérifié uniquement en parcours commun (n° 71 : photo du BL signé prise au téléphone) | 1 |
-| Points à revoir ensemble en parcours (logique, ergonomie, documents) | 46 |
-| Points couverts par Claude seul (refus, variantes, droits, non-régression) | 29 |
+| Points à revoir ensemble en parcours (logique, ergonomie, documents) | 47 |
+| Points couverts par Claude seul (refus, variantes, droits, non-régression) | 28 |
 
 **Contrôles par famille**
 
@@ -146,7 +167,7 @@ Colonne **Qui** : **E** = revu ensemble dans un parcours ; **C** = vérifié par
 | 19 | Livrer la facture du test 6, puis Opérations › Retours clients › Nouveau : saisir son numéro, « | E + C | P4 | ✅ 1/1 |
 | 20 | Retourner 1 en bon état et 1 endommagé, choisir le dépôt, enregistrer ; tenter de valider | E + C | P4 | ✅ 1/1 |
 | 21 | Valider le retour | E + C | P4 | ✅ 1/1 |
-| 22 | Sur la facture, créer un avoir de type « Retour » au-delà du livré | C | — | ✅ 4/4 |
+| 22 | Sur la facture, créer un avoir de type « Retour » | E + C | P4 | ✅ 4/4 |
 | 23 | Avoir de type « Commercial » | E + C | P4 | ✅ 1/1 |
 | 24 | Opérations › Retours fournisseurs : à partir d'une commande reçue, retourner une quantité ; A1  | E + C | P5 | ✅ 1/1 |
 | 25 | Opérations › Mise au rebut avec justification ; A1 valide | E + C | P5 | ✅ 2/2 |
@@ -168,7 +189,7 @@ Colonne **Qui** : **E** = revu ensemble dans un parcours ; **C** = vérifié par
 | 41 | Ouvrir la fiche P1 | C | — | ✅ 1/1 |
 | 42 | Sur GEG Singapour, rechercher « TEST CHANTIER » dans les produits | C | — | ✅ 1/1 |
 | 43 | Seuil minimum de P2 à 3 | C | — | ✅ 1/1 |
-| 44 | Achats › PO-TEST-CH-2-040722 › Réceptionner : 10, à Lambanyi, à 250 000 | E + C | P1 | ✅ 1/1 |
+| 44 | Achats › nouvelle commande de 10 P2 à 200 000 + frais d'approche (prix de revient 250 000) › Ré | E + C | P1 | ✅ 1/1 |
 | 45 | Réceptionner de nouveau PO-TEST-CH-2 | C | — | ✅ 1/1 |
 | 46 | PO-TEST-CH-3-040722 › Réceptionner 4 à Lambanyi, à 310 000 | E + C | P1 | ✅ 1/1 |
 | 47 | PO-TEST-CH-3 › Réceptionner 7 (le reste est de 6) | C | — | ✅ 2/2 |
@@ -213,19 +234,28 @@ Colonne **Qui** : **E** = revu ensemble dans un parcours ; **C** = vérifié par
 
 Les deux refus sont reconfirmés dans la campagne autonome (n° 18 et contrôle d'accès de l'inventaire).
 
-### 4.2 Séquencement des régularisations historiques
+### 4.2 Séquencement des régularisations historiques (révisé le 04/12 : P1 avant la reprise des équipes)
 
-Production analysée en lecture seule, historique complet (classeur `REGULARISATION_HISTORIQUE_STOCK_PROD_2026-12-04.xlsx`).
+Production analysée en lecture seule, sur tout l'historique (classeur `REGULARISATION_HISTORIQUE_STOCK_PROD_2026-12-04.xlsx`).
+
+**Principe retenu :**
+- Les **P1** qui affectent la disponibilité commerciale sont régularisées **le jour J, dans la fenêtre où les saisies sont gelées**, après les contrôles du déploiement et **avant la reprise des équipes**.
+- Le retour arrière reste possible :
+  - le registre des anomalies historiques et les documents de régularisation sont **conservés** par le retour arrière (aucune donnée métier supprimée) ;
+  - ce sont des corrections réelles, qui restent acquises même si le code revient en arrière.
 
 | Moment | Ce qui est fait | Qui | Comment |
 |---|---|---|---|
-| **Avant le déploiement** | Décider ligne par ligne des **P1** (BL brouillons anciens, lignes non livrées, doubles sorties, prestations qui portent du stock) et du **sens des 171 anciens ajustements** (144 sorties, 26 entrées et 1 neutre proposés) | GEG avec les équipes, dans le classeur | Rien n'est écrit en base : on ne fait que préparer les décisions |
-| **Jour J** | Aucune régularisation. Les anciens ajustements de sens inconnu sont déjà neutralisés (colonne « Sens inconnu », ni entrée ni sortie, coût moyen inchangé) | — | Migration 150000 |
-| **Après le go / no-go (J+2 au plus tôt)** | Exécution des **P1** validés | Claude, sur autorisation écrite de GEG, lot par lot | Par les fonctions du moteur (livraison, annulation, inventaire), jamais par écriture directe ; chaque lot = pièce + motif + validateur |
-| **J+2 à J+15** | **P2** (dont les 52 écarts de réception d'achat) | idem | idem |
-| **Ensuite** | **P3**, progressivement, et inventaires tournants pour recaler le physique | Équipes + Admin | Inventaire en session (double contrôle) |
+| **Avant J** (sans écriture en production) | Classer chaque ligne P1 dans le classeur :<br>• **C2/C1** (220 lignes facturées non livrées, dont celles des 14 références vendues depuis le 01/11) : marchandise partie avant le dernier inventaire ⇒ **registre** ; partie depuis ⇒ **livraison régularisée** ; non partie ⇒ reste à livrer, ou **avoir d'annulation** ;<br>• **C3** (13 doubles sorties) : quantité réellement partie ;<br>• **C4** (29 BL brouillons) : confirmer ou annuler ;<br>• **C7** (2 prestations avec stock) : sortie justifiée | GEG et les équipes | Dans le classeur. Chaque ligne a sa décision et son validateur. Je prépare les lots d'exécution et les fais tourner « à blanc » sur une copie |
+| **Jour J, fenêtre gelée, étape 12** | 1. **Registre** (PROD_15) : les lignes « parties avant l'inventaire » sortent du calcul « facturé non livré », sans mouvement de stock.<br>2. BL brouillons confirmés ou annulés.<br>3. Livraisons régularisées, avoirs d'annulation, corrections des doubles sorties et des prestations. | Claude, lot par lot, sur votre feu vert | Par les fonctions du moteur, jamais par écriture directe. Chaque lot : pièce, motif, validateur |
+| **Jour J, avant la réouverture** | Contrôle : plus aucune référence vendue en disponibilité négative non expliquée ; contrôle préalable R0 propre (aucun transfert en route, aucune session ni brouillon de régularisation ouvert) | Claude, puis GEG | Compte rendu. **Les équipes ne reprennent qu'après ce contrôle** |
+| **J à go / no-go** | Fenêtre de stabilisation : Kankan sans stock, aucun transfert en transit le soir | — | Partie 4.6 |
+| **J+2 à J+15** | **P2**, dont les 52 écarts de réception d'achat et le sens des 171 anciens ajustements | Claude, sur autorisation écrite de GEG | Fonctions du moteur |
+| **Ensuite** | **P3**, puis inventaires tournants | Équipes et Admins | Inventaire en session |
 
-Pourquoi après le go / no-go : une régularisation faite par le nouveau moteur crée des pièces que l'ancienne version ne sait pas défaire. En la plaçant après la décision de ne plus revenir en arrière, le retour arrière reste propre pendant la fenêtre de stabilisation.
+**Durée de la fenêtre gelée :**
+- environ 30 min de déploiement, plus 1 h à 2 h de régularisation P1 (lots préparés et testés à l'avance) ;
+- à placer sur une demi-journée sans activité.
 
 ### 4.3 Écarts de réception d'achat et disponibilité commerciale — aucun P1
 
@@ -269,8 +299,49 @@ Production, toutes les commandes d'achat : 71 commandes (67 reçues, 4 annulées
 - après le go / no-go, on ne revient plus en arrière : on corrige en avant.
 
 
+### 4.7 Dépôts absents des documents remis aux clients et aux fournisseurs
+
+- **BL client** : le dépôt n'est **jamais** chargé ni imprimé (règle du 23/11, vérifiée dans le code). Le libellé du test 57 de la checklist était erroné (« dépôts ») : il est corrigé en « aucun dépôt, aucune valeur ».
+- **Défaut trouvé et corrigé (CH-04)** : le **bon de retour client** (signé par le client) imprimait « Dépôt de retour », et le **bon de retour fournisseur** « Dépôt de sortie ». Ces deux mentions sont retirées.
+- Les documents internes gardent le dépôt : bon de transfert, PV d'inventaire, bon de sortie interne, PV de rebut, bon de réception.
+
+### 4.8 Avoir « Retour » lié au retour physique (CH-05, corrigé)
+
+**Constat :** l'avoir « Retour » était plafonné au **livré**, et non à ce qui était **réellement revenu**. On pouvait donc avoirer une marchandise jamais rapportée.
+
+**Désormais (migration 20261204160000, avec son retour arrière, appliquée sur Dev) :**
+- l'avoir « Retour » reprend **seulement** les quantités des bons de retour client **validés**, non encore avoirées ;
+- à l'émission, la base refuse tout dépassement, même pour un avoir préparé avant, avec un message chiffré ;
+- l'avoir ne crée **aucun mouvement de stock** : la remise en stock est faite une seule fois, par le bon de retour (D-A).
+
+**Tests :** 181 sur 181 sur les deux bases. Le scénario du test : 3 unités revenues ; avoir de 4 refusé ; avoir de 3 émis sans mouvement ; avoir supplémentaire de 1 refusé.
+
+### 4.9 Relances des justificatifs signés manquants (vérifiées)
+
+Fonction testée sur Dev dans une transaction annulée (aucune trace) :
+
+| Cas | Attendu | Obtenu |
+|---|---|---|
+| Document créé le jour même | Pas de relance | ✅ |
+| J+1, jamais relancé | Relance du responsable et des Admins | ✅ (notification « Bon de livraison BL/… : document signé non joint depuis 1 jour(s) ») |
+| Relancé il y a 2 h | Pas de doublon | ✅ |
+| Relancé la veille (21 h) | Nouvelle relance quotidienne | ✅ (« … depuis 3 jour(s) ») |
+| Second passage le même jour | Rien | ✅ |
+
+- **Planification :** la tâche quotidienne « stock-alertes » (06:00 UTC, soit 06:00 à Conakry) est déclarée dans « vercel.json » de la version ciblée. Elle traite les deux sociétés et envoie aussi les notifications push.
+- **Sécurité :** sans le secret, la tâche refuse tout appel (401, vérifié).
+- **Sur le site de test :** les tâches planifiées ne s'exécutent pas sur un site d'aperçu Vercel. Elles ne tourneront automatiquement qu'en production.
+
+### 4.10 Prix de revient de l'écran d'achat aligné sur le coût moyen (CH-06, corrigé)
+
+**Constat :** l'écran de la commande d'achat calculait le « prix de revient par produit » avec **tous** les frais, assurance et avance de TVA comprises. Le moteur, lui, exclut ces deux frais du coût moyen (AR-6). Le parcours 1 aurait donc montré deux prix différents.
+
+**Correction :**
+- l'écran applique maintenant la même règle que le moteur ;
+- il indique le montant d'assurance et d'avance de TVA « payé, mais exclu du prix de revient et du coût moyen ».
+
 ## 5. Prochaine étape
 
-Parcours 1, étape 1.1, sur le site de test du lot stock, avec le compte Admin. Dites-moi ce que vous voyez et ce que vous en pensez : je note vos remarques et nous passons à l’étape suivante.
+Parcours 1, étape 1.1 (création de la commande d'achat avec ses frais), sur le site de test du lot stock, avec le compte Admin. Vous faites les opérations vous-même. Dites-moi ce que vous voyez et ce que vous en pensez : je note vos remarques et nous passons à l’étape suivante.
 
 *Rien n’a été modifié en production. Tous les tests ont tourné sur Dev.*

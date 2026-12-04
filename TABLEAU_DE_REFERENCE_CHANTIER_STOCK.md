@@ -560,11 +560,11 @@ Aucun point précédemment identifié n'est supprimé.
 | Suite | Résultat (deux bases) | Couvre |
 |---|---|---|
 | Moteur | **53/53** | S-09 ; mouvements manuels réservés ; AR-1 (réservations, acceptations simultanées) ; S-05, S-01, S-07, S-02 ; annulation D-A ; AR-2 complet ; S-14, S-11, S-04 ; Singapour |
-| Opérations | **72/72** | AR-6 (coût d'approche, assurance exclue, initialisation, coûts définitifs) ; AR-4 ; AR-3 complet ; AR-12 ; AR-5 ; D-A ; AR-15 ; Singapour |
+| Opérations | **74/74** | AR-6 (coût d'approche, assurance exclue, initialisation, coûts définitifs) ; AR-4 ; AR-3 complet ; AR-12 ; AR-5 ; D-A ; AR-15 ; Singapour |
 | Alertes | **38/38** | AR-11 ; AR-14 ; AR-12 ; STK-11 ; AR-16 ; AR-9 ; **D-B : un ajustement de sens inconnu n'est ni une entrée ni une sortie, et ne change ni le solde ni le CUMP** |
 | Retour arrière | **13/13** | Les 4 migrations du chantier retirées : règles, droits, déclencheurs, vues, fonctions et permissions identiques à l'état d'avant ; refus tant qu'un transfert est en route ; redéploiement possible |
 | Reprise | **3/3** | CUMP démarré sur le stock existant non valorisé, puis valorisation initiale validée |
-| **Total** | **179/179** | |
+| **Total** | **181/181** | Avoir « Retour » lié au retour physique (CH-05) inclus |
 
 **Chaîne complète du déploiement ciblé** (`scripts/pgtest/chaine_cible.mjs`) :
 - **Aller**, sur la structure de production, dans l'ordre exact de la partie 12 : réussi.
@@ -620,13 +620,14 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 | 4 | Base : permissions | `20261104120000_super_admin`, `20261105120000_permissions_personnalisables`, `20261106120000_permissions_e1_e5`, `20261107120000_permissions_f1_f3` | Chaque script dans sa transaction |
 | 5 | Base : rôles | `PROD_03_roles_utilisateurs` (contrôle d'état des 11 comptes, puis rôles, accès aux sociétés, comptes bloqués) | Comptes et rôles = liste validée |
 | 6 | Base : prérequis et moteur | `PROD_14_stock_prerequis`, `20261124120000_stock_moteur_atomique`, `20261125120000_anomalies_historiques_livraison`, `PROD_13_reclassement_catalogue` | — |
-| 7 | Base : chantier | `20261204120000`, `20261204130000`, `20261204140000`, `20261204150000` | Quantité suivie par le CUMP = stock détenu ; règles d'accès sauvegardées |
+| 7 | Base : chantier | `20261204120000`, `20261204130000`, `20261204140000`, `20261204150000`, `20261204160000` (avoir « Retour » lié au retour physique) | Quantité suivie par le CUMP = stock détenu ; règles d'accès sauvegardées |
 | 8 | Base : Kankan | `PROD_16_depot_kankan` (dépôt physique actif, **sans stock**) | 1 dépôt créé |
 | 9 | Mettre en ligne | Promouvoir le déploiement préparé à l'étape 3 (instantané) | Connexion, stock, fiche produit, documents |
 | 10 | Aligner `main` | Avancer `main` sur le commit déployé (avance rapide) | Le prochain déploiement depuis `main` est identique |
 | 11 | Contrôler en lecture | Volumes, stock = valorisation suivie, règles d'accès, permissions, tâches planifiées | Compte rendu |
-| 12 | Fenêtre de stabilisation | Jusqu'au go / no-go (J+1 ou J+2) : Kankan sans stock, aucun transfert en transit le soir, aucune régularisation (partie 13) | `PROD_RETOUR_00` chaque soir |
-| 12 bis | Après le go / no-go seulement | Régularisations P1 puis P2 (plan de régularisation), sens des anciens ajustements (D-B) ligne par ligne, valorisations initiales (AR-6), stock initial de Kankan : **chacune sur validation écrite de GEG**, par les fonctions du moteur | — |
+| 12 | **Régularisation P1, saisies toujours gelées** | Lots P1 préparés et validés avant J, puis exécutés par lots sur le feu vert de GEG : registre des anomalies historiques (PROD_15), BL brouillons, livraisons régularisées, avoirs d'annulation, doubles sorties, prestations. Uniquement par les fonctions du moteur. **Les équipes ne reprennent qu'après ce contrôle** (décision GEG du 04/12) | Plus aucune référence vendue en disponibilité négative non expliquée ; `PROD_RETOUR_00` propre |
+| 12 bis | Fenêtre de stabilisation | Jusqu'au go / no-go (J+1 ou J+2) : Kankan sans stock, aucun transfert en transit le soir, aucune autre régularisation | `PROD_RETOUR_00` chaque soir |
+| 12 ter | Après le go / no-go | P2 (dont le sens des anciens ajustements D-B), valorisations initiales (AR-6), stock initial de Kankan : **chacun sur validation écrite de GEG** | — |
 | 13 | Nettoyer | Variables d'aperçu de `hotfix/stock-prioritaire` et lien de partage du site de test | — |
 
 **Couverture des tests :** l'ordre des étapes 4, 6, 7 et 8 est exactement celui testé en chaîne (partie 11). PROD_03 (étape 5) ne touche que des rôles et des accès ; il est placé après les permissions, dont il dépend.
@@ -645,14 +646,16 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 | R0 | Contrôle préalable (lecture seule) | `PROD_RETOUR_00_controle_prealable` : transferts en route (doivent être 0), Kankan utilisé ou non, documents et mouvements créés depuis la mise en production. S'il reste un transfert en route : le réceptionner ou valider son écart **avant** de geler |
 | R1 | Geler les saisies | — |
 | R2 | Revenir à l'ancien code | Vercel « Instant Rollback » vers le déploiement `80283e6` (immédiat) |
-| R3 | Base, ordre inverse | `PROD_16_depot_kankan_ROLLBACK` **en premier** (il refuse tout, sans rien modifier, s'il reste un transfert en route ; il conserve Kankan s'il a servi) → rollbacks `20261204150000`, `140000`, `130000`, `120000` → `PROD_13_..._ROLLBACK` → rollbacks `20261125120000`, `20261124120000` → `PROD_14_..._ROLLBACK` → `PROD_03_roles_utilisateurs_ROLLBACK` → rollbacks `20261107`, `1106`, `1105`, `1104` |
+| R3 | Base, ordre inverse | `PROD_16_depot_kankan_ROLLBACK` **en premier** (il refuse tout, sans rien modifier, s'il reste un transfert en route ; il conserve Kankan s'il a servi) → rollbacks `20261204160000`, `150000`, `140000`, `130000`, `120000` → `PROD_13_..._ROLLBACK` → rollbacks `20261125120000`, `20261124120000` → `PROD_14_..._ROLLBACK` → `PROD_03_roles_utilisateurs_ROLLBACK` → rollbacks `20261107`, `1106`, `1105`, `1104` |
 | R4 | Remettre `main` | Sur `80283e6` si elle avait été avancée (nouveau commit de retour, sans réécrire l'historique) |
 | R5 | Contrôler | Mêmes contrôles qu'à l'étape 11, comparés à la sauvegarde |
 
 **Fenêtre de stabilisation (du jour J au go / no-go, J+1 ou J+2) :** le retour arrière n'est prévu que pendant cette fenêtre. Pendant celle-ci :
 - Kankan est créé mais **pas approvisionné** ;
 - **aucun transfert n'est laissé en transit le soir** (contrôle quotidien avec `PROD_RETOUR_00`) ;
-- aucune régularisation historique n'est faite.
+- aucune régularisation autre que les P1 de l'étape 12 n'est faite.
+
+**Régularisations P1 et retour arrière :** le retour arrière reste possible après les P1. Le registre des anomalies historiques (s'il est rempli), les documents et les mouvements de régularisation sont **conservés** : ce sont des corrections réelles, qui restent acquises.
 
 Après le go / no-go, on ne revient plus en arrière : on corrige en avant.
 
@@ -700,6 +703,9 @@ Après le go / no-go, on ne revient plus en arrière : on corrige en avant.
 | CH-01 | Fiche produit : valeur du stock calculée avec le prix d'achat du catalogue, et stock non valorisé affiché comme une valeur | Corrigé le 04/12 (264eac4) : coût moyen de la part valorisée ; sinon « Non valorisé » |
 | CH-02 | Pertes : une perte non valorisée comptait pour 0, et une perte réellement nulle s'affichait « — » | Corrigé le 04/12 (264eac4) |
 | CH-03 | Justificatif de plus de 15 Mo : erreur technique 500 au lieu d'un refus clair | Corrigé le 04/12 (cda9131) : refus clair, contrôle à l'écran avant l'envoi |
+| CH-04 | Le bon de retour client (signé par le client) et le bon de retour fournisseur imprimaient le dépôt, qui est une information interne | Corrigé le 04/12 : le dépôt est retiré des documents remis aux tiers. Le BL client ne l'a jamais imprimé |
+| CH-05 | L'avoir « Retour » était plafonné au livré, et non à la marchandise réellement revenue | Corrigé le 04/12 (migration `20261204160000` + retour arrière ; appliquée sur Dev) : seulement les quantités des bons de retour validés, non encore avoirées ; aucun mouvement de stock |
+| CH-06 | L'écran d'achat comptait l'assurance et l'avance de TVA dans le prix de revient, contrairement au moteur et au coût moyen (AR-6) | Corrigé le 04/12 : même règle que le moteur ; montant exclu affiché |
 
 ---
 
@@ -707,6 +713,7 @@ Après le go / no-go, on ne revient plus en arrière : on corrige en avant.
 
 | Version | Date | Modifications |
 |---|---|---|
+| v7 | 04/12/2026 | Consignes GEG du 04/12 (soir) : P1 régularisées dans la fenêtre gelée du jour J, avant la reprise des équipes (étape 12) ; migration `20261204160000` (CH-05) ; CH-04 et CH-06 corrigés ; relances J+1 et quotidiennes vérifiées ; parcours 1 commençant par la commande d'achat avec frais d'approche |
 | v6 | 04/12/2026 | Campagne réorganisée en 8 parcours métier communs et tests autonomes (voir `CAMPAGNE_PARCOURS_METIER_CHANTIER_STOCK.md`). Retour arrière sécurisé (R0, PROD_16 en premier, Kankan conservé s'il a servi, PROD_03 réversible) et fenêtre de stabilisation. PROD_03 vérifié. Anomalies CH-01 à CH-03 corrigées |
 | v5 | 04/12/2026 | **Déploiement limité au chantier stock** (décision GEG) : version ciblée `hotfix/stock-prioritaire` avec ses dépendances (10.0). En-tête mis à jour. Parties 1 à 5 et 7 marquées « statuts historiques ». AR-17 : Kankan confirmé. Parties 11 à 14 réécrites (179 tests, chaîne ciblée, plan et retour arrière ciblés, points bloquants). D-B : sens inconnu jamais compté comme entrée |
 | v4 | 04/12/2026 | Développements terminés, 176 tests, plan général. Archivée : `TABLEAU_DE_REFERENCE_CHANTIER_STOCK_v4_archive_04_12.md` |

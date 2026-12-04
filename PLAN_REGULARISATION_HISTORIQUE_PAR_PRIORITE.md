@@ -102,7 +102,9 @@ Les 171 ajustements datent du 02/07/2026 au 18/11/2026 : 73 en juillet, 57 en ao
 
 ## 4. Ordre de traitement proposé avec les équipes
 
-**1. Avant la mise en production (P1).**
+**1. P1 : préparées avant la mise en production, exécutées le jour J dans la fenêtre gelée, avant la reprise des équipes** (décision GEG du 04/12 ; détail dans `CAMPAGNE_PARCOURS_METIER_CHANTIER_STOCK.md`, partie 4.2).
+- Avant J : chaque ligne reçoit sa décision et son validateur dans le classeur. Les lots sont préparés et testés à blanc.
+- Jour J : registre PROD_15 (marchandise partie avant le dernier inventaire, sans mouvement), puis lots par les fonctions du moteur. Contrôle de la disponibilité avant de rouvrir les saisies.
 - Traiter C4 : 29 BL brouillons.
 - Traiter C2 et C3 : 220 + 13 lignes, en commençant par les 14 références C1 vendues depuis le 01/11.
 - Traiter les 2 prestations avec stock (C7).
