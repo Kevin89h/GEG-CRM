@@ -70,7 +70,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const quoteLine = new Map((quoteLines ?? []).map(q => [q.id as string, q.product_id as string | null]))
     const lineRows = lines.map((l, i) => ({
       invoice_id: invoice.id,
-      order_line_id: l.line_type !== "comment" && l.order_line_id && quoteLine.has(l.order_line_id)
+      order_line_id: l.order_line_id && quoteLine.has(l.order_line_id)
         && quoteLine.get(l.order_line_id) === (l.product_id ?? null) ? l.order_line_id : null,
       product_id: l.product_id ?? null,
       description: l.description,

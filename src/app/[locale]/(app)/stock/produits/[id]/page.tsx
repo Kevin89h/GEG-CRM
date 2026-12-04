@@ -1,16 +1,11 @@
-import { createAdminClient } from "@/lib/supabase/admin"
+import { createAdminClient, createSchemaClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
-import { getAccess, requireSchemaPage } from "@/lib/access"
+import { getAccess, hasPermission } from "@/lib/access"
 import { MANAGER_ROLES } from "@/lib/catalog-identity"
+import { getCompanySchema } from "@/lib/company"
 import { notFound } from "next/navigation"
 import ProductDetailClient from "./ProductDetailClient"
 import StockChantierPanel from "./StockChantierPanel"
-import { createAdminClient } from "@/lib/supabase/admin"
-import { getAccess, hasPermission } from "@/lib/access"
-import { MANAGER_ROLES } from "@/lib/catalog-identity"
-import { getCompanyName, getCompanySchema } from "@/lib/company"
-
-type Props = Parameters<typeof ProductDetailClient>[0]
 
 // Product fiche of the ACTIVE company: an id from the other company is "not found".
 // D-C (03/12/2026): stock (levels, moves, warehouses) is read for the active company, GEG Singapour included.
@@ -19,6 +14,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const schema = await getCompanySchema()
   const stockEnabled = true
   const db = createSchemaClient(schema)
+  const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
   const { data: profile } = user

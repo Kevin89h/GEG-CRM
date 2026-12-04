@@ -125,8 +125,6 @@ export default function AchatDetailClient({ order, lines: initialLines, costs: i
   const [directLine, setDirectLine] = useState<Record<string, string>>({})
   const qtyToReceive = (l: LandedLine) => Math.max(0, Number(receiveQty[l.line_id] ?? 0) || 0)
   const directWarehouseId = warehouses.find(w => w.kind === "direct")?.id ?? null
-  // production role model: every user of the company may receive (as today)
-  const canReceive = true
   const [costs, setCosts] = useState(initialCosts)
   const [saving, setSaving] = useState(false)
   const [statusMsg, setStatusMsg] = useState("")
