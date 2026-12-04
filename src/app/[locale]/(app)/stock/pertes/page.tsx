@@ -8,6 +8,7 @@ interface Move {
   type: string
   quantity: number
   notes: string | null
+  unit_cost: number | null
   created_at: string
   from_warehouse_id: string | null
   product: { name: string; reference: string | null } | null
@@ -30,7 +31,7 @@ export default async function PertesPage() {
 
   const { data: moves } = await db
     .from("stock_moves")
-    .select("id, type, quantity, notes, created_at, from_warehouse_id, product:products(name, reference), from_warehouse:warehouses!from_warehouse_id(name)")
+    .select("id, type, quantity, notes, unit_cost, created_at, from_warehouse_id, product:products(name, reference), from_warehouse:warehouses!from_warehouse_id(name)")
     .in("type", ["damaged", "lost", "destroyed"])
     .order("created_at", { ascending: false })
 
@@ -39,6 +40,7 @@ export default async function PertesPage() {
     type: m.type as string,
     quantity: m.quantity as number,
     notes: cleanNotes(m.notes as string | null),
+    unit_cost: seeValue && m.unit_cost != null ? Number(m.unit_cost) : null,
     created_at: m.created_at as string,
     from_warehouse_id: m.from_warehouse_id as string | null,
     product: m.product as { name: string; reference: string | null } | null,

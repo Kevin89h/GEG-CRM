@@ -10,6 +10,8 @@ interface Move {
   type: string
   quantity: number
   notes: string | null
+  /** AR-6: CUMP of the exit (null = stock not valued) */
+  unit_cost?: number | null
   created_at: string
   from_warehouse_id: string | null
   product: { name: string; reference: string | null } | null
@@ -59,10 +61,15 @@ export default function PertesClient({ moves, currency }: { moves: Move[]; curre
     destroyed: filtered.filter(m => m.type === "destroyed").reduce((s, m) => s + m.quantity, 0),
   }
 
-  const totalValeur = filtered.reduce((s, m) => {
+  // Value of a loss: CUMP of the move, else the manual estimate of older losses. A loss without either is
+  // "non valorisée": it is counted apart, never added as 0 (a real 0 value stays 0).
+  const lineValue = (m: Move): number | null => {
+    if (m.unit_cost != null) return m.unit_cost * m.quantity
     const n = parseNotes(m.notes)
-    return s + (n.valeur_unitaire ? n.valeur_unitaire * m.quantity : 0)
-  }, 0)
+    return n.valeur_unitaire != null && !Number.isNaN(Number(n.valeur_unitaire)) ? Number(n.valeur_unitaire) * m.quantity : null
+  }
+  const totalValeur = filtered.reduce((s, m) => s + (lineValue(m) ?? 0), 0)
+  const nonValorisees = filtered.filter(m => lineValue(m) == null).length
 
   return (
     <div>
@@ -138,10 +145,11 @@ export default function PertesClient({ moves, currency }: { moves: Move[]; curre
             </button>
           ))}
         </div>
-        {totalValeur > 0 && (
+        {filtered.length > 0 && (
           <div className="ml-auto text-sm text-gray-600">
-            Valeur estimée perdue :{" "}
+            Valeur perdue :{" "}
             <span className="font-bold text-red-600">{totalValeur.toLocaleString("fr")} {currency}</span>
+            {nonValorisees > 0 && <span className="ml-2 text-amber-700">+ {nonValorisees} perte(s) non valorisée(s), non comptée(s)</span>}
           </div>
         )}
       </div>
@@ -164,7 +172,7 @@ export default function PertesClient({ moves, currency }: { moves: Move[]; curre
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Entrepôt</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-600">Quantité</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Motif</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Valeur estimée</th>
+                <th className="text-right px-4 py-3 font-medium text-gray-600">Valeur</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
@@ -172,7 +180,7 @@ export default function PertesClient({ moves, currency }: { moves: Move[]; curre
                 const cfg = TYPE_CONFIG[m.type]
                 const Icon = cfg.icon
                 const notes = parseNotes(m.notes)
-                const valeur = notes.valeur_unitaire ? notes.valeur_unitaire * m.quantity : null
+                const valeur = lineValue(m)
                 return (
                   <tr key={m.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
@@ -199,7 +207,7 @@ export default function PertesClient({ moves, currency }: { moves: Move[]; curre
                       )}
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-gray-700">
-                      {valeur != null ? `${valeur.toLocaleString("fr")} ${currency}` : "—"}
+                      {valeur != null ? `${valeur.toLocaleString("fr")} ${currency}` : <span className="text-amber-700">Non valorisé</span>}
                     </td>
                   </tr>
                 )
