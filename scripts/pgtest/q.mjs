@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 const require = createRequire(path.join(process.env.TEMP, 'pgl', 'x.js'))
 const { PGlite } = require('@electric-sql/pglite')
 export async function openSnapshot(extra = []) {
-  const buf = fs.readFileSync(path.join(process.env.TEMP, 'pgl', 'base.tar.gz'))
+  const buf = fs.readFileSync(process.env.PGL_BASE || path.join(process.env.TEMP, 'pgl', 'base.tar.gz'))
   const db = new PGlite({ loadDataDir: new Blob([buf]) })
   for (const f of extra) await db.exec(fs.readFileSync(f, 'utf8'))
   return db
