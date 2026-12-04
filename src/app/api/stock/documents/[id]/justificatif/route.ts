@@ -17,7 +17,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const schema = await getCompanySchema()
     const access = await requireSchemaAccess(schema)
     const db = createSchemaClient(schema)
-    const form = await req.formData()
+    // un corps trop volumineux (au-delà de la limite de la plateforme) ne se lit pas : même message clair que la limite
+    if (Number(req.headers.get("content-length") ?? 0) > MAX + 64 * 1024) return NextResponse.json({ error: "Fichier trop volumineux (15 Mo au plus)" }, { status: 400 })
+    const form = await req.formData().catch(() => null)
+    if (!form) return NextResponse.json({ error: "Fichier illisible ou trop volumineux (15 Mo au plus)" }, { status: 400 })
     const file = form.get("file")
     if (!(file instanceof File)) return NextResponse.json({ error: "Joignez le document signé (PDF, scan ou photo)" }, { status: 400 })
     if (file.size > MAX) return NextResponse.json({ error: "Fichier trop volumineux (15 Mo au plus)" }, { status: 400 })
