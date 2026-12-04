@@ -29,6 +29,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (cur.status === "invoiced" || cur.status === "cancelled") {
       return NextResponse.json({ error: "Les conditions d'un devis facturé ou annulé ne peuvent plus être modifiées" }, { status: 409 })
     }
+  }
+
   // Status changes need their own permission; an invoiced quote keeps its status (D2, Q2)
   if ("status" in body) {
     const perms = await currentPerms()
