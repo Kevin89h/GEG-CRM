@@ -17,7 +17,7 @@ interface Props {
   minStockAlert: boolean
   valuation: { quantity: number; quantityValued: number; unitCost: number | null; currency: string } | null
 }
-type CardRow = { at: string | null; piece: string | null; libelle: string | null; entree: number | null; sortie: number | null; solde: number | null; move_id: string | null }
+type CardRow = { at: string | null; piece: string | null; libelle: string | null; entree: number | null; sortie: number | null; solde: number | null; move_id: string | null; sens_inconnu?: number | null }
 
 export default function StockChantierPanel({ productId, warehouses, minStock, minStockAlert, valuation }: Props) {
   const router = useRouter()
@@ -96,20 +96,27 @@ export default function StockChantierPanel({ productId, warehouses, minStock, mi
           }}>Afficher</Button>
           <span className="text-xs text-gray-400">Sans dates : tout l&apos;historique du dépôt.</span>
         </div>
+        {rows && rows.some(r => r.sens_inconnu) && (
+          <p className="text-xs p-2 rounded-lg bg-amber-50 text-amber-800">
+            {rows.filter(r => r.sens_inconnu).length} ancien(s) ajustement(s) sans sens enregistré ({rows.reduce((s, r) => s + Number(r.sens_inconnu ?? 0), 0)} au total) :
+            ni entrée ni sortie, non comptés dans le solde. À régulariser avec les équipes (D-B).
+          </p>
+        )}
         {rows && (
           <div className="overflow-x-auto max-h-[480px]">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-gray-500 text-xs uppercase sticky top-0"><tr>
                 <th className="text-left px-3 py-2">Date</th><th className="text-left px-3 py-2">Pièce</th><th className="text-left px-3 py-2">Libellé</th>
-                <th className="text-right px-3 py-2">Entrée</th><th className="text-right px-3 py-2">Sortie</th><th className="text-right px-3 py-2">Solde</th>
+                <th className="text-right px-3 py-2">Entrée</th><th className="text-right px-3 py-2">Sortie</th><th className="text-right px-3 py-2">Solde</th><th className="text-right px-3 py-2" title="Ancien ajustement sans sens enregistré : non compté">Sens inconnu</th>
               </tr></thead>
               <tbody className="divide-y divide-gray-50">
-                {rows.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-center text-gray-400">Aucun mouvement</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={7} className="px-3 py-4 text-center text-gray-400">Aucun mouvement</td></tr>}
                 {rows.map((r, i) => (
                   <tr key={r.move_id ?? `o${i}`} className={r.move_id ? "" : "bg-gray-50 font-medium"}>
                     <td className="px-3 py-1.5">{r.at ? formatDate(r.at) : ""}</td><td className="px-3 py-1.5">{r.piece}</td><td className="px-3 py-1.5 text-gray-600">{r.libelle}</td>
                     <td className="px-3 py-1.5 text-right text-emerald-700">{r.entree ?? ""}</td><td className="px-3 py-1.5 text-right text-red-600">{r.sortie ?? ""}</td>
                     <td className="px-3 py-1.5 text-right">{r.solde}</td>
+                    <td className="px-3 py-1.5 text-right text-amber-700">{r.sens_inconnu ?? ""}</td>
                   </tr>
                 ))}
               </tbody>

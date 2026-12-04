@@ -92,6 +92,18 @@ report('STK-11 chaque ligne porte sa pièce d\'origine', fiche.every(l => l.doc_
 const fper = (await db.query(`select * from ${S}.fiche_stock($1, $2, current_date + 1, null)`, [g.pB, g.whA])).rows
 report('STK-11 fiche sur une période : report du solde d\'ouverture', fper.length === 1 && num(fper[0].solde) === lvl, JSON.stringify(fper[0]))
 
+// ------------------------------------------------------------------------------------------------ D-B ajustements de sens inconnu (GEG 04/12)
+// un ancien ajustement sans sens enregistré (antérieur au moteur) n'est jamais compté comme une entrée
+const cumpAvant = await one(db, `select quantity, quantity_valued, unit_cost from ${S}.stock_valuation where product_id = $1`, [g.pB])
+await db.query(`insert into ${S}.stock_moves (type, product_id, to_warehouse_id, quantity, reference, notes, direction) values ('adjustment', $1, $2, 7, 'ANCIEN-AJUST', 'Ajustement historique', null)`, [g.pB, g.whA])
+const fx = (await db.query(`select * from ${S}.fiche_stock($1, $2, null, null)`, [g.pB, g.whA])).rows
+const lx = fx.find(l => l.piece === 'ANCIEN-AJUST')
+report('D-B ajustement de sens inconnu : ni entrée ni sortie dans la fiche de stock', lx && lx.entree === null && lx.sortie === null && num(lx.sens_inconnu) === 7, JSON.stringify(lx))
+report('D-B ajustement de sens inconnu : solde progressif inchangé', num(fx[fx.length - 1].solde) === lvl, `solde ${fx[fx.length - 1].solde}, stock ${lvl}`)
+const cumpApres = await one(db, `select quantity, quantity_valued, unit_cost from ${S}.stock_valuation where product_id = $1`, [g.pB])
+report('D-B ajustement de sens inconnu : valorisation (CUMP) inchangée', JSON.stringify(cumpAvant) === JSON.stringify(cumpApres), JSON.stringify(cumpApres))
+await db.query(`delete from ${S}.stock_moves where reference = 'ANCIEN-AJUST'`)
+
 // ------------------------------------------------------------------------------------------------ AR-16
 await db.query(`insert into public.user_permission_overrides (user_id, company_id, permission_key, effect, reason) values ($1, '10000000-0000-0000-0000-000000000001', 'stock.valeur', 'grant', 'test')`, [U.commercial])
 const perms = await val(db, `select public.effective_permissions($1, $2)`, [U.commercial, S])
