@@ -1,20 +1,36 @@
 # Tableau de référence du chantier stock
 
-**Document de référence unique jusqu'à la clôture du chantier.** Version 4 du 04/12/2026.
-- **Version 4 :** développements terminés sur la branche de travail, 176 tests automatiques, plan de déploiement, retour arrière, points bloquants résiduels et anomalies (parties 10 à 15).
-- **Version 3 :** les 19 arbitrages sont validés et le périmètre fonctionnel est arrêté (partie 0). Les anciennes recommandations devenues obsolètes sont retirées ou signalées.
+**Document de référence unique jusqu'à la clôture du chantier.** Version 5 du 04/12/2026.
+
+**Historique des versions** (détail en partie 16) :
+- **Version 5 :** la production reçoit **uniquement la version ciblée du stock**, décision GEG du 04/12.
+  - Cette version est installée sur Dev et publiée sur son site de test.
+  - Correction D-B : les anciens ajustements de sens inconnu ne sont plus comptés comme des entrées.
+  - Dépôt de Kankan préparé.
+  - 179 tests automatiques.
+  - Checklist consolidée de 75 tests et matrice de couverture.
+  - Régularisation classée par catégorie et par priorité.
+  - Plan de déploiement ciblé et de retour arrière.
+  - Les statuts devenus faux sont corrigés ou signalés comme historiques.
+- **Version 4 :** développements terminés, 176 tests, plan de déploiement général. Le plan général est **remplacé** par la partie 12. La v4 est archivée telle quelle : `TABLEAU_DE_REFERENCE_CHANTIER_STOCK_v4_archive_04_12.md`.
+- **Version 3 :** les 19 arbitrages sont validés (partie 0).
 - **Versions 1 et 2 :** état des lieux, correspondance avec les sources (partie 8), décision D-A.
 
-Il remplace, pour le suivi du stock, les tableaux des comptes rendus précédents. Ceux-ci restent les sources détaillées. **Il fait foi en cas de divergence.**
+**Valeur de ce document :**
+- Il remplace, pour le suivi du stock, les tableaux des comptes rendus précédents.
+- Ceux-ci restent les sources détaillées.
+- **Il fait foi en cas de divergence.**
 
-**Développement autorisé sur Dev, sans nouveau cycle d'audit.** Aucun déploiement en production sans votre autorisation finale explicite. Aucune modification, suppression ou régularisation de données historiques de production sans validation.
+**Règles en vigueur :**
+- Développements et installation sur Dev validés par GEG le 04/12, dans le périmètre du stock, sans nouveau cycle d'audit ni réouverture des arbitrages.
+- **Aucune modification des données ni aucun déploiement en production sans l'autorisation finale explicite de GEG.**
 
 | Où en est le code | Version | Contenu |
 |---|---|---|
 | Production (crm.gegoil.com) | `main` @ `80283e6` | Correctif ciblé R4 + ANO-001 (18/11) et conditions du devis REG-09 (26/11). **Aucun moteur de stock** |
-| Ancien lot stock ciblé | `hotfix/stock-prioritaire` @ `a493771` | A1–A7, M1–M6, D1–D8, R1, registre historique. 15/15 le 26/11. **Remplacé** par la branche de travail ci-dessous, puisque le chantier reprend les permissions de Dev (AR-9) |
-| **Branche de travail du chantier** | `chantier-stock` @ `a3fb1a2`, issue de `tests-coline` + `main` | Tous les travaux de Dev conservés, plus les développements de la partie 0, **terminés** (partie 10). C'est elle qui sera proposée au déploiement. Non publiée |
-| Dev (tous les autres travaux, conservés) | `tests-coline` @ `3363f4f` | Comptabilité, trésorerie, devises, paiements, permissions fines, numérotation N1, etc. |
+| **Version ciblée, seule proposée au déploiement** | `hotfix/stock-prioritaire` @ `73a754a` | Le lot stock, les développements du chantier et **leurs seules dépendances**, dont les permissions validées (partie 10.0). Publiée sur son site de test, branché **uniquement sur Dev** |
+| Branche complète du chantier | `chantier-stock` @ `b084998`, publiée sur `tests-coline` (Dev) | Tous les travaux de Dev plus le chantier. **Conservée, non déployée en production** |
+| Dev (tous les autres travaux) | `tests-coline` @ `b084998` | Comptabilité, trésorerie, devises, paiements, numérotation N1, catalogue complet, etc. Conservés, non déployés cette fois |
 
 Légende : ✅ fait · 🟡 partiel · ❌ à faire · **S-xx** lacune trouvée dans le code (partie 2) · **REG-xx** anomalie reportée au registre.
 
@@ -51,7 +67,7 @@ Légende : ✅ fait · 🟡 partiel · ❌ à faire · **S-xx** lacune trouvée 
 | **AR-14** | Seuil minimum | **Intégré.** Seuil par défaut de 20 unités de la fiche, par référence stockable et par société, modifiable par Manager, Admin et Super admin. Alerte quand le stock physique atteint ou passe sous le seuil (affichage physique, réservé, disponible, achats en cours). Notification aux Managers et Admins de la société ; désactivable par fiche. Prestations, remises et négoce sans stockage exclus. Aucune commande automatique | « Reporter » |
 | **AR-15** | Documents | **Système documentaire commun pour 9 documents** : bon de commande fournisseur et BL (modèles existants), bon de réception (un par réception partielle), bon de transfert, PV d'inventaire, bon de sortie interne, bon de retour client, bon de retour fournisseur, PV de mise au rebut. Brouillon sans effet → validation → numéro officiel par société et type → impression → justificatif signé → clôture → archivage. Justificatif signé obligatoire pour tous sauf le bon de commande, avec les alertes J+1 et rappels d'AR-12. Dépôts sur les documents internes uniquement. Aucun document validé modifiable ni supprimable. Charte GEG existante, sans refonte | — |
 | **AR-16** | Confidentialité de la valeur | Les commerciaux voient les quantités (physique, par dépôt, réservé, disponible, en achat), **jamais la valeur ni le CUMP**. Managers, Admins et Super admins y ont accès. Correction de Dev reprise, appliquée **aux API et aux exports** | — |
-| **AR-17** | Dépôts | Kankan existe : **vérifier sa configuration en base avant toute création**. Tous les dépôts actifs de chaque société ; ajout sans développement. Pas de désactivation d'un dépôt qui a du stock. Choix manuel, jamais de répartition automatique. Aucun dépôt sur les documents clients, aucun nom de dépôt en dur | — |
+| **AR-17** | Dépôts | Kankan existe : **vérifier sa configuration en base avant toute création**. **04/12 : existence physique confirmée par GEG ; absent de la base de production ; création préparée (PROD_16) et testée sur Dev (partie 12).** Tous les dépôts actifs de chaque société ; ajout sans développement. Pas de désactivation d'un dépôt qui a du stock. Choix manuel, jamais de répartition automatique. Aucun dépôt sur les documents clients, aucun nom de dépôt en dur | — |
 | S-01 à S-16 | Lacunes | **Toutes traitées** à la lumière des décisions (partie 2). Il n'existe pas de S-10. **STK-11** (fiche de stock par article, dépôt et période, avec solde progressif) est ajoutée | « S-12/S-13 selon D-C » |
 
 ### Droits par défaut (AR-9)
@@ -80,6 +96,8 @@ Légende : ✅ fait · 🟡 partiel · ❌ à faire · **S-xx** lacune trouvée 
 
 ## 1. Tableau consolidé par fonctionnalité
 
+> **Statuts historiques (état du 03/12), conservés pour la traçabilité.** Tous les ❌ de ce tableau sont traités dans la version ciblée : état actuel en partie 10 (10.1 par décision, 10.2 lacunes S-01 à S-16), tests en partie 11.
+
 | # | Fonctionnalité | Déjà corrigé (lot) | Déjà testé | Reste à corriger | Reste à tester | Dépendances | Historique à traiter | Bloquant avant déploiement ? |
 |---|---|---|---|---|---|---|---|---|
 | 1 | **Catalogue** : codes, marques, conditionnements, unités, doublons, types (marchandise, prestation, transport, remise) | ✅ A4/M5 liste fermée de conditionnements, « Autre » validé par un Manager, une fiche = une unité. ✅ A6 anti-doublon serveur. ✅ M6 type « Remise ». ✅ Services jamais stockés. ✅ PROD_13 : 8 reclassements, PRD-00032 fiche unique « Frais de transport » | ✅ Tests manuels 1–3. ✅ Suite automatique (21 tests fiches). ✅ Décisions 24/11 : 14/14 | REG-01/02 (libellés, sans effet sur les blocages) | — | Chantier catalogue complet (lignes « commentaire ») au déploiement général | 362 fiches sans conditionnement ; doublons possibles ; 15 lignes de devis dans une autre unité ; stock de PRD-00032/00074 à expliquer ; 80 Diesel sur une fiche 5 L désactivée | Non |
@@ -100,6 +118,8 @@ Légende : ✅ fait · 🟡 partiel · ❌ à faire · **S-xx** lacune trouvée 
 ---
 
 ## 2. Lacunes trouvées dans le code du lot
+
+> **Statuts historiques (état du 03/12), conservés pour la traçabilité.** Les 15 lacunes sont **toutes corrigées** dans la version ciblée (partie 10.2). Les colonnes « Déjà sur Dev ? » et « À développer » ci-dessous décrivent la situation d'avant le chantier.
 
 Ces lacunes portent toutes sur la chaîne stock et n'avaient pas été traitées par le déploiement ciblé. **Le moteur lui-même est sain** : transferts, inventaires, doubles validations, stock jamais négatif, Singapour. Les trous sont **autour** du moteur : annulations, changements de statut, chemin devis → facture, avoirs.
 
@@ -129,6 +149,8 @@ Ces lacunes portent toutes sur la chaîne stock et n'avaient pas été traitées
 
 ## 3. Données historiques : trois catégories distinctes
 
+> **Statuts historiques (état du 03/12), conservés pour la traçabilité.** La réextraction sur tout l'historique est **faite le 04/12** (production, lecture seule). Les chiffres à jour et le classement par catégorie et par priorité sont dans `PLAN_REGULARISATION_HISTORIQUE_PAR_PRIORITE.md` et le classeur `REGULARISATION_HISTORIQUE_STOCK_PROD_2026-12-04.xlsx`. Ils remplacent les chiffres ci-dessous.
+
 Aucune correction automatique, suppression, fusion ni mouvement de stock non validé.
 
 | Catégorie | Contenu | Action |
@@ -142,6 +164,8 @@ Aucune correction automatique, suppression, fusion ni mouvement de stock non val
 ---
 
 ## 4. Campagne unique de validation
+
+> **Statuts historiques (état du 03/12), conservés pour la traçabilité.** Les ❌ ci-dessous sont faits : 179 tests automatiques (partie 11) et checklist consolidée de 75 tests sur la version ciblée (`CHECKLIST_TESTS_MANUELS_CHANTIER_STOCK.md` v2).
 
 Elle se joue sur **la version exacte destinée à la production**, la préversion dédiée branchée sur Dev, une fois les corrections faites.
 
@@ -157,6 +181,8 @@ Elle se joue sur **la version exacte destinée à la production**, la préversio
 ---
 
 ## 5. Véritables points bloquants avant déploiement
+
+> **Statuts historiques (état du 03/12), conservés pour la traçabilité.** La liste à jour est en partie 14.
 
 | # | Point | Qui | État |
 |---|---|---|---|
@@ -192,6 +218,8 @@ Toutes les décisions sont prises (partie 0). Le détail de D-A est conservé ci
 ---
 
 ## 7. Organisation
+
+> **Mis à jour le 04/12.** Seule la version ciblée `hotfix/stock-prioritaire` est proposée au déploiement (partie 10.0). `chantier-stock` et `tests-coline` conservent tous les travaux de Dev ; ils ne sont **pas** déployés en production à cette occasion. Le texte ci-dessous décrit l'organisation du développement.
 
 - **Branche de travail :** `chantier-stock`, issue de `tests-coline` avec `main` fusionnée. **Tous les travaux de Dev sont conservés**, y compris hors stock. Les chantiers comptabilité, trésorerie, devises et paiements ne sont pas repris, mais ne sont pas retirés non plus.
 - **Quatre axes en parallèle :**
@@ -411,7 +439,54 @@ Aucun point précédemment identifié n'est supprimé.
 
 ## 10. État des développements (livrable 2) — au 04/12/2026
 
-Branche `chantier-stock`, **non publiée sur GitHub** (D-22 : toute autre branche que `tests-coline`/`dev` recevrait les paramètres de production). Rien n'est encore appliqué sur Dev ni en production : la base de Dev n'a reçu qu'un **essai à blanc** (transaction annulée).
+### 10.0 Version ciblée et dépendances (décision GEG du 04/12)
+
+**Branche `hotfix/stock-prioritaire` @ `73a754a`.**
+- Elle est publiée sur GitHub.
+- Ses paramètres d'aperçu sont propres à la branche et pointent vers **Dev** (vérifié).
+- Elle est construite à partir de `main` (`80283e6`, la production) et ne contient que ce qui suit.
+
+| Bloc | Contenu | Pourquoi |
+|---|---|---|
+| Lot stock du 26/11 | `a493771` : A1–A7, M1–M6, D1–D8, R1, registre historique | Base du moteur |
+| **Permissions validées (AR-9)** | Super admin, permissions personnalisables, E1–E5, F1–F3, bandeau, garde-fous des pages et des API | Dépendance stricte : les droits du stock (`stock.*`, `produits.prix_achat`, `livraisons.creer`…) reposent dessus |
+| Chantier stock | Moteur, opérations, alertes, écrans, PDF, S-01 à S-16, D-B (sens inconnu) | Partie 0 |
+| Raccords strictement nécessaires | `numbering.ts` limité au stock (BR, BL, documents de stock) ; numérotation des avoirs **inchangée** (comme en production) ; deux tâches planifiées seulement (rapport quotidien, alertes de stock) | Compiler et fonctionner sans le reste de Dev |
+| Scripts de déploiement | PROD_03 (rôles), PROD_13 (catalogue), PROD_14 (prérequis), PROD_16 (Kankan), chacun avec son retour arrière | Partie 12 |
+
+**Exclus, conservés sur Dev et non déployés :**
+- écrans du chantier catalogue (rattachements, sélecteur de produits) ;
+- taux de change et G1 ;
+- OBS-001 et OBS-003 ;
+- D-09 à D-12 ;
+- commentaires G3 ;
+- totaux de Singapour ;
+- traçabilité ;
+- numérotation N1 des factures ;
+- tâche des cours du marché ;
+- comptabilité, trésorerie, devises, paiements.
+
+**Contrôles :** `tsc` sans erreur ; compilation de production réussie.
+
+**Installation sur Dev, faite le 04/12 (autorisée par GEG) :**
+1. **Sauvegarde complète de Dev** avant toute modification :
+   - 121 tables, 26 499 lignes, 0 écart entre la base et l'export ;
+   - structure : 68 fonctions, 17 vues, 503 règles d'accès, 175 déclencheurs ;
+   - emplacement : `%USERPROFILE%\GEG-SAUVEGARDES\dev-avant-chantier-stock-20261204-0717`.
+2. **Migrations appliquées**, chacune dans sa transaction et enregistrée : `20261204120000`, `130000`, `140000`, puis `150000` (D-B).
+   - Contrôles : 149 produits suivis par le CUMP ; 32 alertes de seuil ; 14 permissions de stock ; 11 anciens ajustements de sens inconnu sur Dev.
+3. **Données de test préparées** :
+   - dépôt de Kankan ;
+   - client et 4 fiches « TEST CHANTIER » ;
+   - commandes d'achat ;
+   - facture de livraison directe.
+   - Détail dans la checklist v2.
+4. **Publications** :
+   - version ciblée sur son site de test, branché sur Dev ;
+   - `tests-coline` mis à jour pour que le site complet de Dev reste compatible avec la base migrée.
+5. **Contrôle de fumée** de la version ciblée compilée, branchée sur Dev, avec les vrais comptes : **61/63**. Les 2 écarts sont des refus valides renvoyés avec un autre code HTTP que prévu (consommation au-delà du stock : 422 ; inventaire ouvert par un Commercial : 409).
+
+**Commits du chantier :** le tableau ci-dessous donne leurs numéros sur `chantier-stock`. Ils sont repris à l'identique dans la version ciblée, sous d'autres numéros.
 
 | Commit | Contenu |
 |---|---|
@@ -440,9 +515,9 @@ Branche `chantier-stock`, **non publiée sur GitHub** (D-22 : toute autre branch
 | **AR-12 / AR-15** | Registre des 9 documents, cycle commun : validé, à signer, justificatif déposé en espace privé, clôturé. Relance à J+1 puis chaque jour (responsable, Admins, Super admins). Documents validés non modifiables ni supprimables. **Modèles PDF** BT, BR, PV d'inventaire, BSI, BRC, BRF et PV de rebut (quantités seules, zone de signatures) ; le BL et le bon de commande gardent leurs modèles | Base, tâche quotidienne, écran **Documents de stock** | BL repris, autres créés | ✅ |
 | **AR-14** | Seuil par défaut de 20, modifiable sur la fiche produit, désactivable. Un seul récapitulatif quotidien par personne (5 premières références). Liste complète sur le tableau de bord. Services et négoce pur exclus | Base, tâche quotidienne, écrans | Créé | ✅ |
 | **AR-16** | Valeur et CUMP jamais accordés à un Commercial, même par exception individuelle. La valeur n'est envoyée au navigateur que pour `stock.valeur` (fiche produit, pertes). PDF de stock sans valeur | Base, serveur | Correction de Dev reprise et étendue | ✅ |
-| **AR-17** | Choix manuel du dépôt partout ; un dépôt avec du stock ne peut pas être désactivé (S-11) ; aucun nom de dépôt en dur | Base, écrans | Repris | ✅ **Kankan absent en production** (partie 14) |
+| **AR-17** | Choix manuel du dépôt partout ; un dépôt avec du stock ne peut pas être désactivé (S-11) ; aucun nom de dépôt en dur | Base, écrans | Repris | ✅ Kankan : existence physique confirmée le 04/12 ; création préparée (PROD_16), testée sur Dev |
 | **D-A** | Avoir typé obligatoire. Commercial : aucun stock. Annulation : au plus le reste à livrer, libère la réservation. Retour : au plus le livré moins les retours déjà avoirés. Choix du type sur l'écran facture | Base, serveur, écran | Créé | ✅ |
-| **D-B** | Extraction exhaustive de la production (lecture seule) et classeur prérempli | Classeur | Créé | ✅ Préparé ; exécution après vos décisions |
+| **D-B** | Extraction exhaustive de la production (lecture seule) et classeur prérempli | Classeur, fiche de stock, CUMP | Créé | ✅ Réextraction du 04/12 classée par catégorie et priorité. Anciens ajustements de sens inconnu **jamais comptés comme des entrées** (migration `20261204150000`) ; exécution après vos décisions |
 | **D-C** | Mêmes fonctions pour chaque société, sur la société active. Singapour testé (entrée, disponibilité, inventaire) ; écrans Stock et fiche produit ouverts à Singapour | Base, écrans | Corrigé | ✅ |
 | **STK-11** | Fiche de stock par article, dépôt et période : solde progressif, report d'ouverture, pièce d'origine | Base, fiche produit | Créé | ✅ |
 
@@ -469,83 +544,108 @@ Branche `chantier-stock`, **non publiée sur GitHub** (D-22 : toute autre branch
 ### 10.3 Contrôles de non-régression du code
 
 - `tsc` : aucune erreur. `next build` (version de production) : réussi.
-- Lint : aucune nouvelle erreur. Les 4 erreurs restantes existaient déjà (`FactureDetailClient`, `RattachementsClient`, `PertesClient` ; REG-05).
+- Lint : aucune nouvelle erreur dans les fichiers du stock ; les erreurs restantes sont d'un type qui existait déjà, dans d'autres fichiers (REG-05).
 
 ---
 
-## 11. Résultats des tests automatiques (livrable 3)
+## 11. Résultats des tests (livrable 3)
 
-Les tests tournent sur une base PostgreSQL locale (PGlite) chargée avec **la structure et les données de Dev**, puis avec les 3 migrations du chantier. Chaque suite repart d'une copie neuve. Rejoués le 04/12, après les derniers changements.
+**Comment les tests automatiques tournent :**
+- Sur une base PostgreSQL locale (PGlite), **deux fois** :
+  - avec la **structure de production** suivie des migrations de la version ciblée, dans l'ordre de la partie 12 ;
+  - avec la **structure de Dev**.
+- Chaque suite repart d'une copie neuve.
+- Rejoués le 04/12 après le dernier changement.
 
-| Suite | Résultat | Couvre |
+| Suite | Résultat (deux bases) | Couvre |
 |---|---|---|
 | Moteur | **53/53** | S-09 ; mouvements manuels réservés ; AR-1 (réservations, acceptations simultanées) ; S-05, S-01, S-07, S-02 ; annulation D-A ; AR-2 complet ; S-14, S-11, S-04 ; Singapour |
-| Opérations | **72/72** | AR-6 (coût d'approche, assurance exclue, initialisation, coûts définitifs) ; AR-4 ; AR-3 complet (aveugle, valideur distinct, inventaire périmé) ; AR-12 ; AR-5 ; D-A (retours cumulés, double retour, avoir commercial) ; AR-15 (documents figés) ; Singapour |
-| Alertes | **35/35** | AR-11 (2 critères, notifications, validation motivée, exclusions) ; AR-14 (défaut 20, négoce, récapitulatif quotidien) ; AR-12 (J+1, quotidien) ; STK-11 ; AR-16 ; AR-9 |
-| Retour arrière | **13/13** | Règles, droits, déclencheurs, vues, fonctions, contraintes et permissions **identiques à l'état d'avant** ; données validées conservées ; refus tant qu'un transfert est en route ; redéploiement possible |
+| Opérations | **72/72** | AR-6 (coût d'approche, assurance exclue, initialisation, coûts définitifs) ; AR-4 ; AR-3 complet ; AR-12 ; AR-5 ; D-A ; AR-15 ; Singapour |
+| Alertes | **38/38** | AR-11 ; AR-14 ; AR-12 ; STK-11 ; AR-16 ; AR-9 ; **D-B : un ajustement de sens inconnu n'est ni une entrée ni une sortie, et ne change ni le solde ni le CUMP** |
+| Retour arrière | **13/13** | Les 4 migrations du chantier retirées : règles, droits, déclencheurs, vues, fonctions et permissions identiques à l'état d'avant ; refus tant qu'un transfert est en route ; redéploiement possible |
 | Reprise | **3/3** | CUMP démarré sur le stock existant non valorisé, puis valorisation initiale validée |
-| **Total** | **176/176** | |
+| **Total** | **179/179** | |
 
-**Essai à blanc sur la base Dev (03/12)**, dans une transaction annulée : les 3 migrations passent sur la vraie base.
-- Quantité suivie par le CUMP = stock détenu : 1 580, sur 149 produits.
-- 36 règles d'accès sauvegardées ; 291 engagements repris.
-- 32 alertes de seuil (350 avant l'exclusion du négoce pur).
-- **58 produits en disponibilité commerciale négative** : leurs engagements dépassent le stock et les achats. Les nouvelles acceptations seront refusées pour ces produits tant que la régularisation D-B n'est pas faite.
+**Chaîne complète du déploiement ciblé** (`scripts/pgtest/chaine_cible.mjs`) :
+- **Aller**, sur la structure de production, dans l'ordre exact de la partie 12 : réussi.
+- **Retour** dans l'ordre inverse : réussi. L'empreinte de structure revient à celle de la production, à l'exception des **conservations volontaires**, qui préservent des données :
+  - 171 colonnes ajoutées ;
+  - tables `audit_events`, `permission_catalog`, `role_permissions`, `user_permission_overrides`, `geg_politiques_sauvegardees` ;
+  - fonctions d'audit et `catalog_line_rules` ;
+  - `has_company_access` (différence d'espaces seulement) ;
+  - type de frais « assurance » (REG-10).
 
-**Non couvert par les tests automatiques :**
-- l'affichage et les parcours à l'écran (partie 4 et checklist) ;
-- le dépôt réel d'un fichier dans l'espace privé ;
-- l'envoi des notifications push ;
-- le rendu des PDF.
+**Ce que couvrent le contrôle de fumée et les tests manuels :**
+- Le contrôle de fumée (partie 10.0) et la checklist v2 couvrent ce que les tests automatiques ne voient pas.
+- Ils incluent les **notifications réelles** : la tâche quotidienne, exécutée sur Dev, a créé la notification « 33 référence(s) sous le seuil minimum » et 6 envois push.
+- Ils couvrent aussi les **signatures**, les **PDF**, les **exports**, les **permissions** et la **séparation des sociétés**.
+- La répartition exacte se trouve dans la **matrice de couverture** de `CHECKLIST_TESTS_MANUELS_CHANTIER_STOCK.md`.
+- La version ciblée n'ajoute aucun export de stock : seule la non-régression des exports existants est à vérifier.
 
 ---
 
-## 12. Plan de déploiement (livrable 7)
+## 12. Plan de déploiement ciblé (livrable 7)
 
-### Étape 1 : Dev et site de test (`tests-coline`, branché sur Dev). **Votre feu vert est demandé**
+### Étape 1 : Dev et site de test. ✅ **Faite le 04/12** (partie 10.0)
 
-Les deux doivent être faits ensemble : l'ancien code du site de test ne fonctionne plus avec la nouvelle base (inventaire direct, écritures directes, numérotation).
+Il reste la campagne manuelle, à mener ensemble sur le site de la version ciblée, avec la checklist v2.
 
-1. Sauvegarder la base Dev (structure et données des tables touchées).
-2. Appliquer les 3 migrations sur Dev, dans l'ordre `20261204120000`, `20261204130000`, `20261204140000`, chacune dans sa transaction.
-3. Fusionner `chantier-stock` dans `tests-coline`, puis publier `tests-coline` (seule branche qui a les paramètres de Dev).
-4. Contrôler : pages du stock, inventaire, opérations, documents, doublons ; journaux Vercel.
-5. Mener la campagne manuelle avec les équipes (checklist du chantier).
+### Étape 2 : production. **Uniquement sur l'autorisation finale explicite de GEG**
 
-### Étape 2 : production. **Uniquement sur votre autorisation finale explicite**
+**Prérequis :**
+- campagne manuelle validée ;
+- liste PROD_03 (rôles) confirmée conforme à la liste nominative validée par Mamadou ;
+- régularisation P1 avancée (voir le plan de régularisation) ;
+- autorisation finale.
 
-1. Prérequis :
-   - campagne validée ;
-   - AD-02 réglé (FF-2026-08-0006) ;
-   - décisions D-B rendues sur le classeur ;
-   - liste nominative AR-9.
-2. Fenêtre annoncée aux équipes ; aucune saisie pendant l'opération.
-3. Sauvegarde complète de la production : export en lecture seule des 112 tables et sauvegarde Supabase du jour.
-4. Code : avancer `main` (`80283e6`) sur la version validée.
-5. Base, dans l'ordre :
-   - les 15 migrations de `PREPARATION_DEPLOIEMENT_B2_B4.md` ;
-   - `20261124120000`, puis `20261125120000` ;
-   - les 3 migrations du chantier ;
-   - les scripts de données validés (PROD_01 à PROD_03, PROD_13).
-6. Contrôles en production, en lecture : volumes, égalité entre le stock et la valorisation suivie, règles d'accès, permissions.
-7. Ensuite seulement, et ligne par ligne sur validation : régularisations D-B, valorisations initiales (AR-6), création éventuelle de Kankan.
-8. Nettoyage : variables d'aperçu de `hotfix/stock-prioritaire` et lien de partage associé.
+**AD-02 n'est plus un prérequis :** il ne concernait que la migration 15 du déploiement général, qui n'est pas reprise.
+
+**Principe de séquencement :**
+- L'ancien code ne fonctionne pas sur la nouvelle base : inventaire direct fermé, écritures directes retirées, numérotation.
+- Le nouveau code ne fonctionne pas sur l'ancienne base.
+- Le code est donc **préparé à l'avance sans être mis en ligne**, puis mis en ligne **immédiatement après** les scripts de base, dans une fenêtre où les saisies sont gelées.
+
+| # | Action | Détail | Contrôle |
+|---|---|---|---|
+| 1 | Annoncer la fenêtre | Environ 30 min ; aucune saisie pendant l'opération | — |
+| 2 | Sauvegarder la production | Export complet en lecture seule (toutes les tables, `count(*)` contrôlé) et sauvegarde Supabase du jour | 0 écart entre la base et l'export |
+| 3 | Préparer le code | Déploiement de production de `hotfix/stock-prioritaire` @ commit validé, **sans l'attacher au domaine** (`vercel deploy --prod --skip-domain`) | Compilation « Ready » ; production inchangée |
+| 4 | Base : permissions | `20261104120000_super_admin`, `20261105120000_permissions_personnalisables`, `20261106120000_permissions_e1_e5`, `20261107120000_permissions_f1_f3` | Chaque script dans sa transaction |
+| 5 | Base : rôles | `PROD_03_roles_utilisateurs` (contrôle d'état des 11 comptes, puis rôles, accès aux sociétés, comptes bloqués) | Comptes et rôles = liste validée |
+| 6 | Base : prérequis et moteur | `PROD_14_stock_prerequis`, `20261124120000_stock_moteur_atomique`, `20261125120000_anomalies_historiques_livraison`, `PROD_13_reclassement_catalogue` | — |
+| 7 | Base : chantier | `20261204120000`, `20261204130000`, `20261204140000`, `20261204150000` | Quantité suivie par le CUMP = stock détenu ; règles d'accès sauvegardées |
+| 8 | Base : Kankan | `PROD_16_depot_kankan` (dépôt physique actif, **sans stock**) | 1 dépôt créé |
+| 9 | Mettre en ligne | Promouvoir le déploiement préparé à l'étape 3 (instantané) | Connexion, stock, fiche produit, documents |
+| 10 | Aligner `main` | Avancer `main` sur le commit déployé (avance rapide) | Le prochain déploiement depuis `main` est identique |
+| 11 | Contrôler en lecture | Volumes, stock = valorisation suivie, règles d'accès, permissions, tâches planifiées | Compte rendu |
+| 12 | Ensuite seulement | Régularisations D-B ligne par ligne, valorisations initiales (AR-6) et stock initial de Kankan, **chacune sur validation** | — |
+| 13 | Nettoyer | Variables d'aperçu de `hotfix/stock-prioritaire` et lien de partage du site de test | — |
+
+**Couverture des tests :** l'ordre des étapes 4, 6, 7 et 8 est exactement celui testé en chaîne (partie 11). PROD_03 (étape 5) ne touche que des rôles et des accès ; il est placé après les permissions, dont il dépend.
 
 ---
 
 ## 13. Sauvegarde et retour arrière (livrable 8)
 
-| Niveau | Comment | Limite |
-|---|---|---|
-| Code | Vercel « Instant Rollback » sur le déploiement précédent (`80283e6` en production) | Immédiat |
-| Base, chantier | Scripts `supabase/rollback/20261204140000`, puis `20261204130000`, puis `20261204120000` (ordre inverse) | Refusé tant qu'un transfert est en route : le terminer ou l'annuler d'abord |
-| Base, lot antérieur | Scripts de retour arrière des 17 migrations précédentes, déjà testés en chaîne sur Dev | — |
-| Données | Sauvegarde de l'étape 2.3 | Restaurer fait perdre les saisies faites depuis : dernier recours |
+**Quand :**
+- Si un contrôle de l'étape 11 échoue, ou si un défaut bloquant apparaît.
+- Dans une fenêtre où les saisies sont gelées.
+- **Le code et la base reviennent ensemble, l'un juste après l'autre.**
 
-**Principes :**
-- **Aucune donnée métier n'est supprimée.** Sont conservés les documents validés (inventaires, bons, retours, PV, registre, historique des coûts) et leurs mouvements ; seules les tables vides sont supprimées.
-- Les règles d'accès et droits retirés par S-09 sont restitués **à l'identique** depuis leur sauvegarde (vérifié par empreinte, 13/13).
-- Sont conservés volontairement : les colonnes ajoutées (coûts de réception, seuils) et le type de frais « assurance » (correctif d'un refus préexistant).
+| # | Action | Détail |
+|---|---|---|
+| R1 | Geler les saisies | — |
+| R2 | Revenir à l'ancien code | Vercel « Instant Rollback » vers le déploiement `80283e6` (immédiat) |
+| R3 | Base, ordre inverse | `PROD_16_depot_kankan_ROLLBACK` → rollbacks `20261204150000`, `140000`, `130000`, `120000` → `PROD_13_..._ROLLBACK` → rollbacks `20261125120000`, `20261124120000` → `PROD_14_..._ROLLBACK` → rôles remis depuis la sauvegarde de l'étape 2 → rollbacks `20261107`, `1106`, `1105`, `1104` |
+| R4 | Remettre `main` | Sur `80283e6` si elle avait été avancée (nouveau commit de retour, sans réécrire l'historique) |
+| R5 | Contrôler | Mêmes contrôles qu'à l'étape 11, comparés à la sauvegarde |
+
+**Limites connues :**
+- Le retour arrière du chantier est **refusé tant qu'un transfert est en route** : le terminer ou l'annuler d'abord.
+- Celui de Kankan est refusé si le dépôt a déjà servi.
+- **Aucune donnée métier n'est supprimée.** Les documents validés depuis la mise en production, leurs mouvements et l'historique des coûts sont conservés ; seules des tables vides sont retirées.
+- Les conservations volontaires listées en partie 11 restent en place.
+- Restaurer la sauvegarde complète fait perdre les saisies faites depuis. C'est le **dernier recours**.
 
 ---
 
@@ -553,17 +653,21 @@ Les deux doivent être faits ensemble : l'ancien code du site de test ne fonctio
 
 | # | Point | Qui | Bloque |
 |---|---|---|---|
-| 1 | **Feu vert pour l'étape 1** (Dev et site de test, ensemble) | Vous | La campagne manuelle |
-| 2 | **Campagne manuelle** sur le site de test (checklist du chantier) | Les équipes, vous | La production |
-| 3 | **Décisions D-B** sur le classeur prérempli, puis exécution validée ligne par ligne. Les 58 produits en disponibilité commerciale négative bloqueront les acceptations tant qu'ils ne sont pas régularisés | Les équipes, vous | La mise en service commerciale |
-| 4 | **Kankan n'existe pas en production.** Dépôts trouvés : Lambanyi, Siguiri, Conakry (inactif), Entrepôt Singapore. Le créer modifie la production | Vous | Non (à décider) |
-| 5 | **AD-02** (FF-2026-08-0006 en USD), prérequis de la migration 15 du lot antérieur | Comptabilité, vous | La production |
-| 6 | Autorisation finale de mise en production | Vous | La production |
+| 1 | **Campagne manuelle** sur le site de la version ciblée (checklist v2, 75 tests), menée ensemble | GEG et moi | La production |
+| 2 | **Liste PROD_03** : confirmer qu'elle correspond à la liste nominative validée (comptes, rôles, sociétés, Admins qui valideront les inventaires) | GEG | La production |
+| 3 | **Régularisation P1** (plan de régularisation) : BL brouillons, lignes non livrées, doubles sorties, prestations avec stock | Les équipes, GEG | La mise en service commerciale |
+| 4 | **Stock initial de Kankan** : transferts depuis Lambanyi ou Siguiri, ou inventaire d'ouverture | GEG | Non (après le déploiement) |
+| 5 | Autorisation finale de mise en production | GEG | La production |
+
+**Points réglés depuis la version 4 :**
+- feu vert de l'étape 1 (donné et exécuté) ;
+- existence de Kankan (confirmée) ;
+- AD-02 (n'est plus un prérequis) ;
+- anciens ajustements de sens inconnu : ils ne sont plus traités comme des entrées (migration `20261204150000`, testée).
 
 **Points ouverts non bloquants, à confirmer :**
 - la TVA avancée est exclue du coût, comme l'assurance : à confirmer avec le comptable ;
-- la numérotation repart à zéro chaque année (`TYPE/AAAA/NNNNN`) : convient-elle ?
-- les anciens ajustements sans sens enregistré sont traités comme des entrées dans la fiche de stock : à vérifier pendant D-B ;
+- la numérotation des documents de stock repart à zéro chaque année (`TYPE/AAAA/NNNNN`) ;
 - les avoirs brouillons existants devront recevoir un type avant leur émission ;
 - la fenêtre « doublon possible » est sur les écrans devis et facture ; une émission par un autre chemin affiche le message de refus brut (le contrôle de la base reste le même).
 
@@ -577,3 +681,14 @@ Les deux doivent être faits ensemble : l'ancien code du site de test ne fonctio
 | REG-11 | La tâche planifiée de relance des factures (`invoice-reminders`) n'est pas déclarée dans `vercel.json` : elle ne s'exécute jamais automatiquement | Reporté (hors stock) |
 | REG-12 | Les numéros de BL et de BR sont attribués avant l'enregistrement : un enregistrement refusé peut laisser un trou dans la suite | Reporté (aucun doublon possible) |
 | REG-13 | Liste des factures sans pagination (REG-06) : même famille que S-13 et S-16, corrigés pour le stock | Reporté |
+
+---
+
+## 16. Journal des modifications
+
+| Version | Date | Modifications |
+|---|---|---|
+| v5 | 04/12/2026 | **Déploiement limité au chantier stock** (décision GEG) : version ciblée `hotfix/stock-prioritaire` avec ses dépendances (10.0). En-tête mis à jour. Parties 1 à 5 et 7 marquées « statuts historiques ». AR-17 : Kankan confirmé. Parties 11 à 14 réécrites (179 tests, chaîne ciblée, plan et retour arrière ciblés, points bloquants). D-B : sens inconnu jamais compté comme entrée |
+| v4 | 04/12/2026 | Développements terminés, 176 tests, plan général. Archivée : `TABLEAU_DE_REFERENCE_CHANTIER_STOCK_v4_archive_04_12.md` |
+| v3 | 03/12/2026 | 19 arbitrages validés, périmètre arrêté |
+| v1–v2 | 02-03/12/2026 | État des lieux, sources, D-A |

@@ -49,6 +49,7 @@ const SHEETS = [
   ['unites', '12. Unités', 'Lignes dans une unité différente de celle de la fiche', ['Quantité dans l\'unité de la fiche', 'Commentaire']],
   ['doublons_documents', '13. Doublons factures', 'Factures similaires (critères AR-11) sur tout l\'historique', ['Doublon réel ? (Oui / Non, commande répétée)', 'Commentaire']],
   ['depots', '14. Dépôts', 'Dépôts de chaque société (vérification de Kankan, AR-17)', ['Commentaire']],
+  ['ajustements_sens_inconnu', '15. Ajustements sens inconnu', 'Anciens ajustements sans sens enregistré : JAMAIS comptés comme des entrées (D-B). Les équipes indiquent le sens réel ou l\x27annulation.', ['Sens réel (Entrée / Sortie / Correction déjà couverte par un inventaire / Inconnu)', 'Justification', 'Commentaire']],
 ]
 
 ;(async () => {
