@@ -1378,7 +1378,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
             {([
               ["commercial", "Avoir commercial", "Geste ou erreur de prix : les quantités à livrer ne changent pas."],
               ["annulation", "Annulation de marchandise non livrée", "Reprend les quantités restant à livrer : le reste à livrer diminue et la réservation est libérée."],
-              ["retour", "Retour de marchandise", "Plafonné aux quantités livrées. La remise en stock se fait par un bon de retour client validé, séparément."],
+              ["retour", "Retour de marchandise", "Reprend les quantités revenues physiquement (bons de retour client validés) et pas encore avoirées. Aucun mouvement de stock : la remise en stock a déjà été faite par le bon de retour."],
             ] as const).map(([value, label, help]) => (
               <label key={value} className="flex items-start gap-2 text-sm cursor-pointer">
                 <input type="radio" name="credit-kind" className="mt-1" checked={creditNoteKind === value} onChange={() => setCreditNoteKind(value)} />

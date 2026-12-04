@@ -45,7 +45,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { data: deliv } = await db.from("invoice_line_delivery").select("invoice_line_id, delivered, remaining").eq("invoice_id", id)
     const byLine = new Map((deliv ?? []).map(d => [d.invoice_line_id as string, d]))
     const credited = new Map<string, number>()
+    // GEG 04/12/2026: a "retour" credit note is tied to the PHYSICAL return: it takes back only what came back
+    // (validated customer return slips), not yet credited. The stock entry was already made by the return slip.
+    const returned = new Map<string, number>()
     if (kind === "retour") {
+      const { data: rets } = await db.from("customer_returns").select("customer_return_lines(invoice_line_id, quantity)")
+        .eq("invoice_id", id).eq("status", "valide")
+      for (const r of rets ?? []) for (const l of (r.customer_return_lines ?? []) as { invoice_line_id: string; quantity: number }[]) {
+        returned.set(l.invoice_line_id, (returned.get(l.invoice_line_id) ?? 0) + Number(l.quantity))
+      }
       const { data: prev } = await db.from("invoices").select("id, invoice_lines(credit_of_line, quantity)")
         .eq("credit_of", id).eq("credit_kind", "retour").in("status", ["sent", "partial", "paid"])
       for (const inv of prev ?? []) for (const l of (inv.invoice_lines ?? []) as { credit_of_line: string | null; quantity: number }[]) {
@@ -55,7 +63,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     qtyFor = (lineId) => {
       const d = byLine.get(lineId)
       if (!d) return 0   // service, remise ou commentaire : pas de marchandise à annuler ou retourner
-      return kind === "annulation" ? Number(d.remaining) : Math.max(Number(d.delivered) - (credited.get(lineId) ?? 0), 0)
+      return kind === "annulation" ? Number(d.remaining)
+        : Math.max(Math.min(Number(d.delivered), returned.get(lineId) ?? 0) - (credited.get(lineId) ?? 0), 0)
     }
   }
 
@@ -65,7 +74,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!lines.some(({ l }) => l.line_type !== "comment")) {
     return NextResponse.json({
       error: kind === "annulation" ? "Rien à annuler : toute la marchandise de cette facture a été livrée."
-        : kind === "retour" ? "Rien à retourner : aucune quantité livrée qui ne soit déjà couverte par un avoir de retour."
+        : kind === "retour" ? "Rien à avoirer : aucune marchandise revenue (bon de retour client validé) qui ne soit déjà couverte par un avoir de retour. Validez d'abord le retour physique."
         : "Facture sans ligne",
     }, { status: 400 })
   }
