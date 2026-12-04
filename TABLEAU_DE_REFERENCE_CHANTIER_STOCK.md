@@ -575,6 +575,13 @@ Aucun point précédemment identifié n'est supprimé.
   - `has_company_access` (différence d'espaces seulement) ;
   - type de frais « assurance » (REG-10).
 
+**Tests autonomes de bout en bout (04/12) :**
+- **99 contrôles sur 99 réussis.**
+- Version ciblée compilée, base Dev, vrais comptes de test, en passant par les écrans et les API de l'application.
+- **74 des 75 points** de la checklist sont couverts.
+- Ils ont trouvé deux défauts réels, corrigés : CH-01/02 (valorisation) et CH-03 (justificatif trop volumineux).
+- Détail : `CAMPAGNE_PARCOURS_METIER_CHANTIER_STOCK.md`, partie 3.
+
 **Ce que couvrent le contrôle de fumée et les tests manuels :**
 - Le contrôle de fumée (partie 10.0) et la checklist v2 couvrent ce que les tests automatiques ne voient pas.
 - Ils incluent les **notifications réelles** : la tâche quotidienne, exécutée sur Dev, a créé la notification « 33 référence(s) sous le seuil minimum » et 6 envois push.
@@ -618,7 +625,8 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 | 9 | Mettre en ligne | Promouvoir le déploiement préparé à l'étape 3 (instantané) | Connexion, stock, fiche produit, documents |
 | 10 | Aligner `main` | Avancer `main` sur le commit déployé (avance rapide) | Le prochain déploiement depuis `main` est identique |
 | 11 | Contrôler en lecture | Volumes, stock = valorisation suivie, règles d'accès, permissions, tâches planifiées | Compte rendu |
-| 12 | Ensuite seulement | Régularisations D-B ligne par ligne, valorisations initiales (AR-6) et stock initial de Kankan, **chacune sur validation** | — |
+| 12 | Fenêtre de stabilisation | Jusqu'au go / no-go (J+1 ou J+2) : Kankan sans stock, aucun transfert en transit le soir, aucune régularisation (partie 13) | `PROD_RETOUR_00` chaque soir |
+| 12 bis | Après le go / no-go seulement | Régularisations P1 puis P2 (plan de régularisation), sens des anciens ajustements (D-B) ligne par ligne, valorisations initiales (AR-6), stock initial de Kankan : **chacune sur validation écrite de GEG**, par les fonctions du moteur | — |
 | 13 | Nettoyer | Variables d'aperçu de `hotfix/stock-prioritaire` et lien de partage du site de test | — |
 
 **Couverture des tests :** l'ordre des étapes 4, 6, 7 et 8 est exactement celui testé en chaîne (partie 11). PROD_03 (étape 5) ne touche que des rôles et des accès ; il est placé après les permissions, dont il dépend.
@@ -634,15 +642,23 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 
 | # | Action | Détail |
 |---|---|---|
+| R0 | Contrôle préalable (lecture seule) | `PROD_RETOUR_00_controle_prealable` : transferts en route (doivent être 0), Kankan utilisé ou non, documents et mouvements créés depuis la mise en production. S'il reste un transfert en route : le réceptionner ou valider son écart **avant** de geler |
 | R1 | Geler les saisies | — |
 | R2 | Revenir à l'ancien code | Vercel « Instant Rollback » vers le déploiement `80283e6` (immédiat) |
-| R3 | Base, ordre inverse | `PROD_16_depot_kankan_ROLLBACK` → rollbacks `20261204150000`, `140000`, `130000`, `120000` → `PROD_13_..._ROLLBACK` → rollbacks `20261125120000`, `20261124120000` → `PROD_14_..._ROLLBACK` → rôles remis depuis la sauvegarde de l'étape 2 → rollbacks `20261107`, `1106`, `1105`, `1104` |
+| R3 | Base, ordre inverse | `PROD_16_depot_kankan_ROLLBACK` **en premier** (il refuse tout, sans rien modifier, s'il reste un transfert en route ; il conserve Kankan s'il a servi) → rollbacks `20261204150000`, `140000`, `130000`, `120000` → `PROD_13_..._ROLLBACK` → rollbacks `20261125120000`, `20261124120000` → `PROD_14_..._ROLLBACK` → `PROD_03_roles_utilisateurs_ROLLBACK` → rollbacks `20261107`, `1106`, `1105`, `1104` |
 | R4 | Remettre `main` | Sur `80283e6` si elle avait été avancée (nouveau commit de retour, sans réécrire l'historique) |
 | R5 | Contrôler | Mêmes contrôles qu'à l'étape 11, comparés à la sauvegarde |
 
+**Fenêtre de stabilisation (du jour J au go / no-go, J+1 ou J+2) :** le retour arrière n'est prévu que pendant cette fenêtre. Pendant celle-ci :
+- Kankan est créé mais **pas approvisionné** ;
+- **aucun transfert n'est laissé en transit le soir** (contrôle quotidien avec `PROD_RETOUR_00`) ;
+- aucune régularisation historique n'est faite.
+
+Après le go / no-go, on ne revient plus en arrière : on corrige en avant.
+
 **Limites connues :**
-- Le retour arrière du chantier est **refusé tant qu'un transfert est en route** : le terminer ou l'annuler d'abord.
-- Celui de Kankan est refusé si le dépôt a déjà servi.
+- Le retour arrière est **refusé dès le premier script tant qu'un transfert est en route**, avant toute modification : aucun retour ne peut s'arrêter à mi-chemin. Scénario testé : `scripts/pgtest/retour_transit_kankan.mjs`, 7/7.
+- Kankan n'est supprimé que s'il n'a jamais servi. Sinon, il est **conservé**, actif, avec son stock et son historique, que l'ancienne version sait afficher. Cela ne bloque pas le reste du retour arrière.
 - **Aucune donnée métier n'est supprimée.** Les documents validés depuis la mise en production, leurs mouvements et l'historique des coûts sont conservés ; seules des tables vides sont retirées.
 - Les conservations volontaires listées en partie 11 restent en place.
 - Restaurer la sauvegarde complète fait perdre les saisies faites depuis. C'est le **dernier recours**.
@@ -654,7 +670,7 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 | # | Point | Qui | Bloque |
 |---|---|---|---|
 | 1 | **Campagne manuelle** sur le site de la version ciblée (checklist v2, 75 tests), menée ensemble | GEG et moi | La production |
-| 2 | **Liste PROD_03** : confirmer qu'elle correspond à la liste nominative validée (comptes, rôles, sociétés, Admins qui valideront les inventaires) | GEG | La production |
+| 2 | **Liste PROD_03** : ✅ vérifiée le 04/12, conforme compte par compte à la liste validée par Mamadou. Reste un seul point : le compte `mamadoulamaranad152@…` (Commercial Guinée), créé après la liste, garde ce profil par défaut. À confirmer | GEG | Non |
 | 3 | **Régularisation P1** (plan de régularisation) : BL brouillons, lignes non livrées, doubles sorties, prestations avec stock | Les équipes, GEG | La mise en service commerciale |
 | 4 | **Stock initial de Kankan** : transferts depuis Lambanyi ou Siguiri, ou inventaire d'ouverture | GEG | Non (après le déploiement) |
 | 5 | Autorisation finale de mise en production | GEG | La production |
@@ -681,6 +697,9 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 | REG-11 | La tâche planifiée de relance des factures (`invoice-reminders`) n'est pas déclarée dans `vercel.json` : elle ne s'exécute jamais automatiquement | Reporté (hors stock) |
 | REG-12 | Les numéros de BL et de BR sont attribués avant l'enregistrement : un enregistrement refusé peut laisser un trou dans la suite | Reporté (aucun doublon possible) |
 | REG-13 | Liste des factures sans pagination (REG-06) : même famille que S-13 et S-16, corrigés pour le stock | Reporté |
+| CH-01 | Fiche produit : valeur du stock calculée avec le prix d'achat du catalogue, et stock non valorisé affiché comme une valeur | Corrigé le 04/12 (264eac4) : coût moyen de la part valorisée ; sinon « Non valorisé » |
+| CH-02 | Pertes : une perte non valorisée comptait pour 0, et une perte réellement nulle s'affichait « — » | Corrigé le 04/12 (264eac4) |
+| CH-03 | Justificatif de plus de 15 Mo : erreur technique 500 au lieu d'un refus clair | Corrigé le 04/12 (cda9131) : refus clair, contrôle à l'écran avant l'envoi |
 
 ---
 
@@ -688,6 +707,7 @@ Il reste la campagne manuelle, à mener ensemble sur le site de la version cibl�
 
 | Version | Date | Modifications |
 |---|---|---|
+| v6 | 04/12/2026 | Campagne réorganisée en 8 parcours métier communs et tests autonomes (voir `CAMPAGNE_PARCOURS_METIER_CHANTIER_STOCK.md`). Retour arrière sécurisé (R0, PROD_16 en premier, Kankan conservé s'il a servi, PROD_03 réversible) et fenêtre de stabilisation. PROD_03 vérifié. Anomalies CH-01 à CH-03 corrigées |
 | v5 | 04/12/2026 | **Déploiement limité au chantier stock** (décision GEG) : version ciblée `hotfix/stock-prioritaire` avec ses dépendances (10.0). En-tête mis à jour. Parties 1 à 5 et 7 marquées « statuts historiques ». AR-17 : Kankan confirmé. Parties 11 à 14 réécrites (179 tests, chaîne ciblée, plan et retour arrière ciblés, points bloquants). D-B : sens inconnu jamais compté comme entrée |
 | v4 | 04/12/2026 | Développements terminés, 176 tests, plan général. Archivée : `TABLEAU_DE_REFERENCE_CHANTIER_STOCK_v4_archive_04_12.md` |
 | v3 | 03/12/2026 | 19 arbitrages validés, périmètre arrêté |

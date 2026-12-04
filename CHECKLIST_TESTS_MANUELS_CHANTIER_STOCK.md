@@ -1,5 +1,11 @@
 # Checklist consolidée des tests manuels : chantier stock (version ciblée)
 
+> **04/12/2026 — Organisation de la campagne :** cette liste de 75 points reste le **référentiel**. Elle n'est plus déroulée point par point. Chaque point est rattaché :
+> - soit à l'un des **8 parcours métier** faits ensemble ;
+> - soit aux **tests autonomes** de Claude (refus, variantes, droits, non-régression).
+>
+> La correspondance point par point et les résultats sont dans `CAMPAGNE_PARCOURS_METIER_CHANTIER_STOCK.md`, partie 3.
+
 **Version :** v2 du 04/12/2026.
 - Remplace la v1 du même jour, qui avait 37 tests.
 - Les tests 1 à 37 sont **conservés à l'identique** et gardent leur numéro.
