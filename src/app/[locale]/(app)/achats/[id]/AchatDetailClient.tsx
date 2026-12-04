@@ -352,6 +352,9 @@ export default function AchatDetailClient({ order, lines: initialLines, costs: i
   const discountAmt = totalFOB * (order.global_discount_pct / 100)
   const totalAfterDiscount = totalFOB - discountAmt
   const totalCosts = costs.reduce((s, c) => s + c.amount, 0)
+  // AR-6: insurance and advance VAT are paid but excluded from the cost price (same rule as the stock engine, cout_approche)
+  const landedCosts = costs.filter(c => !["assurance", "tva_avance"].includes(c.type ?? ""))
+  const excludedCosts = totalCosts - landedCosts.reduce((s, c) => s + c.amount, 0)
   const totalLanded = totalAfterDiscount + totalCosts
 
   const rateToGNF = getRate(exchangeRates, order.currency, "GNF")
@@ -495,7 +498,7 @@ export default function AchatDetailClient({ order, lines: initialLines, costs: i
 
     const orderFOBTotal = lines.reduce((s, l) => s + l.fob_total, 0)
     const discountTotal = orderFOBTotal * (order.global_discount_pct / 100)
-    const totalExtra = costs.reduce((s, c) => s + c.amount, 0)
+    const totalExtra = landedCosts.reduce((s, c) => s + c.amount, 0)
 
     const received = lines.filter(l => qtyToReceive(l) > 0)
     const productUpdates = received
@@ -793,7 +796,7 @@ export default function AchatDetailClient({ order, lines: initialLines, costs: i
                   <tbody className="divide-y divide-gray-100">
                     {lines.map(l => {
                       const orderFOBTotal = lines.reduce((s, x) => s + x.fob_total, 0)
-                      const totalExtra = costs.reduce((s, c) => s + c.amount, 0)
+                      const totalExtra = landedCosts.reduce((s, c) => s + c.amount, 0)
                       const lineDiscount = orderFOBTotal > 0 ? (orderFOBTotal * (order.global_discount_pct / 100)) * (l.fob_total / orderFOBTotal) : 0
                       const lineFOBNet = l.fob_total - lineDiscount
                       const allocated = orderFOBTotal > 0 ? totalExtra * (l.fob_total / orderFOBTotal) : 0
@@ -1253,7 +1256,7 @@ export default function AchatDetailClient({ order, lines: initialLines, costs: i
                       <tbody className="divide-y divide-gray-50">
                         {lines.map(l => {
                           const orderFOBTotal = lines.reduce((s, x) => s + x.fob_total, 0)
-                          const totalExtra = costs.reduce((s, c) => s + c.amount, 0)
+                          const totalExtra = landedCosts.reduce((s, c) => s + c.amount, 0)
                           const lineDiscount = orderFOBTotal > 0 ? (orderFOBTotal * (order.global_discount_pct / 100)) * (l.fob_total / orderFOBTotal) : 0
                           const lineFOBNet = l.fob_total - lineDiscount
                           const allocated = orderFOBTotal > 0 ? totalExtra * (l.fob_total / orderFOBTotal) : 0
@@ -1273,6 +1276,9 @@ export default function AchatDetailClient({ order, lines: initialLines, costs: i
                       </tbody>
                     </table>
                     </div>
+                    {excludedCosts > 0 && (
+                      <p className="mt-2 text-xs text-gray-500">Assurance et avance de TVA ({formatCurrency(excludedCosts, cur)}) : payées, mais exclues du prix de revient et du coût moyen (position du comptable).</p>
+                    )}
                   </div>
                 )}
               </div>

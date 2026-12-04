@@ -104,7 +104,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         const { data: acc } = inv?.account_id ? await db.from("accounts").select("name").eq("id", inv.account_id).maybeSingle() : { data: null }
         pdf = {
           title: "Bon de retour client", party: { label: "Client", name: (acc?.name as string) ?? "" },
-          meta: [{ label: "Facture", value: String(inv?.number ?? "") }, { label: "Dépôt de retour", value: wh.get(r.warehouse_id) ?? "" }, { label: "Validé le", value: d(r.validated_at) }],
+          meta: [{ label: "Facture", value: String(inv?.number ?? "") }, /* the warehouse is internal: never printed on a document handed to the customer (GEG 23/11 and 04/12) */ { label: "Validé le", value: d(r.validated_at) }],
           columns: [{ label: "Produit" }, { label: "Quantité", width: 60, align: "right" }, { label: "État", width: 110 }],
           rows: lines.map(l => [pn.get(l.product_id as string) ?? "", q(l.quantity), l.condition === "endommage" ? "Endommagé (isolé)" : "Bon état"]),
           notes: `Motif : ${r.reason}`,
@@ -119,7 +119,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         const po = r.purchase_orders as Row | null
         pdf = {
           title: "Bon de retour fournisseur", party: { label: "Fournisseur", name: String(po?.supplier_name ?? "") },
-          meta: [{ label: "Commande", value: String(po?.number ?? "") }, { label: "Dépôt de sortie", value: wh.get(r.warehouse_id) ?? "" }, { label: "Validé le", value: d(r.validated_at) }],
+          meta: [{ label: "Commande", value: String(po?.number ?? "") }, /* the warehouse is internal: never printed on a document handed to the supplier */ { label: "Validé le", value: d(r.validated_at) }],
           columns: [{ label: "Produit" }, { label: "Quantité", width: 80, align: "right" }],
           rows: lines.map(l => [pn.get(l.product_id as string) ?? "", q(l.quantity)]),
           notes: `Motif : ${r.reason}`,

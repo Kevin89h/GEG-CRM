@@ -13,7 +13,7 @@ const D = f => path.join(ROOT, 'supabase', 'deploiement', f + '.sql')
 const clean = sql => sql.replace(/^\s*create extension[^;]*;/gim, '').replace(/^\s*alter publication[^;]*;/gim, '').replace(/^\s*comment on extension[^;]*;/gim, '').replace(/extensions\.uuid_generate_v4\(\)/g, 'gen_random_uuid()')
 const MIG = ['20261104120000_super_admin', '20261105120000_permissions_personnalisables', '20261106120000_permissions_e1_e5', '20261107120000_permissions_f1_f3']
 const STOCK = ['20261124120000_stock_moteur_atomique', '20261125120000_anomalies_historiques_livraison']
-const CH = ['20261204120000_chantier_stock_moteur', '20261204130000_chantier_stock_operations', '20261204140000_chantier_stock_alertes', '20261204150000_ajustements_sens_inconnu']
+const CH = ['20261204120000_chantier_stock_moteur', '20261204130000_chantier_stock_operations', '20261204140000_chantier_stock_alertes', '20261204150000_ajustements_sens_inconnu', '20261204160000_avoir_retour_lie_au_retour']
 const DEPLOY = [...MIG.map(M), D('PROD_14_stock_prerequis'), ...STOCK.map(M), D('PROD_13_reclassement_catalogue'), ...CH.map(M), D('PROD_16_depot_kankan')]
 const BACK = [D('PROD_16_depot_kankan_ROLLBACK'), ...[...CH].reverse().map(R), D('PROD_13_reclassement_catalogue_ROLLBACK'), ...[...STOCK].reverse().map(R), D('PROD_14_stock_prerequis_ROLLBACK'), ...[...MIG].reverse().map(R)]
 const SIG = `select 'col' k, table_schema||'.'||table_name||'.'||column_name||':'||data_type||':'||coalesce(column_default,'')||':'||is_nullable v from information_schema.columns where table_schema in ('public','geg_guinee','geg_singapore')
