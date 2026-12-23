@@ -3,7 +3,7 @@
 --    Retour au brouillon refusé s'il existe une réception ou une facture fournisseur active. Frais figés une fois les coûts
 --    définitifs. Les quantités reçues, écrites par la réception, ne sont pas concernées.
 -- 2. REC-018 : aucune réception normale dans un emplacement d'isolement (AR-5).
--- 3. Numéro de bon de réception unique dans chaque société (n'existait qu'à Singapour).
+-- 3. Numéro de bon de réception unique : déjà garanti par 20261204120000 (index purchase_receptions_numero_unique), rien à ajouter ici.
 -- 4. REC-065 / REC-074 : prix d'achat, coûts reçus et frais d'approche illisibles par un accès direct à la base avec une session
 --    utilisateur (même mécanisme que products.buy_price, migration 20261106120000). Le serveur du CRM les lit et les masque selon les droits.
 -- 5. Historique des achats de Singapour : la table n'existait que pour la Guinée ; créée à l'identique, réservée au serveur du CRM.
@@ -70,7 +70,7 @@ begin
 end $$;
 
 do $do$
-declare s text; v_dup int;
+declare s text;
 begin
   foreach s in array array['geg_guinee', 'geg_singapore'] loop
     execute format('drop trigger if exists achats_verrou_commande on %I.purchase_orders', s);
@@ -81,9 +81,6 @@ begin
     execute format('create trigger achats_verrou_frais before insert or update or delete on %I.purchase_costs for each row execute function public.achats_verrou_frais()', s);
     execute format('drop trigger if exists achats_reception_depot on %I.purchase_reception_lines', s);
     execute format('create trigger achats_reception_depot before insert on %I.purchase_reception_lines for each row execute function public.achats_reception_depot()', s);
-    execute format('select count(*) from (select number from %I.purchase_receptions group by number having count(*) > 1) d', s) into v_dup;
-    if v_dup > 0 then raise exception 'Société % : % numéro(s) de réception en double, à examiner avant de poser l''unicité', s, v_dup; end if;
-    execute format('create unique index if not exists purchase_receptions_numero_unique on %I.purchase_receptions (number)', s);
   end loop;
 end $do$;
 revoke all on function public.achats_verrou_commande(), public.achats_verrou_lignes(), public.achats_verrou_frais(), public.achats_reception_depot() from public;

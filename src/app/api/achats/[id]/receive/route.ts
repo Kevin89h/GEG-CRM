@@ -37,6 +37,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const date = String(body.date ?? "")
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return refuse("La date de réception est obligatoire et ne peut pas être dans le futur", 400)
 
+    const { data: po } = await db.from("purchase_orders").select("number").eq("id", id).maybeSingle()
+    if (!po) return refuse("Commande introuvable dans cette société", 404)
+
     // what the user saw must still be true: another person may have received in the meantime
     const { data: current } = await db.from("purchase_order_lines").select("id, description, qty_received").eq("order_id", id)
     for (const l of lines) {
@@ -61,12 +64,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return refuse(n ? `Cette réception est déjà enregistrée : ${n}. Rien n'a été ajouté une seconde fois.` : "Cette réception est déjà en cours d'enregistrement. Rien n'a été ajouté une seconde fois.")
     }
 
-    const { data: po } = await db.from("purchase_orders").select("number").eq("id", id).maybeSingle()
     const r = await stockEngine<{ reception_id: string; number: string; status: string }>(db, "achat_receptionner", {
       p_order: id,
       p_number: await nextReceptionNumber(db),
       // no cost in the label of the move: it is read by people who may not see costs (AR-16)
-      p_lines: lines.map(l => ({ order_line_id: l.order_line_id, quantity: Number(l.quantity), unit_price: 0, warehouse_id: l.warehouse_id ?? null, invoice_line_id: l.invoice_line_id ?? null, notes: `Réception ${po?.number ?? ""}` })),
+      p_lines: lines.map(l => ({ order_line_id: l.order_line_id, quantity: Number(l.quantity), unit_price: 0, warehouse_id: l.warehouse_id ?? null, invoice_line_id: l.invoice_line_id ?? null, notes: `Réception ${po.number}` })),
       p_user: access.userId,
     })
     if (!r.ok) {
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await db.from("purchase_reception_lines").update({ unit_price: l.cost_unit }).eq("id", l.id)
       if (l.product_id && company?.currency) await db.from("products").update({ buy_price: l.cost_unit, buy_price_currency: company.currency }).eq("id", l.product_id)
     }
-    return NextResponse.json({ ok: true, receptionId, receptionNumber: r.data.number, status: r.data.status, orderNumber: po?.number })
+    return NextResponse.json({ ok: true, receptionId, receptionNumber: r.data.number, status: r.data.status, orderNumber: po.number })
   } catch (err) {
     return errorResponse(err)
   }
