@@ -1,73 +1,50 @@
 import { createCompanyClient } from "@/lib/company"
-import AchatsClient from "./AchatsClient"
+import { fetchAll } from "@/lib/fetch-all"
+import { hasPermission } from "@/lib/access"
+import { seesPurchasePrices } from "@/lib/purchase-server"
+import { purchaseAmounts, purchaseStage, readTerms, STAGE_LABEL } from "@/lib/purchase"
+import AchatsClient, { type PurchaseRow } from "./AchatsClient"
+
+type Raw = {
+  id: string; number: string; supplier_name: string | null; status: string; currency: string; order_date: string | null; expected_date: string | null; global_discount_pct: number | null
+  lines: { quantity: number; fob_unit_price: number; qty_received: number | null }[]; costs: { id: string; type: string; amount: number; currency: string | null }[]
+}
+type Inv = { id: string; number: string; purchase_order_id: string; status: string; total_ttc: number; currency: string; payments: { amount: number }[] }
 
 export default async function AchatsPage() {
   const { db } = await createCompanyClient()
-
-  const [{ data: orders }, { data: invoices }, { data: payments }] = await Promise.all([
-    db.from("purchase_orders")
-      .select("id, number, supplier_name, status, currency, order_date, expected_date, user_id, lines:purchase_order_lines(quantity, fob_unit_price, qty_received)")
-      .order("created_at", { ascending: false }),
-    db.from("supplier_invoices")
-      .select("id, number, purchase_order_id, status")
-      .not("purchase_order_id", "is", null),
-    db.from("supplier_payments")
-      .select("amount, supplier_invoice_id, supplier_invoices!inner(purchase_order_id)")
-      .not("supplier_invoices.purchase_order_id", "is", null),
+  const [prices, seeInvoices] = await Promise.all([seesPurchasePrices(), hasPermission("factures_fournisseurs.voir")])
+  const [orders, invoices, termEvents] = await Promise.all([
+    fetchAll<Raw>(() => db.from("purchase_orders")
+      .select("id, number, supplier_name, status, currency, order_date, expected_date, global_discount_pct, lines:purchase_order_lines(quantity, fob_unit_price, qty_received), costs:purchase_costs(id, type, amount, currency)")
+      .order("created_at", { ascending: false }).order("id")),
+    prices && seeInvoices ? fetchAll<Inv>(() => db.from("supplier_invoices").select("id, number, purchase_order_id, status, total_ttc, currency, payments:supplier_payments(amount)").not("purchase_order_id", "is", null).neq("status", "cancelled").order("id")) : [],
+    prices ? fetchAll<{ order_id: string; payload: unknown }>(() => db.from("purchase_order_events").select("order_id, payload").eq("event_type", "terms").order("created_at").order("id")) : [],
   ])
+  const terms = new Map(termEvents.map(e => [e.order_id, readTerms(e.payload)]))
+  const byOrder = new Map<string, Inv[]>()
+  for (const i of invoices) byOrder.set(i.purchase_order_id, [...(byOrder.get(i.purchase_order_id) ?? []), i])
+  const today = new Date().toISOString().slice(0, 10)
 
-  type RawOrder = {
-    id: string
-    number: string
-    supplier_name: string
-    status: string
-    currency: string
-    order_date: string | null
-    expected_date: string | null
-    user_id: string | null
-    lines: { quantity: number; fob_unit_price: number; qty_received: number }[]
-  }
-
-  type InvoiceRef = { id: string; number: string; purchase_order_id: string; status: string }
-  const invoicesByPO = new Map<string, InvoiceRef>()
-  for (const inv of (invoices ?? []) as unknown as InvoiceRef[]) {
-    if (inv.purchase_order_id && !invoicesByPO.has(inv.purchase_order_id)) {
-      invoicesByPO.set(inv.purchase_order_id, inv)
-    }
-  }
-
-  type RawPayment = { amount: number; supplier_invoice_id: string; supplier_invoices: { purchase_order_id: string } }
-  const paidByPO = new Map<string, number>()
-  for (const p of (payments ?? []) as unknown as RawPayment[]) {
-    const poId = p.supplier_invoices?.purchase_order_id
-    if (poId) paidByPO.set(poId, (paidByPO.get(poId) ?? 0) + Number(p.amount))
-  }
-
-  const list = ((orders ?? []) as unknown as RawOrder[]).map(o => {
-    const total = (o.lines ?? []).reduce(
-      (s, l) => s + l.quantity * l.fob_unit_price,
-      0
-    )
-    const invoice = invoicesByPO.get(o.id) ?? null
-    const total_paid = paidByPO.get(o.id) ?? 0
+  const rows: PurchaseRow[] = orders.map(o => {
+    const stage = purchaseStage(o.status)
+    const a = purchaseAmounts({ discountPct: Number(o.global_discount_pct ?? 0), currency: o.currency }, o.lines.map(l => ({ quantity: Number(l.quantity), price: Number(l.fob_unit_price) })),
+      o.costs.map(c => ({ ...c, amount: Number(c.amount) })), terms.get(o.id) ?? readTerms(null))
+    const inv = byOrder.get(o.id) ?? []
+    const paidOf = (i: Inv) => (i.status === "paid" ? Number(i.total_ttc) : i.payments.reduce((s, p) => s + Number(p.amount), 0))
+    const same = inv.filter(i => i.currency === o.currency)
+    const ordered = o.lines.reduce((s, l) => s + Number(l.quantity), 0), received = o.lines.reduce((s, l) => s + Number(l.qty_received ?? 0), 0)
     return {
-      id: o.id,
-      number: o.number,
-      supplier_name: o.supplier_name,
-      status: o.status,
-      currency: o.currency,
-      order_date: o.order_date,
-      expected_date: o.expected_date,
-      user_id: o.user_id,
-      total,
-      total_paid,
-      invoice,
-      purchase_order_lines: (o.lines ?? []).map(l => ({
-        quantity: l.quantity,
-        qty_received: l.qty_received ?? 0,
-      })),
+      id: o.id, number: o.number, supplier: o.supplier_name ?? "—", stage: STAGE_LABEL[stage], currency: o.currency, orderDate: o.order_date, expectedDate: o.expected_date,
+      late: ["ordered", "partial"].includes(stage) && !!o.expected_date && o.expected_date < today,
+      ordered, received, remaining: ["ordered", "partial"].includes(stage) ? Math.max(0, ordered - received) : 0,
+      // supplier amounts: never sent to a browser without the purchase price permission (AR-16)
+      total: prices ? a.ttc ?? a.ht : null, totalIsHt: a.ttc == null,
+      invoiced: prices && seeInvoices ? same.reduce((s, i) => s + Number(i.total_ttc), 0) : null,
+      paid: prices && seeInvoices ? same.reduce((s, i) => s + paidOf(i), 0) : null,
+      due: prices && seeInvoices ? same.reduce((s, i) => s + Math.max(0, Number(i.total_ttc) - paidOf(i)), 0) : null,
+      invoices: inv.map(i => ({ id: i.id, number: i.number, otherCurrency: i.currency !== o.currency })),
     }
   })
-
-  return <AchatsClient orders={list} />
+  return <AchatsClient rows={rows} prices={prices} seeInvoices={prices && seeInvoices} />
 }

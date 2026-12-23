@@ -8,7 +8,7 @@ import { usePerms } from "@/components/PermissionsProvider"
 
 interface TreasuryAccount { id: string; name: string; type: string; currency: string }
 interface PrefillLine { description: string; quantity: string; unit_price: string; tax_rate: string }
-interface Prefill { order_id: string; reception_id: string | null; supplier: string; supplier_id?: string | null; currency: string; reference: string; lines?: PrefillLine[] }
+interface Prefill { order_id: string; order_number: string; receptions: { id: string; number: string }[]; reception_id: string | null; supplier: string; supplier_id?: string | null; currency: string; reference: string; lines?: PrefillLine[] }
 interface SupplierOption { id: string; name: string; currency: string; payment_terms: string | null }
 interface Props { locale: string; treasuryAccounts: TreasuryAccount[]; prefill?: Prefill | null; suppliers: SupplierOption[] }
 
@@ -38,6 +38,7 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
   const canPay = can("paiements_fournisseurs.enregistrer")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [file, setFile] = useState<File | null>(null)
   const [suppliers, setSuppliers] = useState<SupplierOption[]>(initialSuppliers)
   const [form, setForm] = useState({
     supplier_id: prefill?.supplier_id ?? "",
@@ -138,6 +139,7 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
 
   async function handleSave() {
     if (!form.supplier_name.trim()) { setError("Le nom du fournisseur est requis"); return }
+    if (prefill && !form.reference.trim()) { setError("Saisissez le numéro imprimé sur la facture du fournisseur"); return }
     if (lines.some(l => !l.description.trim())) { setError("Toutes les lignes doivent avoir une description"); return }
 
     setSaving(true)
@@ -175,7 +177,13 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
     const json = await res.json()
     if (!res.ok || !json.id) { setError(json.error ?? "Erreur lors de la création"); setSaving(false); return }
 
-    router.push(`/${locale}/comptabilite/factures-fournisseurs/${json.id}`)
+    // the original document is kept with the purchase order (private storage)
+    if (file && prefill) {
+      const fd = new FormData(); fd.append("file", file)
+      const up = await fetch(`/api/achats/${prefill.order_id}/pieces`, { method: "POST", body: fd }).catch(() => null)
+      if (!up?.ok) { alert("Facture enregistrée, mais son fichier n'a pas pu être joint : ajoutez-le dans les pièces jointes de la commande.") }
+    }
+    router.push(`/${locale}/${prefill ? `achats/${prefill.order_id}` : `comptabilite/factures-fournisseurs/${json.id}`}`)
   }
 
   return (
@@ -183,12 +191,18 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
       <Link href={`/${locale}/comptabilite/factures-fournisseurs`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
         <ArrowLeft className="w-4 h-4" /> Retour aux factures fournisseurs
       </Link>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Nouvelle facture fournisseur</h1>
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Enregistrer une facture fournisseur</h1>
+      <p className="text-sm text-gray-500 mb-6">Recopie de la facture reçue du fournisseur. GEG n'émet pas ce document et le stock n'est pas modifié.</p>
 
       {prefill && (
         <div className="flex items-center gap-2 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800 mb-2">
           <FileText className="w-4 h-4 flex-shrink-0" />
-          <span>Créée depuis le bon de commande <strong>{prefill.reference}</strong> — fournisseur et devise pré-remplis.</span>
+          <span>Bon de commande <strong>{prefill.order_number}</strong>. Cette facture concerne</span>
+          <select aria-label="Partie de la commande facturée" value={prefill.reception_id ?? ""} onChange={e => router.push(`/${locale}/comptabilite/factures-fournisseurs/nouveau?order_id=${prefill.order_id}${e.target.value ? `&reception_id=${e.target.value}` : ""}`)} className="px-2 py-1 border border-emerald-300 rounded bg-white">
+            <option value="">toute la commande</option>
+            {prefill.receptions.map(r => <option key={r.id} value={r.id}>la réception {r.number}</option>)}
+          </select>
+          <span>(quantités et prix modifiables).</span>
         </div>
       )}
 
@@ -263,10 +277,10 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1.5">Référence fournisseur</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1.5">N° de la facture du fournisseur{prefill ? " *" : ""}</label>
               <input value={form.reference}
                 onChange={e => setF("reference", e.target.value)}
-                placeholder="N° facture fournisseur"
+                aria-label="N° de la facture du fournisseur" placeholder="Tel qu'imprimé sur sa facture"
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
@@ -279,6 +293,12 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
                 <option value="EUR">EUR — Euro</option>
               </select>
             </div>
+            {prefill && (
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1.5">Document original (PDF ou photo)</label>
+                <input type="file" aria-label="Document original" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" onChange={e => setFile(e.target.files?.[0] ?? null)} className="w-full text-sm file:mr-2 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-gray-100 file:text-sm" />
+              </div>
+            )}
           </div>
         </div>
 

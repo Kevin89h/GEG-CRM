@@ -1,25 +1,34 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
-import { errorResponse } from "@/lib/access"
+import { errorResponse, requireUser } from "@/lib/access"
+import { cleanOrder, draftOnly, writeCostsAndTerms, type OrderBody } from "@/lib/purchase-server"
 
-// PATCH { notes } — conditions / notes PRINTED on the purchase order PDF (F5). Distinct from the internal
-// notes of the side panel (/api/achats/[id]/notes), which are never printed. Needs "achats.modifier"
-// (middleware); refused on a cancelled order. The change is recorded by the audit log.
+// PATCH { order, lines, costs, terms } — edits a DRAFT ("achats.modifier", middleware). Refused once the order is
+// validated: its content is contractual. The new lines and fees are written before the former ones are removed.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    const body = await req.json()
-    if (Object.keys(body).some(k => k !== "notes")) {
-      return NextResponse.json({ error: "Seules les conditions imprimées peuvent être modifiées ici" }, { status: 400 })
-    }
-    const notes = typeof body.notes === "string" ? body.notes.slice(0, 4000) : null
+    const access = await requireUser()
     const { db } = await createCompanyClient()
-    const { data: order } = await db.from("purchase_orders").select("status").eq("id", id).single()
-    if (!order) return NextResponse.json({ error: "Commande introuvable" }, { status: 404 })
-    if (order.status === "cancelled") return NextResponse.json({ error: "Commande annulée : elle n'est plus modifiable" }, { status: 409 })
-    const { error } = await db.from("purchase_orders").update({ notes: notes || null }).eq("id", id)
+    const locked = await draftOnly(db, id)
+    if (locked) return locked
+    const clean = cleanOrder(await req.json() as OrderBody)
+    if ("error" in clean) return NextResponse.json({ error: clean.error }, { status: 400 })
+
+    const [{ data: oldLines }, { data: oldCosts }] = await Promise.all([
+      db.from("purchase_order_lines").select("id").eq("order_id", id), db.from("purchase_costs").select("id").eq("order_id", id),
+    ])
+    // the status is part of the condition: an order validated in the meantime by someone else is not touched
+    const { data: updated, error } = await db.from("purchase_orders").update({ ...clean.header, updated_at: new Date().toISOString() }).eq("id", id).in("status", ["draft", "sent"]).select("id")
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-    return NextResponse.json({ notes: notes || null })
+    if (!updated?.length) return NextResponse.json({ error: "La commande vient d'être validée : elle n'est plus modifiable" }, { status: 409 })
+    const { error: lineErr } = await db.from("purchase_order_lines").insert(clean.lines.map(l => ({ ...l, order_id: id })))
+    if (lineErr) return NextResponse.json({ error: lineErr.message }, { status: 400 })
+    if (oldLines?.length) await db.from("purchase_order_lines").delete().eq("order_id", id).in("id", oldLines.map(l => l.id))
+    const failed = await writeCostsAndTerms(db, id, clean.costs, clean.terms, access.userId)
+    if (failed) return NextResponse.json({ error: failed }, { status: 400 })
+    if (oldCosts?.length) await db.from("purchase_costs").delete().eq("order_id", id).in("id", oldCosts.map(c => c.id))
+    return NextResponse.json({ id })
   } catch (err) {
     return errorResponse(err)
   }

@@ -19,8 +19,9 @@ report('AR-6 entrée manuelle : quantité suivie, non valorisée (aucun coût in
 
 await db.query(`update public.companies set currency = 'GNF' where schema_name = $1`, [S])
 await db.query(`insert into ${S}.exchange_rates (from_currency, to_currency, rate, effective_date) values ('USD', 'GNF', 10000, current_date - 1)`)
-const po = await val(db, `insert into ${S}.purchase_orders (number, supplier_name, status, currency, freight_cost) values ('PO-OP1', 'Fournisseur', 'confirmed', 'USD', 100) returning id`)
+const po = await val(db, `insert into ${S}.purchase_orders (number, supplier_name, status, currency, freight_cost) values ('PO-OP1', 'Fournisseur', 'draft', 'USD', 100) returning id`)
 const pol = await val(db, `insert into ${S}.purchase_order_lines (order_id, product_id, description, quantity, fob_unit_price, position) values ($1, $2, 'x', 10, 5, 0) returning id`, [po, g.pA])
+await db.query(`update ${S}.purchase_orders set status = 'confirmed' where id = $1`, [po])
 await db.query(`insert into ${S}.purchase_costs (order_id, type, label, amount, currency) values ($1, 'transport_maritime', 'Fret', 100, 'USD'), ($1, 'assurance', 'Assurance', 50, 'USD'), ($1, 'douane', 'Droits', 200000, 'GNF')`, [po])
 await expectOk(db, 'Réception de 10 A (USD)', `select ${S}.achat_receptionner($1, 'BR/OP/1', $2::jsonb, $3)`,
   [po, JSON.stringify([{ order_line_id: pol, quantity: 10, unit_price: 5, warehouse_id: g.whA }]), U.manager])

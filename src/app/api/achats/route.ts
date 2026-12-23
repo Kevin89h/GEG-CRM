@@ -1,61 +1,30 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
-import { errorResponse } from "@/lib/access"
+import { errorResponse, requireUser } from "@/lib/access"
+import { cleanOrder, logEvent, writeCostsAndTerms, type OrderBody } from "@/lib/purchase-server"
 
-interface OrderLine {
-  product_id: string | null
-  description: string
-  quantity: number
-  fob_unit_price: number
-  position: number
-}
-
-interface Cost {
-  type: string
-  label: string
-  amount: number
-  currency: string
-}
-
-export async function POST(req: NextRequest)  {
+// POST { order, lines, costs, terms, internal_note } — saves a DRAFT purchase order ("achats.creer", middleware).
+// A draft commits to nothing: no stock, no purchase to receive, nothing sent to the supplier. The author is the signed-in
+// user (never the browser's word) and every field is checked here.
+export async function POST(req: NextRequest) {
   try {
-    const body = await req.json()
-    const { order: orderData, lines, costs, user_id } = body as {
-      order: Record<string, unknown>
-      lines: OrderLine[]
-      costs: Cost[]
-      user_id: string
-    }
-
+    const access = await requireUser()
+    const body = await req.json() as OrderBody & { internal_note?: string }
+    const clean = cleanOrder(body)
+    if ("error" in clean) return NextResponse.json({ error: clean.error }, { status: 400 })
     const { db } = await createCompanyClient()
 
     const { count } = await db.from("purchase_orders").select("id", { count: "exact", head: true })
-    const num = `PO-${new Date().getFullYear()}-${String((count ?? 0) + 1).padStart(4, "0")}-${Date.now().toString().slice(-4)}`
+    const number = `PO-${new Date().getFullYear()}-${String((count ?? 0) + 1).padStart(4, "0")}-${Date.now().toString().slice(-4)}`
+    const { data: order, error } = await db.from("purchase_orders").insert([{ ...clean.header, number, user_id: access.userId, status: "draft" }]).select("id").single()
+    if (error || !order) return NextResponse.json({ error: error?.message ?? "Création impossible" }, { status: 400 })
 
-    const { data: order, error: orderErr } = await db.from("purchase_orders").insert([{
-      ...orderData,
-      number: num,
-      user_id,
-    }]).select("id").single()
-
-    if (orderErr || !order) return NextResponse.json({ error: orderErr?.message ?? "Erreur création" }, { status: 400 })
-
-    if (lines.length > 0) {
-      const { error: lineErr } = await db.from("purchase_order_lines").insert(
-        lines.map(l => ({ ...l, order_id: order.id }))
-      )
-      if (lineErr) return NextResponse.json({ error: lineErr.message }, { status: 400 })
-    }
-
-    if (costs.length > 0) {
-      const { error: costErr } = await db.from("purchase_costs").insert(
-        costs.map(c => ({ ...c, order_id: order.id }))
-      )
-      if (costErr) return NextResponse.json({ error: costErr.message }, { status: 400 })
-    }
-
-    return NextResponse.json({ id: order.id })
-
+    const { error: lineErr } = await db.from("purchase_order_lines").insert(clean.lines.map(l => ({ ...l, order_id: order.id })))
+    const failed = lineErr?.message ?? await writeCostsAndTerms(db, order.id, clean.costs, clean.terms, access.userId)
+    const note = typeof body.internal_note === "string" ? body.internal_note.trim().slice(0, 4000) : ""
+    if (note) await logEvent(db, order.id, "note", { text: note }, access.userId)
+    if (failed) return NextResponse.json({ id: order.id, number, warning: `Brouillon ${number} créé mais incomplet : ${failed}` })
+    return NextResponse.json({ id: order.id, number })
   } catch (err) {
     return errorResponse(err)
   }

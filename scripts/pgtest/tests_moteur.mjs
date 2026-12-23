@@ -141,13 +141,14 @@ report('S-14 numéro de transfert attribué au départ (BT/AAAA/00001)', /^BT\/\
 await expectRefus(db, 'S-11 désactivation d\'un dépôt qui contient du stock refusée', `update ${S}.warehouses set is_active = false where id = $1`, [g.whA], 'stock')
 
 // --- S-04 : achats
-const po = await val(db, `insert into ${S}.purchase_orders (number, supplier_name, status, currency) values ('PO-T1', 'Fournisseur', 'confirmed', 'USD') returning id`)
+const po = await val(db, `insert into ${S}.purchase_orders (number, supplier_name, status, currency) values ('PO-T1', 'Fournisseur', 'draft', 'USD') returning id`)
 const pol = await val(db, `insert into ${S}.purchase_order_lines (order_id, product_id, description, quantity, fob_unit_price, position) values ($1, $2, 'x', 10, 5, 0) returning id`, [po, g.pA])
+await db.query(`update ${S}.purchase_orders set status = 'confirmed' where id = $1`, [po])
 await expectRefus(db, 'S-04 statut « reçue » posé à la main refusé', `update ${S}.purchase_orders set status = 'received' where id = $1`, [po], 'réception')
 await expectOk(db, 'Réception partielle 4/10 par le moteur', `select ${S}.achat_receptionner($1, 'BR/T/1', $2::jsonb, $3)`,
   [po, JSON.stringify([{ order_line_id: pol, quantity: 4, unit_price: 5, warehouse_id: g.whA }]), U.manager])
-await expectRefus(db, 'S-04 ligne réceptionnée non supprimable', `delete from ${S}.purchase_order_lines where id = $1`, [pol], 'supprim')
-await expectRefus(db, 'S-04 quantité commandée inférieure au reçu refusée', `update ${S}.purchase_order_lines set quantity = 3 where id = $1`, [pol], 'inférieure')
+await expectRefus(db, 'S-04 ligne réceptionnée non supprimable', `delete from ${S}.purchase_order_lines where id = $1`, [pol], 'supprim|validée')
+await expectRefus(db, 'S-04 quantité commandée inférieure au reçu refusée', `update ${S}.purchase_order_lines set quantity = 3 where id = $1`, [pol], 'inférieure|validée')
 await expectRefus(db, 'S-04 annulation après réception refusée', `update ${S}.purchase_orders set status = 'cancelled' where id = $1`, [po])
 await expectRefus(db, 'S-04 retour à « confirmée » après réception refusé', `update ${S}.purchase_orders set status = 'confirmed' where id = $1`, [po], 'arrière')
 

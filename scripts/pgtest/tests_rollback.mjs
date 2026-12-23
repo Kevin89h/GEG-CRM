@@ -5,7 +5,7 @@ import { openSnapshot } from './q.mjs'
 import { MIGRATIONS, seed, S, U, val, report, results, stockIn } from './lib.mjs'
 
 const ROOT = path.resolve(path.dirname(MIGRATIONS[0]), '..', '..')
-const RB = ['20261204160000_avoir_retour_lie_au_retour_rollback.sql', '20261204150000_ajustements_sens_inconnu_rollback.sql', '20261204140000_chantier_stock_alertes_rollback.sql', '20261204130000_chantier_stock_operations_rollback.sql', '20261204120000_chantier_stock_moteur_rollback.sql']
+const RB = ['20261223120000_achats_verrou_contractuel_rollback.sql', '20261204160000_avoir_retour_lie_au_retour_rollback.sql', '20261204150000_ajustements_sens_inconnu_rollback.sql', '20261204140000_chantier_stock_alertes_rollback.sql', '20261204130000_chantier_stock_operations_rollback.sql', '20261204120000_chantier_stock_moteur_rollback.sql']
   .map(f => path.join(ROOT, 'supabase', 'rollback', f))
 
 const fingerprint = async (db) => {
