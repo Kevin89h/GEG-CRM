@@ -20,7 +20,7 @@ export async function renderPurchaseOrderPdf(p: PurchasePdf): Promise<Buffer> {
   const color = g("brand_color", "#1e3a5f")
   const dec = NO_DECIMAL.includes(p.currency) ? 0 : 2
   const m = (v: number) => `${v.toLocaleString("fr-FR", { minimumFractionDigits: dec, maximumFractionDigits: dec }).replace(/[\u202f\u00a0]/g, " ")} ${p.currency}`
-  const day = (s: string) => new Date(`${s.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR")
+  const day = (s: string) => new Date(`${s.slice(0, 10)}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" })
   const goods = p.lines.reduce((s, l) => s + l.quantity * l.price, 0)
   const discount = goods * p.discountPct / 100
   const ht = goods - discount + p.fees.reduce((s, f) => s + f.amount, 0)

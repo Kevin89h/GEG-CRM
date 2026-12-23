@@ -12,7 +12,7 @@ export const runtime = "nodejs"
 // GET — printable copy of a registered stock document (AR-15), to be signed then uploaded as proof (AR-12).
 // Quantities only, never a value (AR-16). The BL keeps its own customer template.
 type Row = Record<string, unknown>
-const d = (v: unknown) => (v ? new Date(String(v)).toLocaleDateString("fr-FR") : "")
+const d = (v: unknown) => (v ? new Date(String(v)).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" }) : "")
 const q = (v: unknown) => (v == null || v === "" ? "" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 3 }).replace(/[\u00a0\u202f]/g, " "))   // the PDF font has no thin space
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

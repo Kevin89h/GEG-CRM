@@ -95,7 +95,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
       paid: i.status === "paid" ? Number(i.total_ttc) : i.payments.reduce((s, p) => s + Number(p.amount), 0), reception: receptions.find(r => r.id === i.reception_id)?.number ?? null,
     })),
     files: prices ? [
-      ...events.filter(e => e.event_type === "attachment").map(e => ({ name: String(e.payload?.name ?? "Pièce"), href: `/api/achats/${id}/pieces?piece=${e.id}`, info: `${who.get(e.user_id ?? "") ?? ""}, ${new Date(e.created_at).toLocaleDateString("fr-FR")}` })),
+      ...events.filter(e => e.event_type === "attachment").map(e => ({ name: String(e.payload?.name ?? "Pièce"), href: `/api/achats/${id}/pieces?piece=${e.id}`, info: `${who.get(e.user_id ?? "") ?? ""}, ${new Date(e.created_at).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" })}` })),
       ...(legacy ?? []).filter(f => f.name !== ".emptyFolderPlaceholder").map(f => ({ name: f.name, href: createAdminClient().storage.from("documents").getPublicUrl(`achats/${id}/${f.name}`).data.publicUrl, info: "" })),
     ] : [],
     internalNotes: events.filter(e => e.event_type === "note").map(e => ({ id: e.id, text: String(e.payload?.text ?? ""), by: who.get(e.user_id ?? "") ?? "—", at: e.created_at })),

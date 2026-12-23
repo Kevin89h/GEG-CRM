@@ -13,7 +13,7 @@ export default function MouvementsClient({ rows, locale, company, currency, seeV
   const first = rows[0]?.at
   return (
     <div className="space-y-4">
-      <StockTitle title="Mouvements" subtitle={`${company} · registre des opérations validées${first ? `, depuis le ${new Date(first).toLocaleDateString("fr-FR")}` : ""}. Il se remplit seul et ne se modifie pas. Un transfert y figure au départ et à l'arrivée.`} />
+      <StockTitle title="Mouvements" subtitle={`${company} · registre des opérations validées${first ? `, depuis le ${new Date(first).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" })}` : ""}. Il se remplit seul et ne se modifie pas. Heures de Conakry. Un transfert y figure au départ et à l'arrivée.`} />
       <DataTable name="mouvements-de-stock" rows={rows} rowKey={r => r.id} columns={columns} initialSort={{ key: "at", dir: "desc" }} searchPlaceholder="Référence, produit, tiers…" empty="Aucun mouvement"
         summary={list => { const t = DEPOT(list); return (
           <p className="text-sm text-gray-700"><strong>{list.length.toLocaleString("fr")}</strong> mouvements · Entrées : <strong>{t.e.toLocaleString("fr")}</strong> · Sorties : <strong>{t.o.toLocaleString("fr")}</strong>

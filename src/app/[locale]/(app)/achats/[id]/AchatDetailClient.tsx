@@ -123,7 +123,7 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
         <div className="space-y-4">
           <Notes o={o} />
           <Card title="Activité de cette commande" action={<button className={`text-sm ${link}`} onClick={() => setShowActivity(!showActivity)}>{showActivity ? "Masquer" : `Afficher (${o.activity.length})`}</button>}>
-            {showActivity && (o.activity.length ? <ul className="space-y-2 text-sm">{o.activity.map(a => <li key={a.id} className="flex justify-between gap-3"><span className="text-gray-800">{activityText(a)}</span><span className="text-xs text-gray-500 whitespace-nowrap">{a.by}, {new Date(a.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</span></li>)}</ul> : <p className="text-sm text-gray-400">Aucune activité enregistrée.</p>)}
+            {showActivity && (o.activity.length ? <ul className="space-y-2 text-sm">{o.activity.map(a => <li key={a.id} className="flex justify-between gap-3"><span className="text-gray-800">{activityText(a)}</span><span className="text-xs text-gray-500 whitespace-nowrap">{a.by}, {new Date(a.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Conakry" })}</span></li>)}</ul> : <p className="text-sm text-gray-400">Aucune activité enregistrée.</p>)}
           </Card>
           {o.history.length > 0 && <Card title="Données historiques"><ul className="text-sm text-gray-600 space-y-1">{o.history.map(h => <li key={h}>{h}</li>)}</ul></Card>}
         </div>
@@ -333,7 +333,7 @@ function Notes({ o }: { o: OrderView }) {
   }
   return (
     <Card title="Notes internes (jamais imprimées)">
-      <ul className="space-y-3 text-sm">{o.internalNotes.map(n => <li key={n.id}><p className="text-gray-800 whitespace-pre-wrap">{n.text}</p><span className="text-xs text-gray-500">{n.by}, {new Date(n.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</span></li>)}
+      <ul className="space-y-3 text-sm">{o.internalNotes.map(n => <li key={n.id}><p className="text-gray-800 whitespace-pre-wrap">{n.text}</p><span className="text-xs text-gray-500">{n.by}, {new Date(n.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Conakry" })}</span></li>)}
         {!o.internalNotes.length && <li className="text-gray-400">Aucune note interne renseignée.</li>}</ul>
       {can("achats.modifier") && <div className="mt-3 space-y-2"><textarea aria-label="Nouvelle note interne" rows={2} className={field} placeholder="Information pour l'équipe…" value={text} onChange={e => setText(e.target.value)} />
         {state.error && <p className="text-sm text-red-600">{state.error}</p>}<div className="flex justify-end"><Button size="sm" variant="secondary" disabled={state.busy || !text.trim()} onClick={add}>Ajouter la note</Button></div></div>}

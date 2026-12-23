@@ -216,7 +216,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
   )
 }
 
-export const dateFr = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? `${s}T12:00:00` : s).toLocaleDateString("fr-FR") : "—")
+export const dateFr = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? `${s}T12:00:00Z` : s).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" }) : "—")
 
 function FilterBody<T>({ column, rows, value, onChange }: { column: Column<T>; rows: T[]; value: FilterValue; onChange: (v: FilterValue) => void }) {
   const cls = "w-full px-2 py-1.5 text-sm border border-gray-200 rounded"

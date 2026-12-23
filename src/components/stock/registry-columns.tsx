@@ -6,7 +6,7 @@ import type { RegistryRow } from "@/lib/stock-registry"
 
 const link = "font-medium text-blue-700 hover:underline"
 const n = (v: number) => v.toLocaleString("fr", { maximumFractionDigits: 2 })
-const time = (s: string) => new Date(s).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+const time = (s: string) => new Date(s).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Conakry" })
 
 /** Same columns in the register and in the stock card of a product: only the product and the balance change. */
 export function registryColumns(opt: { locale: string; currency: string; seeValue: boolean; card?: { balance: string; valueOf: (r: RegistryRow) => number } }): Column<RegistryRow>[] {
@@ -14,7 +14,7 @@ export function registryColumns(opt: { locale: string; currency: string; seeValu
   return [
     { key: "reference", label: "Référence", value: r => [r.reference, r.docType].filter(Boolean).join(" — "),
       render: r => <span>{r.reference && r.docHref ? <Link className={`${link} whitespace-nowrap`} href={r.docHref}>{r.reference}</Link> : <span className="text-gray-700">{r.reference ?? "Sans référence"}</span>}<span className="block text-xs text-gray-500">{r.docType}</span></span> },
-    { key: "at", label: "Date", type: "date", value: r => r.at, render: r => <span className="whitespace-nowrap">{new Date(r.at).toLocaleDateString("fr-FR")}<span className="block text-xs text-gray-500">{time(r.at)}</span></span> },
+    { key: "at", label: "Date", type: "date", value: r => r.at, render: r => <span className="whitespace-nowrap">{new Date(r.at).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" })}<span className="block text-xs text-gray-500">{time(r.at)}</span></span> },
     ...(card ? [] : [{ key: "product", label: "Produit", value: (r: RegistryRow) => [r.code, r.product].filter(Boolean).join(" — "),
       render: (r: RegistryRow) => <span><Link className={link} href={`/${opt.locale}/stock/produits/${r.productId}?onglet=fiche`}>{r.code ?? "Sans code"}</Link><span className="block text-xs text-gray-600">{r.product}</span></span> }]),
     { key: "type", label: "Type", type: "list", value: r => r.type },

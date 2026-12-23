@@ -5,13 +5,12 @@ import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
 import { AlertTriangle, CheckCircle, ArrowLeft, Plus, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/Button"
-import { DataTable } from "@/components/ui/DataTable"
+import { DataTable, dateFr } from "@/components/ui/DataTable"
 import { Modal } from "@/components/ui/Modal"
 import { ProductSelect, productText, type PickProduct } from "@/components/purchase/ProductSelect"
 import { StockTitle } from "@/components/stock/StockNav"
 import { usePerms } from "@/components/PermissionsProvider"
 import { stockOp } from "@/lib/stock-ops-client"
-import { formatDate } from "@/lib/utils"
 
 export interface Session {
   id: string; number: string | null; warehouse: string; kind: string; period: string | null; scope: string; status: string
@@ -135,13 +134,13 @@ export default function InventaireClient({ warehouses, products, sessions, curre
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{session.number ?? "Inventaire"} — {session.warehouse}</h1>
-          <p className="text-sm text-gray-500">{session.kind === "mensuel" ? `Mensuel ${session.period ?? ""}` : "Intermédiaire"} · ouvert par {session.createdBy} le {formatDate(session.createdAt)}</p>
+          <p className="text-sm text-gray-500">{session.kind === "mensuel" ? `Mensuel ${session.period ?? ""}` : "Intermédiaire"} · ouvert par {session.createdBy} le {dateFr(session.createdAt)}</p>
         </div>
         <span className={`px-2.5 py-1 rounded-full text-xs ${STATUS[session.status]?.cls}`}>{STATUS[session.status]?.label}</span>
       </div>
       {counting && <p className="text-sm text-blue-700 bg-blue-50 rounded-lg p-3">Saisissez les quantités comptées dans le dépôt. Le stock du CRM s&apos;affiche seulement après la soumission.</p>}
       {reviewing && <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">{gaps.length} écart(s). Recomptez si besoin et justifiez chaque écart. La validation doit être faite par un Admin ou un Super admin qui n&apos;a pas compté.</p>}
-      {session.status === "valide" && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-lg p-3 flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Validé par {session.validatedBy} le {formatDate(session.validatedAt!)} : le stock a été ajusté et le PV est au registre des documents.</p>}
+      {session.status === "valide" && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-lg p-3 flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Validé par {session.validatedBy} le {dateFr(session.validatedAt!)} : le stock a été ajusté et le PV est au registre des documents.</p>}
 
       <div className="relative"><Search className="w-4 h-4 absolute left-3 top-2.5 text-gray-400" />
         <input className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg" placeholder="Rechercher…" value={search} onChange={e => setSearch(e.target.value)} /></div>
