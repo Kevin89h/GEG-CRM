@@ -69,6 +69,9 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   for (const [tb, c] of [['purchase_order_lines', 'fob_unit_price'], ['purchase_reception_lines', 'cost_unit'], ['purchase_reception_lines', 'unit_price'], ['purchase_costs', 'amount'], ['purchase_orders', 'freight_cost']]) report(`${s} : ${tb}.${c} illisible par un accès direct`, await can(`${s}.${tb}`, c) === false)
   for (const [tb, c] of [['purchase_order_lines', 'quantity'], ['purchase_reception_lines', 'invoice_line_id'], ['purchase_orders', 'number']]) report(`${s} : ${tb}.${c} reste lisible`, await can(`${s}.${tb}`, c) === true)
 }
+const po = await val(db, `select id from geg_singapore.purchase_orders limit 1`)
+await expectOk(db, "Singapour : l'historique d'achat enregistre une note", `insert into geg_singapore.purchase_order_events (order_id, event_type, payload) values ($1, 'note', '{"text":"x"}')`, [po])
+report('Singapour : historique fermé aux sessions utilisateur', await val(db, `select has_table_privilege('authenticated', 'geg_singapore.purchase_order_events', 'SELECT') or has_table_privilege('anon', 'geg_singapore.purchase_order_events', 'SELECT')`) === false)
 const ko = results.filter(r => !r.ok)
 console.log(`\n${results.length - ko.length}/${results.length} contrôles réussis`)
 process.exit(ko.length ? 1 : 0)

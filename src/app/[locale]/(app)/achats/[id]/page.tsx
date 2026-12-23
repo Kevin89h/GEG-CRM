@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { hasPermission } from "@/lib/access"
 import { depotLabel } from "@/lib/depots"
 import { fetchAll, fetchByIds, joinOne } from "@/lib/fetch-all"
-import { loadTerms, seesPurchasePrices } from "@/lib/purchase-server"
+import { readEvents, loadTerms, seesPurchasePrices } from "@/lib/purchase-server"
 import { EXCLUDED_COSTS, purchaseAmounts, purchaseStage } from "@/lib/purchase"
 import AchatDetailClient, { type OrderView } from "./AchatDetailClient"
 
@@ -27,7 +27,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
     db.from("purchase_costs").select("id, type, label, amount, currency").eq("order_id", id),
     db.from("warehouses").select("id, name, kind, is_active").order("name"),
     fetchAll<Rec>(() => db.from("purchase_receptions").select("id, number, received_at, notes, user_id, purchase_reception_lines(order_line_id, description, quantity, warehouse_id, cost_unit, cost_provisional)").eq("order_id", id).order("created_at")),
-    fetchAll<Ev>(() => db.from("purchase_order_events").select("id, event_type, payload, created_at, user_id").eq("order_id", id).order("created_at", { ascending: false }).order("id")),
+    readEvents<Ev>(q => q.select("id, event_type, payload, created_at, user_id").eq("order_id", id).order("created_at", { ascending: false }).order("id"), db),
     loadTerms(db, id),
     db.schema("public").from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
     db.schema("public").from("profiles").select("id, full_name, email"),

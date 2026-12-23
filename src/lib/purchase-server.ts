@@ -2,7 +2,8 @@
 import { NextResponse } from "next/server"
 import { currentPerms } from "@/lib/current-perms"
 import { allows } from "@/lib/permissions"
-import { EMPTY_TERMS, readTerms, type PurchaseTerms } from "@/lib/purchase"
+import { fetchAll } from "@/lib/fetch-all"
+import { INCOTERMS, EMPTY_TERMS, readTerms, type PurchaseTerms } from "@/lib/purchase"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = { from: (t: string) => any }
@@ -17,6 +18,19 @@ export const refuse = (error: string, status = 409) => NextResponse.json({ error
 export async function loadTerms(db: Db, orderId: string): Promise<PurchaseTerms> {
   const { data } = await db.from("purchase_order_events").select("payload").eq("order_id", orderId).eq("event_type", "terms").order("created_at", { ascending: false }).limit(1)
   return data?.length ? readTerms(data[0].payload) : EMPTY_TERMS
+}
+
+/** The history table did not exist for Singapore before migration 20261223120000. */
+const historyMissing = (message?: string) => !!message && /find the table .*purchase_order_events/.test(message)
+/** Reads the history of the orders; empty where that table does not exist yet, any other error is thrown. */
+export async function readEvents<T>(build: (q: ReturnType<Db["from"]>) => unknown, db: Db): Promise<T[]> {
+  try { return await fetchAll<T>(() => build(db.from("purchase_order_events"))) }
+  catch (e) { if (historyMissing((e as Error).message)) return []; throw e }
+}
+/** An order without its history would lose its terms and notes: refused before anything is written. */
+export async function historyRefusal(db: Db): Promise<NextResponse | null> {
+  const { error } = await db.from("purchase_order_events").select("id").limit(1)
+  return error ? refuse(historyMissing(error.message) ? "Les achats ne sont pas encore ouverts pour cette société : la base doit d'abord être mise à jour. Rien n'a été enregistré." : error.message, 409) : null
 }
 
 export async function logEvent(db: Db, orderId: string, type: string, payload: Record<string, unknown>, userId: string): Promise<string | null> {
@@ -69,6 +83,7 @@ export function cleanOrder(body: OrderBody): { error: string } | { header: Recor
   if (!day(o.order_date)) return { error: "La date de commande est obligatoire" }
   if (o.expected_date && (!day(o.expected_date) || String(o.expected_date) < String(o.order_date))) return { error: "L'arrivée prévue ne peut pas précéder la date de commande" }
   if (!["GNF", "USD", "EUR", "XOF"].includes(String(o.currency))) return { error: "Devise inconnue" }
+  if (!INCOTERMS.some(i => i.value === o.incoterm)) return { error: "Choisissez l'incoterm de la commande" }
   const discount = Number(o.global_discount_pct ?? 0)
   if (!(discount >= 0 && discount <= 100)) return { error: "La remise doit être comprise entre 0 et 100 %" }
   const lines = body.lines ?? []
@@ -90,7 +105,7 @@ export function cleanOrder(body: OrderBody): { error: string } | { header: Recor
   if (["recuperable", "non_recuperable"].includes(terms.tax_regime) && !(terms.tax_rate != null && terms.tax_rate > 0 && terms.tax_rate <= 100)) return { error: "Indiquez le taux de taxe de ce régime (ou choisissez « À préciser »)" }
   return {
     header: {
-      supplier_id: o.supplier_id || null, supplier_name: txt(o.supplier_name, 200), currency: o.currency, incoterm: o.incoterm || null,
+      supplier_id: o.supplier_id || null, supplier_name: txt(o.supplier_name, 200), currency: o.currency, incoterm: o.incoterm,
       order_date: o.order_date, expected_date: day(o.expected_date), notes: txt(o.notes), terms_conditions: txt(o.terms_conditions),
       global_discount_pct: discount, project_code: txt(o.project_code, 60),
     }, lines: cleanLines, costs, terms,

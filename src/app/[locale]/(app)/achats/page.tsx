@@ -1,7 +1,7 @@
 import { createCompanyClient } from "@/lib/company"
 import { fetchAll } from "@/lib/fetch-all"
 import { hasPermission } from "@/lib/access"
-import { seesPurchasePrices } from "@/lib/purchase-server"
+import { readEvents, seesPurchasePrices } from "@/lib/purchase-server"
 import { purchaseAmounts, purchaseStage, readTerms, STAGE_LABEL } from "@/lib/purchase"
 import AchatsClient, { type PurchaseRow } from "./AchatsClient"
 
@@ -20,7 +20,7 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
       .select("id, number, supplier_name, status, currency, order_date, expected_date, global_discount_pct, lines:purchase_order_lines(quantity, fob_unit_price, qty_received), costs:purchase_costs(id, type, amount, currency)")
       .order("created_at", { ascending: false }).order("id")),
     prices && seeInvoices ? fetchAll<Inv>(() => db.from("supplier_invoices").select("id, number, purchase_order_id, status, total_ttc, currency, payments:supplier_payments(amount)").not("purchase_order_id", "is", null).neq("status", "cancelled").order("id")) : [],
-    prices ? fetchAll<{ order_id: string; payload: unknown }>(() => db.from("purchase_order_events").select("order_id, payload").eq("event_type", "terms").order("created_at").order("id")) : [],
+    prices ? readEvents<{ order_id: string; payload: unknown }>(q => q.select("order_id, payload").eq("event_type", "terms").order("created_at").order("id"), db) : [],
   ])
   const terms = new Map(termEvents.map(e => [e.order_id, readTerms(e.payload)]))
   const byOrder = new Map<string, Inv[]>()

@@ -48,7 +48,7 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
         ...(rows.some(r => r.a.isole) ? [num("isole", "Isolé", "Marchandise endommagée mise à part, hors physique")] : []),
       ]),
       { key: "threshold", label: "Seuil", type: "list", hint: "Seuil minimum du produit (20 par défaut)", value: r => r.thresholdState,
-        render: r => r.threshold != null ? <span className="text-amber-700 font-medium" title={`Stock physique de ${r.a.physique}, seuil ${r.threshold}`}>Atteint ({r.threshold})</span> : <span className="text-gray-400">{r.thresholdState}</span> },
+        render: r => r.threshold != null ? <span className="text-amber-700 font-medium whitespace-nowrap" title={`Stock physique de ${r.a.physique}, seuil ${r.threshold}`}>Atteint ({r.threshold})</span> : <span className="text-gray-400 whitespace-nowrap">{r.thresholdState.replace(" du seuil", "")}</span> },
       ...(seeValue && !place ? [{ key: "value", label: `Valeur (${currency})`, type: "number" as const, total: true, hint: "Quantité valorisée × coût moyen (CUMP)", value: (r: StockRow) => r.value == null ? null : Math.round(r.value),
         render: (r: StockRow) => r.a.physique + r.a.isole <= 0 ? <span className="text-gray-300">—</span> : r.value == null ? <span className="text-amber-700">Non valorisé</span>
           : <span title={r.unvalued ? `${r.unvalued} unité(s) sans coût justifié, non comptées` : undefined}>{Math.round(r.value).toLocaleString("fr")}{r.unvalued ? " *" : ""}</span> }] : []),

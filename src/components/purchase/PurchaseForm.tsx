@@ -72,6 +72,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
   function check(): string | null {
     if (!supplierName) return "Choisissez le fournisseur"
     if (!f.order_date) return "La date de commande est obligatoire"
+    if (!f.incoterm) return "Choisissez l'incoterm : il indique quels frais sont déjà compris dans le prix du fournisseur (achat local au dépôt du fournisseur : EXW)"
     if (f.expected_date && f.expected_date < f.order_date) return "L'arrivée prévue ne peut pas précéder la date de commande"
     const used = lines.filter(l => l.product_id || l.description || l.quantity || l.price)
     if (!used.length) return "Ajoutez au moins un produit"
@@ -167,7 +168,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
             <L label="Arrivée prévue"><input type="date" className={field} min={f.order_date} value={f.expected_date} onChange={e => set("expected_date", e.target.value)} /></L>
             <L label="Échéance de paiement"><input type="date" className={field} value={f.payment_due} onChange={e => set("payment_due", e.target.value)} /></L>
             <L label="Devise *"><select className={field} value={f.currency} onChange={e => { const v = e.target.value; setCosts(cs => cs.map(c => (c.currency === f.currency ? { ...c, currency: v } : c))); set("currency", v) }}>{["GNF", "USD", "EUR", "XOF"].map(c => <option key={c}>{c}</option>)}</select></L>
-            <L label="Incoterm"><select className={field} value={f.incoterm} onChange={e => set("incoterm", e.target.value)}><option value="">Non renseigné</option>{INCOTERMS.map(i => <option key={i.value} value={i.value}>{i.label}</option>)}</select></L>
+            <L label="Incoterm *"><select required className={field} value={f.incoterm} onChange={e => set("incoterm", e.target.value)}><option value="">Choisir…</option>{INCOTERMS.map(i => <option key={i.value} value={i.value}>{i.label}</option>)}</select></L>
             <L label="Remise globale (%)"><input type="number" min="0" max="100" step="any" className={field} value={f.discount} onChange={e => set("discount", e.target.value)} /></L>
             <L label="Régime fiscal"><select className={field} value={f.tax_regime} onChange={e => set("tax_regime", e.target.value)}>{TAX_REGIMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></L>
             {["recuperable", "non_recuperable"].includes(f.tax_regime) && <L label="Taux de taxe (%) *"><input type="number" min="0" max="100" step="any" className={field} value={f.tax_rate} onChange={e => set("tax_rate", e.target.value)} /></L>}

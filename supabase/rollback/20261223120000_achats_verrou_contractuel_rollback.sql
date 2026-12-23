@@ -23,4 +23,13 @@ begin
     end loop;
   end loop;
 end $do$;
+-- L'historique des achats de Singapour n'est retiré que s'il est vide : aucune note ni condition n'est perdue
+do $do$
+declare n int;
+begin
+  if to_regclass('geg_singapore.purchase_order_events') is not null then
+    select count(*) into n from geg_singapore.purchase_order_events;
+    if n = 0 then drop table geg_singapore.purchase_order_events; end if;
+  end if;
+end $do$;
 notify pgrst, 'reload schema';

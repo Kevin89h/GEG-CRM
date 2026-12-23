@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse, requireUser } from "@/lib/access"
-import { cleanOrder, logEvent, writeCostsAndTerms, type OrderBody } from "@/lib/purchase-server"
+import { cleanOrder, historyRefusal, logEvent, writeCostsAndTerms, type OrderBody } from "@/lib/purchase-server"
 
 // POST { order, lines, costs, terms, internal_note } — saves a DRAFT purchase order ("achats.creer", middleware).
 // A draft commits to nothing: no stock, no purchase to receive, nothing sent to the supplier. The author is the signed-in
@@ -13,6 +13,8 @@ export async function POST(req: NextRequest) {
     const clean = cleanOrder(body)
     if ("error" in clean) return NextResponse.json({ error: clean.error }, { status: 400 })
     const { db } = await createCompanyClient()
+    const closed = await historyRefusal(db)
+    if (closed) return closed
 
     const { count } = await db.from("purchase_orders").select("id", { count: "exact", head: true })
     const number = `PO-${new Date().getFullYear()}-${String((count ?? 0) + 1).padStart(4, "0")}-${Date.now().toString().slice(-4)}`

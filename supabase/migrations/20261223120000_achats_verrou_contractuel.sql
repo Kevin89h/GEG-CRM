@@ -6,6 +6,7 @@
 -- 3. Numéro de bon de réception unique dans chaque société (n'existait qu'à Singapour).
 -- 4. REC-065 / REC-074 : prix d'achat, coûts reçus et frais d'approche illisibles par un accès direct à la base avec une session
 --    utilisateur (même mécanisme que products.buy_price, migration 20261106120000). Le serveur du CRM les lit et les masque selon les droits.
+-- 5. Historique des achats de Singapour : la table n'existait que pour la Guinée ; créée à l'identique, réservée au serveur du CRM.
 -- Aucune donnée existante n'est modifiée. Retour arrière : supabase/rollback/20261223120000_achats_verrou_contractuel_rollback.sql
 
 create or replace function public.achats_verrou_commande() returns trigger
@@ -104,4 +105,18 @@ begin
     end loop;
   end loop;
 end $do$;
+create table if not exists geg_singapore.purchase_order_events (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references geg_singapore.purchase_orders(id) on delete cascade,
+  event_type text not null,
+  payload jsonb default '{}'::jsonb,
+  created_at timestamptz default now(),
+  user_id uuid references auth.users(id)
+);
+create index if not exists idx_po_events_order on geg_singapore.purchase_order_events (order_id);
+alter table geg_singapore.purchase_order_events enable row level security;
+revoke all on geg_singapore.purchase_order_events from anon, authenticated;
+grant all on geg_singapore.purchase_order_events to service_role;
+drop trigger if exists audit_row on geg_singapore.purchase_order_events;
+create trigger audit_row after insert or update or delete on geg_singapore.purchase_order_events for each row execute function public.audit_row();
 notify pgrst, 'reload schema';
