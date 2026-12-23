@@ -28,6 +28,7 @@ export async function logEvent(db: Db, orderId: string, type: string, payload: R
 export async function draftOnly(db: Db, orderId: string): Promise<NextResponse | null> {
   const { data } = await db.from("purchase_orders").select("status").eq("id", orderId).maybeSingle()
   if (!data) return refuse("Commande introuvable", 404)
+  if (data.status === "cancelled") return refuse("Commande annulée : elle ne se modifie plus. Dupliquez-la pour repartir d'un brouillon.")
   if (!["draft", "sent"].includes(data.status)) return refuse("Commande validée : fournisseur, devise, produits, quantités, prix et conditions ne sont plus modifiables. Revenez d'abord au brouillon si rien n'a été reçu ni facturé.")
   return null
 }

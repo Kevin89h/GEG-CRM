@@ -143,7 +143,7 @@ export default function ProductDetailClient(props: ProductProps) {
     editing ? <input className={input} value={form[k]} placeholder={placeholder} onChange={e => f(k, e.target.value)} /> : product[k] || <Missing f={feminine} />
   const money = (k: "sell_price" | "buy_price", c: "currency" | "buy_price_currency") => <span className="flex gap-2"><input type="number" min="0" step="any" className={input} value={form[k]} onChange={e => f(k, e.target.value)} /><select aria-label="Devise" className={`${input} !w-24`} value={form[c]} onChange={e => f(c, e.target.value)}>{["GNF", "USD", "EUR"].map(x => <option key={x}>{x}</option>)}</select></span>
   const link = "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
-  const threshold = product.min_stock ?? DEFAULT_THRESHOLD, low = goods && availability.totals.physique < threshold && product.min_stock_alert !== false
+  const threshold = product.min_stock ?? DEFAULT_THRESHOLD, followed = product.min_stock != null || registry.some(r => !r.depot.startsWith("Livraison directe")), low = goods && followed && availability.totals.physique <= threshold && product.min_stock_alert !== false
 
   return (
     <div className="space-y-4">
@@ -216,7 +216,7 @@ export default function ProductDetailClient(props: ProductProps) {
             {seeBuy && <Field label="Prix d'achat indicatif" hint="Repère saisi à la main, sans effet sur le coût moyen">{money("buy_price", "buy_price_currency")}</Field>}
             <Field label="TVA à la vente (%)"><input type="number" min="0" step="any" className={input} value={form.tva_vente} onChange={e => f("tva_vente", e.target.value)} /></Field>
             <Field label="TVA à l'achat (%)"><input type="number" min="0" step="any" className={input} value={form.tva_achat} onChange={e => f("tva_achat", e.target.value)} /></Field>
-          </section> : <p className="text-sm text-gray-600">{seeBuy && product.buy_price != null && <>Prix d&apos;achat indicatif saisi sur la fiche : {Number(product.buy_price).toLocaleString("fr")} {product.buy_price_currency}. </>}TVA à la vente : {product.tva_vente == null ? "non renseignée" : `${product.tva_vente} %`}. TVA à l&apos;achat : {product.tva_achat == null ? "non renseignée" : `${product.tva_achat} %`}.</p>}
+          </section> : <p className="text-sm text-gray-600">{seeBuy && product.buy_price != null && <>Prix d&apos;achat inscrit sur la fiche, remplacé à chaque réception par le coût reçu : {Number(product.buy_price).toLocaleString("fr")} {product.buy_price_currency}. </>}TVA à la vente : {product.tva_vente == null ? "non renseignée" : `${product.tva_vente} %`}. TVA à l&apos;achat : {product.tva_achat == null ? "non renseignée" : `${product.tva_achat} %`}.</p>}
         </PricesTab>
       )}
 
@@ -226,7 +226,7 @@ export default function ProductDetailClient(props: ProductProps) {
           <div className="space-y-4">
             <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm space-y-2">
               <h3 className="font-semibold text-gray-900">Seuil minimum</h3>
-              <p className={low ? "text-amber-700 font-medium" : "text-gray-600"}>{low ? `Sous le seuil : ${availability.totals.physique.toLocaleString("fr")} pour ${threshold}` : `Seuil de ${threshold}${product.min_stock == null ? " (par défaut)" : ""}${product.min_stock_alert === false ? ", alerte désactivée" : ", respecté"}`}</p>
+              <p className={low ? "text-amber-700 font-medium" : "text-gray-600"}>{low ? `Seuil atteint : ${availability.totals.physique.toLocaleString("fr")} en stock pour un seuil de ${threshold}${product.min_stock == null ? " (par défaut)" : ""}` : `Seuil de ${threshold}${product.min_stock == null ? " (par défaut)" : ""}${product.min_stock_alert === false ? ", alerte désactivée" : !followed ? ", non suivi tant qu'aucun stock n'est entré" : ", stock au-dessus"}`}</p>
               {can("stock.seuils") && <div className="flex flex-wrap items-center gap-2"><input aria-label="Seuil minimum" type="number" min="0" step="any" placeholder="20" className="w-24 px-3 py-1.5 border border-gray-200 rounded-lg" value={min} onChange={e => setMin(e.target.value)} /><label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={alert} onChange={e => setAlert(e.target.checked)} /> Alerter</label><Button size="sm" variant="secondary" disabled={busy} onClick={saveThreshold}>Enregistrer</Button></div>}
               <p className="text-xs text-gray-500">Une alerte prévient l&apos;équipe. Aucun achat n&apos;est lancé automatiquement.</p>
             </section>

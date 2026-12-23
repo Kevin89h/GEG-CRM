@@ -69,6 +69,8 @@ export async function POST(req: NextRequest) {
 
       // ------------------------------------------------------------------ AR-3 inventaires
       case "inventaire.ouvrir":
+        await need("stock.inventaire")
+        if (!body.warehouse_id) return NextResponse.json({ error: "Choisissez le dépôt à compter" }, { status: 400 })
         return engine("inventaire_ouvrir", {
           p_wh: body.warehouse_id, p_kind: body.kind ?? "mensuel", p_scope: body.scope ?? "complet",
           p_products: Array.isArray(body.products) ? body.products : null, p_user: user, p_notes: txt(body.notes),
@@ -76,12 +78,18 @@ export async function POST(req: NextRequest) {
       case "inventaire.compter": {
         // comptage à l'aveugle (statut « comptage ») ; recomptage et justification une fois les écarts affichés
         await need("stock.inventaire")
-        const { data: s } = await db.from("inventory_sessions").select("status").eq("id", body.session_id).maybeSingle()
+        const { data: s } = await db.from("inventory_sessions").select("status, warehouse_id").eq("id", body.session_id).maybeSingle()
         if (!s || !["comptage", "a_valider"].includes(s.status)) return NextResponse.json({ error: "Cet inventaire n'est plus modifiable" }, { status: 409 })
         for (const c of lines(body.counts)) {
           const patch: Record<string, unknown> = s.status === "comptage"
             ? { counted: num(c.counted), counted_by: user, counted_at: new Date().toISOString() }
             : { recount: num(c.recount), justification: txt(c.justification) }
+          if (s.status === "a_valider" && patch.recount != null && c.recounted === true) {
+            // a new recount is compared with the stock of that moment: without it, a move recorded after the first
+            // count made the session impossible to validate for ever ("recomptez avant de valider")
+            const { data: level } = await db.from("stock_levels").select("quantity").eq("warehouse_id", s.warehouse_id).eq("product_id", c.product_id).maybeSingle()
+            patch.theoretical = Number(level?.quantity ?? 0)
+          }
           if (s.status === "comptage" && patch.counted != null && Number(patch.counted) < 0) return NextResponse.json({ error: "Quantité négative" }, { status: 400 })
           const { error } = await db.from("inventory_counts").update(patch).eq("session_id", body.session_id).eq("product_id", c.product_id)
           if (error) return NextResponse.json({ error: error.message }, { status: 400 })

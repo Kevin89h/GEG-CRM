@@ -16,7 +16,7 @@ export function ProductSelect({ products, value, onPick, label }: { products: Pi
   const current = products.find(p => p.id === value)
   const found = useMemo(() => {
     const words = norm(text ?? "").split(/\s+/).filter(Boolean)
-    return products.filter(p => { const h = norm([p.code, p.name, p.brand, p.reference, p.packaging, (p.packaging ?? "").replace(" ", "")].filter(Boolean).join(" ")); return words.every(w => h.includes(w)) }).slice(0, 50)
+    return products.filter(p => { const h = norm([p.code, p.name, p.brand, p.reference, p.packaging, (p.packaging ?? "").replace(" ", "")].filter(Boolean).join(" ")); return words.every(w => h.includes(w)) })
   }, [products, text])
   useEffect(() => {
     if (text === null) return
@@ -36,12 +36,13 @@ export function ProductSelect({ products, value, onPick, label }: { products: Pi
       {text !== null && pos && createPortal(
         <ul style={{ position: "fixed", ...pos }} className="z-[60] max-h-72 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg py-1 text-sm">
           {!found.length && <li className="px-3 py-2 text-gray-400">Aucun produit : vérifiez le catalogue avant de créer une fiche</li>}
-          {found.map(p => (
+          {found.slice(0, 50).map(p => (
             <li key={p.id} onMouseDown={e => { e.preventDefault(); onPick(p); setText(null); ref.current?.blur() }} className="px-3 py-1.5 cursor-pointer hover:bg-blue-50">
               <span className="font-mono text-xs text-blue-700 mr-2">{p.code ?? "—"}</span>{p.name}
               <span className="ml-2 text-xs text-gray-400">{[p.brand, p.packaging].filter(Boolean).join(" · ")}</span>
             </li>
           ))}
+          {found.length > 50 && <li className="px-3 py-2 text-xs text-gray-500">{found.length - 50} autres produits : précisez la recherche</li>}
         </ul>, document.body)}
     </div>
   )

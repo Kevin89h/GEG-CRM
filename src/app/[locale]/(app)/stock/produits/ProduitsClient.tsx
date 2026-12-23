@@ -44,12 +44,12 @@ export default function ProduitsClient({ rows, locale, company, currency, catego
     const missing = <span className="text-gray-400">Non renseigné</span>
     return [
       { key: "code", label: "Code", value: r => r.code, render: r => <Link className="font-medium text-blue-700 hover:underline whitespace-nowrap" href={href(r)}>{r.code ?? "Sans code"}</Link> },
-      { key: "name", label: "Produit", value: r => r.name, render: r => <Link className="hover:text-blue-700 hover:underline" href={href(r)}>{r.name}{r.toValidate && <span className="block text-xs text-amber-700">Conditionnement à valider par un Manager</span>}</Link> },
+      { key: "name", label: "Produit", className: "min-w-[170px]", value: r => r.name, render: r => <Link className="hover:text-blue-700 hover:underline" href={href(r)}>{r.name}{r.toValidate && <span className="block text-xs text-amber-700">Conditionnement à valider par un Manager</span>}</Link> },
       { key: "brand", label: "Marque", type: "list", value: r => r.brand },
       { key: "category", label: "Catégorie", type: "list", value: r => r.category },
       { key: "packaging", label: "Conditionnement", type: "list", value: r => r.packaging, render: r => r.packaging ?? (isGoods(r.type) ? missing : <span className="text-gray-300">—</span>) },
       { key: "unit", label: "Unité", type: "list", value: r => r.unit },
-      { key: "type", label: "Type", type: "list", value: r => TYPE_LABEL[r.type] ?? r.type },
+      { key: "type", label: "Type", type: "list", value: r => (TYPE_LABEL[r.type] ?? r.type).split(" (")[0] },
       { key: "reference", label: "Réf. commerciale", value: r => r.reference },
       ...(seeBuy ? [{ key: "last", label: "Dernier prix d'achat", type: "number" as const, hint: "Prix unitaire de la dernière commande fournisseur validée, hors frais annexes", value: (r: CatalogueRow) => r.last,
         render: (r: CatalogueRow) => r.last == null ? <span className="text-gray-300">—</span> : <span className="whitespace-nowrap" title={r.lastOrder ?? undefined}>{formatCurrency(r.last, r.lastCurrency ?? currency)}</span> }] : []),

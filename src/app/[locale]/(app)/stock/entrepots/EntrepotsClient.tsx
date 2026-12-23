@@ -14,7 +14,7 @@ export interface DepotRow { id: string; name: string; label: string; city: strin
 interface Form { id: string | null; name: string; city: string; address: string; confirmed: boolean }
 const input = "w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
 
-export default function EntrepotsClient({ rows, locale }: { rows: DepotRow[]; locale: string }) {
+export default function EntrepotsClient({ rows, locale, serviceUnits }: { rows: DepotRow[]; locale: string; serviceUnits: number }) {
   const router = useRouter()
   const { can } = usePerms()
   const manage = can("stock.entrepots")   // display only: checked again by the API
@@ -57,7 +57,7 @@ export default function EntrepotsClient({ rows, locale }: { rows: DepotRow[]; lo
             <Button size="sm" variant="ghost" onClick={() => { setError(null); setDone(null); setToggle(r) }}><Power className="w-3.5 h-3.5" /> {r.active ? "Désactiver" : "Réactiver"}</Button>
           </span>) }] : []),
       ]} />
-      <p className="text-xs text-gray-500">Un dépôt inactif n&apos;est plus proposé pour une nouvelle opération. Son historique reste consultable dans les mouvements.</p>
+      <p className="text-xs text-gray-500">Un dépôt inactif n&apos;est plus proposé pour une nouvelle opération. Son historique reste consultable dans les mouvements.{serviceUnits > 0 && ` ${serviceUnits} ancienne(s) unité(s) enregistrée(s) sur des prestations ne sont pas comptées ici.`}</p>
 
       {special.length > 0 && (
         <section className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">

@@ -13,9 +13,9 @@ export default async function StockPage({ params, searchParams }: { params: Prom
   const { db, schema } = await createCompanyClient()
   await requireSchemaPage(schema)
   const seeValue = await hasPermission("stock.valeur")
-  type P = { id: string; name: string; product_code: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; is_active: boolean; category: unknown }
+  type P = { id: string; name: string; product_code: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; is_active: boolean; category: unknown; min_stock: number | null; min_stock_alert: boolean | null }
   const [products, view, levels, whs, alerts, values, company, name] = await Promise.all([
-    fetchAll<P>(() => db.from("products").select("id, name, product_code, brand, packaging, packaging_other, is_active, category:product_categories(name)").not("product_type", "in", "(service,discount)").order("name").order("id")),
+    fetchAll<P>(() => db.from("products").select("id, name, product_code, brand, packaging, packaging_other, is_active, min_stock, min_stock_alert, category:product_categories(name)").not("product_type", "in", "(service,discount)").order("name").order("id")),
     fetchAll<Record<string, unknown>>(() => db.from("stock_disponibilite").select("*").order("product_id")),
     fetchAll<{ product_id: string; warehouse_id: string; quantity: number }>(() => db.from("stock_levels").select("product_id, warehouse_id, quantity").neq("quantity", 0).order("id")),
     fetchAll<{ id: string; name: string; kind: string; is_active: boolean }>(() => db.from("warehouses").select("id, name, kind, is_active").order("name").order("id")),
@@ -32,6 +32,8 @@ export default async function StockPage({ params, searchParams }: { params: Prom
     return {
       id: p.id, code: p.product_code, name: p.name, brand: p.brand, packaging: (p.packaging === "Autre" ? p.packaging_other : p.packaging) ?? null, category: joinOne(p.category as { name: string } | null)?.name ?? null, active: p.is_active,
       a, depots: L.get(p.id) ?? {}, threshold: A.get(p.id) ?? null,
+      // AR-14: reached = physical stock at or under the threshold; a sheet never stocked and without its own threshold is not followed
+      thresholdState: A.has(p.id) ? "Seuil atteint" : p.min_stock_alert === false ? "Alerte désactivée" : a.physique > Number(p.min_stock ?? 20) ? "Au-dessus du seuil" : "Non suivi",
       ...(seeValue ? { value: c?.unit_cost == null ? null : Number(c.unit_cost) * Number(c.quantity_valued), unvalued: a.physique + a.isole > 0 ? Math.max(Number(c?.quantity ?? a.physique) - Number(c?.quantity_valued ?? 0), 0) : 0 } : {}),
     }
   }).filter(r => r.active || r.a.physique !== 0 || r.a.isole !== 0 || r.a.reserve !== 0 || r.a.achats !== 0)

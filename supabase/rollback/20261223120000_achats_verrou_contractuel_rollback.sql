@@ -14,3 +14,13 @@ drop function if exists public.achats_verrou_commande();
 drop function if exists public.achats_verrou_lignes();
 drop function if exists public.achats_verrou_frais();
 drop function if exists public.achats_reception_depot();
+do $do$
+declare s text; t text;
+begin
+  foreach s in array array['geg_guinee', 'geg_singapore'] loop
+    foreach t in array array['purchase_orders', 'purchase_order_lines', 'purchase_reception_lines', 'purchase_costs'] loop
+      execute format('grant select on %I.%I to authenticated', s, t);
+    end loop;
+  end loop;
+end $do$;
+notify pgrst, 'reload schema';

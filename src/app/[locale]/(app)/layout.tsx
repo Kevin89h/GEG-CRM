@@ -57,7 +57,7 @@ export default async function AppLayout({ children, params }: Props) {
 
       {/* Main content */}
       <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
-        <div className="max-w-7xl mx-auto px-4 py-4 md:px-6 md:py-8">
+        <div className="max-w-7xl mx-auto px-4 pt-4 pb-24 md:px-6 md:pt-8 md:pb-24">
           <PermissionsProvider perms={access.perms[currentSchema] ?? []}>{children}</PermissionsProvider>
         </div>
       </main>

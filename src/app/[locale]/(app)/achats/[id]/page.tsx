@@ -57,6 +57,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
   const supplierFile = new Map([...events].reverse().filter(e => e.event_type === "supplier_bl_file").map(e => [e.payload?.reception_id as string, e.payload?.name as string]))
   const { data: legacy } = prices ? await createAdminClient().storage.from("documents").list(`achats/${id}`) : { data: [] }
 
+  const productOf = (lineId: string | null) => { const l = lines.find(x => x.id === lineId); return { productId: l?.product_id ?? null, code: joinOne(l?.product as { product_code: string | null } | null)?.product_code ?? null } }
   const view: OrderView = {
     id, number: o.number, stage: purchaseStage(o.status), supplier: o.supplier_name ?? "—", currency: o.currency, companyCurrency,
     orderDate: o.order_date, expectedDate: o.expected_date, paymentDue: terms.payment_due, supplierReference: terms.supplier_reference, incoterm: o.incoterm, project: o.project_code,
@@ -86,7 +87,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
         id: r.id, number: r.number, date: (q?.date as string) ?? r.received_at.slice(0, 10), recordedAt: r.received_at, by: who.get(r.user_id ?? "") ?? "—",
         supplierBl: (q?.supplier_bl as string) ?? null, supplierBlDate: (q?.supplier_bl_date as string) ?? null, reserves: (q?.reserves as string) ?? r.notes, supplierFile: supplierFile.get(r.id) ?? null,
         documentId: d?.id ?? null, signed: d?.status === "cloture", proofName: d?.proof_name ?? null, provisional: r.purchase_reception_lines.some(l => l.cost_provisional),
-        lines: r.purchase_reception_lines.map(l => ({ description: l.description, quantity: Number(l.quantity), warehouse: l.warehouse_id ? wh.get(l.warehouse_id) ?? "—" : "Sans stock (service)", cost: prices && l.cost_unit != null ? Number(l.cost_unit) : null })),
+        lines: r.purchase_reception_lines.map(l => ({ description: l.description, ...productOf(l.order_line_id), quantity: Number(l.quantity), warehouse: l.warehouse_id ? wh.get(l.warehouse_id) ?? "—" : "Sans stock (service)", cost: prices && l.cost_unit != null ? Number(l.cost_unit) : null })),
       }
     }),
     invoices: invoices.map(i => ({

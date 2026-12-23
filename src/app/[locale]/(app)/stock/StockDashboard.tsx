@@ -10,7 +10,7 @@ import type { Availability } from "@/lib/stock-availability"
 
 export interface StockRow {
   id: string; code: string | null; name: string; brand: string | null; packaging: string | null; category: string | null; active: boolean
-  a: Availability; depots: Record<string, number>; threshold: number | null
+  a: Availability; depots: Record<string, number>; threshold: number | null; thresholdState: string
   /** Sent to holders of "stock.valeur" only */
   value?: number | null; unvalued?: number
 }
@@ -35,7 +35,7 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
     const href = (r: StockRow) => `/${locale}/stock/produits/${r.id}?onglet=stock${depot ? `&depot=${depot}` : ""}`
     return [
       { key: "code", label: "Code", value: r => r.code, render: r => <Link className="font-medium text-blue-700 hover:underline whitespace-nowrap" href={href(r)}>{r.code ?? "Sans code"}</Link> },
-      { key: "name", label: "Produit", value: r => r.name, render: r => <Link className="hover:text-blue-700 hover:underline" href={href(r)}>{r.name}{!r.active && <span className="text-xs text-gray-500"> (fiche inactive)</span>}</Link> },
+      { key: "name", label: "Produit", className: "min-w-[170px]", value: r => r.name, render: r => <Link className="hover:text-blue-700 hover:underline" href={href(r)}>{r.name}{!r.active && <span className="text-xs text-gray-500"> (fiche inactive)</span>}</Link> },
       { key: "packaging", label: "Conditionnement", type: "list", value: r => r.packaging },
       { key: "category", label: "Catégorie", type: "list", value: r => r.category },
       ...(place ? [
@@ -47,8 +47,8 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
         num("commerciale", "Dispo. commerciale", "Physique + transit + achats à recevoir − réservé"),
         ...(rows.some(r => r.a.isole) ? [num("isole", "Isolé", "Marchandise endommagée mise à part, hors physique")] : []),
       ]),
-      { key: "threshold", label: "Seuil", type: "list", hint: "Seuil minimum du produit (20 par défaut)", value: r => r.threshold != null ? "Sous le seuil" : "Seuil respecté",
-        render: r => r.threshold != null ? <span className="text-amber-700 font-medium" title={`Seuil : ${r.threshold}`}>Sous {r.threshold}</span> : <span className="text-gray-400">Respecté</span> },
+      { key: "threshold", label: "Seuil", type: "list", hint: "Seuil minimum du produit (20 par défaut)", value: r => r.thresholdState,
+        render: r => r.threshold != null ? <span className="text-amber-700 font-medium" title={`Stock physique de ${r.a.physique}, seuil ${r.threshold}`}>Atteint ({r.threshold})</span> : <span className="text-gray-400">{r.thresholdState}</span> },
       ...(seeValue && !place ? [{ key: "value", label: `Valeur (${currency})`, type: "number" as const, total: true, hint: "Quantité valorisée × coût moyen (CUMP)", value: (r: StockRow) => r.value == null ? null : Math.round(r.value),
         render: (r: StockRow) => r.a.physique + r.a.isole <= 0 ? <span className="text-gray-300">—</span> : r.value == null ? <span className="text-amber-700">Non valorisé</span>
           : <span title={r.unvalued ? `${r.unvalued} unité(s) sans coût justifié, non comptées` : undefined}>{Math.round(r.value).toLocaleString("fr")}{r.unvalued ? " *" : ""}</span> }] : []),
@@ -60,12 +60,12 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
       <StockTitle title="Stock" subtitle={`${company} · ${place ? place.name : "tous les dépôts"}`} />
       {low.length > 0 && !alertsOnly && (
         <Link href={`/${locale}/stock?alertes=seuil`} className="flex items-center gap-2 px-4 py-2.5 text-sm rounded-lg bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100">
-          <AlertTriangle className="w-4 h-4" /> {low.length} produit{low.length > 1 ? "s" : ""} sous le seuil minimum. Voir la liste
+          <AlertTriangle className="w-4 h-4" /> {low.length} produit{low.length > 1 ? "s ont" : " a"} atteint le seuil minimum. Voir la liste
         </Link>
       )}
       {alertsOnly && <Link href={`/${locale}/stock`} className="text-sm text-blue-700 hover:underline">← Tout le stock</Link>}
       <DataTable key={`${depot}${alertsOnly}`} name={alertsOnly ? "stock-sous-seuil" : place ? `stock-${place.name}` : "stock"} rows={shown} rowKey={r => r.id} columns={columns} pageSize={50} empty="Aucun produit en stock ici" searchPlaceholder="Code, produit, catégorie…"
-        initialSort={{ key: "code", dir: "desc" }} initialFilters={alertsOnly ? { threshold: { list: ["Sous le seuil"] } } : {}}
+        initialSort={{ key: "code", dir: "desc" }} initialFilters={alertsOnly ? { threshold: { list: ["Seuil atteint"] } } : {}}
         summary={list => {
           if (place) return <p className="text-sm text-gray-600 bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">{place.name} : <strong>{list.reduce((s, r) => s + (r.depots[place.id] ?? 0), 0).toLocaleString("fr")}</strong> unités présentes. Les réservations et les achats à recevoir ne sont rattachés à aucun dépôt : ils se lisent sur « Tous les dépôts ».</p>
           const sum = (k: keyof Availability) => list.reduce((s, r) => s + r.a[k], 0)

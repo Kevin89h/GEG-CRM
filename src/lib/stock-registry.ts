@@ -141,7 +141,7 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
       const cost = m.unit_cost == null ? null : Number(m.unit_cost)
       rows.push({
         id: `${m.id}${sides.length > 1 ? (s.sign > 0 ? "+" : "-") : ""}`, at: m.created_at, reference: ref, docType, docHref: href,
-        type: sides.length > 1 ? (s.sign > 0 ? "Transfert, arrivée" : "Transfert, départ") : type,
+        type: sides.length > 1 ? (s.sign > 0 ? "Transfert, arrivée" : "Transfert, départ") : s.sign === 0 ? `${type}, sens inconnu` : type,
         sens: s.sign > 0 ? "Entrée" : s.sign < 0 ? "Sortie" : "Sens inconnu",
         productId: m.product_id, code: p?.product_code ?? null, product: p?.name ?? "—", packaging: (p?.packaging === "Autre" ? p.packaging_other : p?.packaging) ?? null,
         depotId: s.wid, depot: w?.name ?? "—", depotKind: w?.kind ?? "physical",

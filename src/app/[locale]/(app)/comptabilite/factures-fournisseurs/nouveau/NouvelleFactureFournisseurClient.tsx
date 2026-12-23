@@ -427,7 +427,7 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
           {canCreate && (
             <button onClick={handleSave} disabled={saving}
               className="px-4 py-2 text-sm bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors">
-              {saving ? "Création…" : "Créer la facture"}
+              {saving ? "Enregistrement…" : "Enregistrer la facture"}
             </button>
           )}
         </div>

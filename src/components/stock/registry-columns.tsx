@@ -12,13 +12,12 @@ const time = (s: string) => new Date(s).toLocaleTimeString("fr-FR", { hour: "2-d
 export function registryColumns(opt: { locale: string; currency: string; seeValue: boolean; card?: { balance: string; valueOf: (r: RegistryRow) => number } }): Column<RegistryRow>[] {
   const card = opt.card
   return [
-    { key: "reference", label: "Référence du document", value: r => [r.reference, r.docType].filter(Boolean).join(" — "),
+    { key: "reference", label: "Référence", value: r => [r.reference, r.docType].filter(Boolean).join(" — "),
       render: r => <span>{r.reference && r.docHref ? <Link className={`${link} whitespace-nowrap`} href={r.docHref}>{r.reference}</Link> : <span className="text-gray-700">{r.reference ?? "Sans référence"}</span>}<span className="block text-xs text-gray-500">{r.docType}</span></span> },
     { key: "at", label: "Date", type: "date", value: r => r.at, render: r => <span className="whitespace-nowrap">{new Date(r.at).toLocaleDateString("fr-FR")}<span className="block text-xs text-gray-500">{time(r.at)}</span></span> },
     ...(card ? [] : [{ key: "product", label: "Produit", value: (r: RegistryRow) => [r.code, r.product].filter(Boolean).join(" — "),
       render: (r: RegistryRow) => <span><Link className={link} href={`/${opt.locale}/stock/produits/${r.productId}?onglet=fiche`}>{r.code ?? "Sans code"}</Link><span className="block text-xs text-gray-600">{r.product}</span></span> }]),
     { key: "type", label: "Type", type: "list", value: r => r.type },
-    ...(card ? [] : [{ key: "sens", label: "Sens", type: "list" as const, value: (r: RegistryRow) => r.sens }]),
     { key: "depot", label: "Dépôt", type: "list", value: r => r.depot },
     { key: "entree", label: "Entrée", type: "number", total: true, value: r => r.entree, render: r => r.entree == null ? <span className="text-gray-300">—</span> : <span className="text-emerald-700 font-medium">{n(r.entree)}</span> },
     { key: "sortie", label: "Sortie", type: "number", total: true, value: r => r.sortie, render: r => r.sortie == null ? r.inconnu != null ? <span className="text-amber-700" title="Ancien ajustement dont le sens n'a pas été enregistré : compté ni en entrée ni en sortie">{n(r.inconnu)} (sens inconnu)</span> : <span className="text-gray-300">—</span> : <span className="text-red-700 font-medium">{n(r.sortie)}</span> },

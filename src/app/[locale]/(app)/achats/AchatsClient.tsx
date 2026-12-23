@@ -20,7 +20,7 @@ export default function AchatsClient({ rows, prices, seeInvoices, toReceive = fa
   const money = (v: number | null, r: PurchaseRow) => (v == null ? "—" : formatCurrency(v, r.currency))
   const open = rows.filter(r => r.remaining > 0)
   const columns: Column<PurchaseRow>[] = [
-    { key: "number", label: "Référence", value: r => r.number, render: r => <Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/achats/${r.id}`}>{r.number}</Link> },
+    { key: "number", label: "Référence", value: r => r.number, render: r => <Link className="font-medium text-blue-700 hover:underline whitespace-nowrap" href={`/${locale}/achats/${r.id}`}>{r.number}</Link> },
     { key: "supplier", label: "Fournisseur", value: r => r.supplier },
     { key: "date", label: "Date de commande", type: "date", value: r => r.orderDate },
     { key: "stage", label: "Statut", type: "list", value: r => r.stage, render: r => <StagePill label={r.stage} /> },

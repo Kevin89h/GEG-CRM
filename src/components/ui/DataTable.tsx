@@ -144,16 +144,18 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
                 return (
                   <th key={c.key} className={cn("relative px-2 py-2.5 font-semibold align-bottom", c.align === "right" || c.type === "number" ? "text-right" : "text-left", c.className)}>
                     {c.action ? c.label : (
-                      <span className="inline-flex items-center gap-1">
-                        <button type="button" title={c.hint ?? `Trier par ${c.label.toLowerCase()}`} className="inline-flex items-center gap-1 text-inherit hover:text-gray-900"
+                      <span className={cn("inline-flex flex-col gap-0.5", c.align === "right" || c.type === "number" ? "items-end" : "items-start")}>
+                        <span>{c.label}</span>
+                        <span className="inline-flex items-center gap-1">
+                        <button type="button" aria-label={`Trier par ${c.label}`} title={c.hint ?? `Trier par ${c.label.toLowerCase()}`} className="inline-flex items-center gap-1 text-inherit hover:text-gray-900"
                           onClick={() => set({ sort: sorted === "asc" ? { key: c.key, dir: "desc" } : sorted === "desc" ? null : { key: c.key, dir: "asc" } })}>
-                          {c.label}
-                          {sorted === "asc" ? <ArrowUp className="w-3 h-3 text-blue-600" /> : sorted === "desc" ? <ArrowDown className="w-3 h-3 text-blue-600" /> : <ArrowUpDown className="w-3 h-3 opacity-30" />}
+                          {sorted === "asc" ? <ArrowUp className="w-3 h-3 text-blue-600" /> : sorted === "desc" ? <ArrowDown className="w-3 h-3 text-blue-600" /> : <ArrowUpDown className="w-3 h-3 opacity-40" />}
                         </button>
                         <button type="button" aria-label={`Filtrer ${c.label}`} title={`Filtrer ${c.label.toLowerCase()}`} onClick={() => setOpen(open === c.key ? null : c.key)}
                           className={cn("p-0.5 rounded hover:bg-gray-200", active(f) ? "text-blue-600 bg-blue-50" : "text-gray-400")}>
                           <Filter className="w-3 h-3" />
                         </button>
+                        </span>
                       </span>
                     )}
                     {open === c.key && (

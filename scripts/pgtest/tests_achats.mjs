@@ -63,6 +63,12 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await db.query(`update ${s}.purchase_orders set costs_final = true where id = $1`, [b.po])
   await expectRefus(db, `${t} : coûts définitifs, ajout de frais refusé`, `insert into ${s}.purchase_costs (order_id, type, label, amount, currency) values ($1, 'douane', 'x', 1, 'GNF')`, [b.po], 'définitifs')
 }
+// REC-065 / REC-074: no cost readable through a user session, whatever the role; quantities stay readable
+const can = (rel, col) => val(db, `select has_column_privilege('authenticated', $1, $2, 'SELECT')`, [rel, col])
+for (const s of ['geg_guinee', 'geg_singapore']) {
+  for (const [tb, c] of [['purchase_order_lines', 'fob_unit_price'], ['purchase_reception_lines', 'cost_unit'], ['purchase_reception_lines', 'unit_price'], ['purchase_costs', 'amount'], ['purchase_orders', 'freight_cost']]) report(`${s} : ${tb}.${c} illisible par un accès direct`, await can(`${s}.${tb}`, c) === false)
+  for (const [tb, c] of [['purchase_order_lines', 'quantity'], ['purchase_reception_lines', 'invoice_line_id'], ['purchase_orders', 'number']]) report(`${s} : ${tb}.${c} reste lisible`, await can(`${s}.${tb}`, c) === true)
+}
 const ko = results.filter(r => !r.ok)
 console.log(`\n${results.length - ko.length}/${results.length} contrôles réussis`)
 process.exit(ko.length ? 1 : 0)

@@ -22,7 +22,7 @@ export interface OrderView {
   terms: PurchaseTerms | null; amounts: ReturnType<typeof purchaseAmounts> | null; history: string[]
   lines: OrderLine[]
   costs: { id: string; type: string; label: string; amount: number; currency: string; bySupplier: boolean; excluded: boolean }[]
-  receptions: { id: string; number: string; date: string; recordedAt: string; by: string; supplierBl: string | null; supplierBlDate: string | null; reserves: string | null; supplierFile: string | null; documentId: string | null; signed: boolean; proofName: string | null; provisional: boolean; lines: { description: string; quantity: number; warehouse: string; cost: number | null }[] }[]
+  receptions: { id: string; number: string; date: string; recordedAt: string; by: string; supplierBl: string | null; supplierBlDate: string | null; reserves: string | null; supplierFile: string | null; documentId: string | null; signed: boolean; proofName: string | null; provisional: boolean; lines: { productId: string | null; code: string | null; description: string; quantity: number; warehouse: string; cost: number | null }[] }[]
   invoices: { id: string; number: string; reference: string | null; date: string | null; dueDate: string | null; ht: number; tax: number; ttc: number; currency: string; cancelled: boolean; paid: number; reception: string | null }[]
   files: { name: string; href: string; info: string }[]
   internalNotes: { id: string; text: string; by: string; at: string }[]
@@ -108,7 +108,7 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
         <div className="p-5">
           {tab === "produits" && <Products o={o} locale={locale} money={money} local={local} toFees={() => setTab("frais")} />}
           {tab === "frais" && o.prices && <Fees o={o} money={money} local={local} editable={can("achats.modifier") && !o.costsFinal && o.stage !== "cancelled"} onError={t => setFlash({ ok: false, text: t })} />}
-          {tab === "receptions" && <Receptions o={o} local={local} remaining={remaining} canReceive={canReceive} onReceive={() => setReceiving(true)} onFlash={setFlash} />}
+          {tab === "receptions" && <Receptions o={o} locale={locale} local={local} remaining={remaining} canReceive={canReceive} onReceive={() => setReceiving(true)} onFlash={setFlash} />}
         </div>
       </section>
 
@@ -235,7 +235,7 @@ function Fees({ o, money, local, editable, onError }: { o: OrderView; money: (v:
   )
 }
 
-function Receptions({ o, local, remaining, canReceive, onReceive, onFlash }: { o: OrderView; local: (v: number | null) => string; remaining: number; canReceive: boolean; onReceive: () => void; onFlash: (f: { ok: boolean; text: string }) => void }) {
+function Receptions({ o, locale, local, remaining, canReceive, onReceive, onFlash }: { o: OrderView; locale: string; local: (v: number | null) => string; remaining: number; canReceive: boolean; onReceive: () => void; onFlash: (f: { ok: boolean; text: string }) => void }) {
   const router = useRouter()
   const { can } = usePerms()
   const ref = useRef<HTMLInputElement>(null)
@@ -268,7 +268,7 @@ function Receptions({ o, local, remaining, canReceive, onReceive, onFlash }: { o
               : <span className="text-xs text-gray-500">Réception antérieure au suivi des documents : pas de PDF</span>}
           </header>
           <div className="px-4 py-3 grid lg:grid-cols-2 gap-4 text-sm">
-            <ul className="space-y-1">{r.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span>{l.description}<span className="block text-xs text-gray-500">{l.warehouse}{l.cost != null && ` · coût de revient ${local(l.cost)} / u${r.provisional ? " (provisoire)" : ""}`}</span></span><strong className="text-emerald-700">+{q(l.quantity)}</strong></li>)}
+            <ul className="space-y-1">{r.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span>{l.productId && <Link className={`mr-2 ${link}`} href={`/${locale}/stock/produits/${l.productId}`}>{l.code ?? "Fiche"}</Link>}{l.description}<span className="block text-xs text-gray-500">{l.warehouse}{l.cost != null && ` · coût de revient ${local(l.cost)} / u${r.provisional ? " (provisoire)" : ""}`}</span></span><strong className="text-emerald-700">+{q(l.quantity)}</strong></li>)}
               {r.reserves && <li className="text-amber-800 bg-amber-50 rounded px-2 py-1">Réserves : {r.reserves}</li>}</ul>
             <dl className="space-y-2">
               <div className="flex justify-between gap-3"><dt className="text-gray-500">Bon de livraison du fournisseur</dt><dd className="text-right">{r.supplierBl ? `${r.supplierBl}${r.supplierBlDate ? ` du ${dateFr(r.supplierBlDate)}` : ""}` : "Référence non renseignée"}

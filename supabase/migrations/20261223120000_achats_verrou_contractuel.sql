@@ -4,6 +4,8 @@
 --    définitifs. Les quantités reçues, écrites par la réception, ne sont pas concernées.
 -- 2. REC-018 : aucune réception normale dans un emplacement d'isolement (AR-5).
 -- 3. Numéro de bon de réception unique dans chaque société (n'existait qu'à Singapour).
+-- 4. REC-065 / REC-074 : prix d'achat, coûts reçus et frais d'approche illisibles par un accès direct à la base avec une session
+--    utilisateur (même mécanisme que products.buy_price, migration 20261106120000). Le serveur du CRM les lit et les masque selon les droits.
 -- Aucune donnée existante n'est modifiée. Retour arrière : supabase/rollback/20261223120000_achats_verrou_contractuel_rollback.sql
 
 create or replace function public.achats_verrou_commande() returns trigger
@@ -84,3 +86,22 @@ begin
   end loop;
 end $do$;
 revoke all on function public.achats_verrou_commande(), public.achats_verrou_lignes(), public.achats_verrou_frais(), public.achats_reception_depot() from public;
+
+do $do$
+declare s text; t record; cols text;
+begin
+  foreach s in array array['geg_guinee', 'geg_singapore'] loop
+    execute format('revoke select on %I.purchase_costs from authenticated', s);
+    for t in select * from (values
+      ('purchase_orders', array['freight_cost', 'insurance_cost', 'pret_montant', 'commission_client']),
+      ('purchase_order_lines', array['fob_unit_price']),
+      ('purchase_reception_lines', array['unit_price', 'cost_unit', 'cost_unit_original', 'exchange_rate'])
+    ) as x(tbl, hidden) loop
+      select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into cols
+      from information_schema.columns where table_schema = s and table_name = t.tbl and column_name <> all (t.hidden);
+      execute format('revoke select on %I.%I from authenticated', s, t.tbl);
+      execute format('grant select (%s) on %I.%I to authenticated', cols, s, t.tbl);
+    end loop;
+  end loop;
+end $do$;
+notify pgrst, 'reload schema';

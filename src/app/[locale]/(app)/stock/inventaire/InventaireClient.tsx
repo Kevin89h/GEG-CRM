@@ -48,6 +48,7 @@ export default function InventaireClient({ warehouses, products, sessions, curre
 
   // ouverture
   const [wh, setWh] = useState("")   // chosen by the user (AR-17)
+  const [retyped, setRetyped] = useState<Set<string>>(new Set())   // recounted during this visit: compared with today's stock
   const [opening, setOpening] = useState(openNew)
   const [ask, setAsk] = useState<{ title: string; text: string; ok: string; go: () => void } | null>(null)
   const [kind, setKind] = useState(initialProduct ? "intermediaire" : "mensuel")
@@ -121,9 +122,12 @@ export default function InventaireClient({ warehouses, products, sessions, curre
 
   const saveCounts = () => run("inventaire.compter", {
     session_id: session.id,
-    counts: rows.map(r => ({ product_id: r.productId, counted: values[r.productId]?.counted, recount: values[r.productId]?.recount, justification: values[r.productId]?.justification })),
+    counts: rows.map(r => ({ product_id: r.productId, counted: values[r.productId]?.counted, recount: values[r.productId]?.recount, recounted: retyped.has(r.productId), justification: values[r.productId]?.justification })),
   })
-  const set = (id: string, k: "counted" | "recount" | "justification", v: string) => setValues(x => ({ ...x, [id]: { ...x[id], [k]: v } }))
+  const set = (id: string, k: "counted" | "recount" | "justification", v: string) => {
+    if (k === "recount") setRetyped(x => new Set(x).add(id))
+    setValues(x => ({ ...x, [id]: { ...x[id], [k]: v } }))
+  }
 
   return (
     <div className="space-y-4">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { depotLabel } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse, requireSchemaAccess } from "@/lib/access"
 
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const p of (products ?? []) as any[]) {
       const ws = ((warehouses ?? []) as { id: string; name: string }[]).map(w => ({
-        id: w.id, name: w.name,
+        id: w.id, name: depotLabel(w.name),
         quantity: Number((levels ?? []).find(l => l.product_id === p.id && l.warehouse_id === w.id)?.quantity ?? 0),
       }))
       const unit = Array.isArray(p.unit) ? p.unit[0] : p.unit

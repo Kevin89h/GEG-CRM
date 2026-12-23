@@ -142,7 +142,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         }
       }
     } else if (doc.doc_type === "BR") {
-      const { data: r } = await db.from("purchase_receptions").select("*, purchase_reception_lines(product_id, description, quantity, warehouse_id, product:products(product_code))").eq("id", src).maybeSingle()
+      const { data: r } = await db.from("purchase_receptions").select("*, purchase_reception_lines(product_id, description, quantity, warehouse_id)").eq("id", src).maybeSingle()
       if (r) {
         const [{ data: po }, { data: ev }] = await Promise.all([
           db.from("purchase_orders").select("number, supplier_name").eq("id", r.order_id).maybeSingle(),
@@ -151,12 +151,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         ])
         const info = ((ev ?? [])[0]?.payload ?? {}) as { supplier_bl?: string | null; supplier_bl_date?: string | null; reserves?: string | null }
         const lines = (r.purchase_reception_lines ?? []) as Row[]
+        const { data: sheets } = await db.from("products").select("id, product_code").in("id", lines.map(l => l.product_id).filter(Boolean))
+        const codes = new Map(((sheets ?? []) as { id: string; product_code: string | null }[]).map(p => [p.id, p.product_code]))
         pdf = {
           title: "Bon de réception", party: { label: "Fournisseur", name: String(po?.supplier_name ?? "") },
           meta: [{ label: "Commande", value: String(po?.number ?? "") }, { label: "Date de réception", value: d(r.received_at) }, { label: "Saisi par", value: who.get(r.user_id) ?? "" },
             { label: "BL fournisseur", value: [info.supplier_bl, info.supplier_bl_date ? `du ${d(info.supplier_bl_date)}` : null].filter(Boolean).join(" ") || "Non renseigné" }],
           columns: [{ label: "Produit" }, { label: "Dépôt", width: 110 }, { label: "Quantité", width: 70, align: "right" }],
-          rows: lines.map(l => [[(l.product as Row | null)?.product_code, l.description].filter(Boolean).join(" — "), wh.get(l.warehouse_id as string) ?? "", q(l.quantity)]),
+          rows: lines.map(l => [[codes.get(l.product_id as string), l.description].filter(Boolean).join(" — "), wh.get(l.warehouse_id as string) ?? "", q(l.quantity)]),
           notes: [info.reserves ? `Réserves : ${info.reserves}` : null, r.notes && !(info.reserves && String(r.notes).includes(info.reserves)) ? String(r.notes) : null].filter(Boolean).join("\n") || null,
           signatures: ["Livré par (transporteur)", "Réceptionné par (magasin)"],
         }

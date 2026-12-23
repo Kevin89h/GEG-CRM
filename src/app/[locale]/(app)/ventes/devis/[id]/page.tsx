@@ -1,3 +1,4 @@
+import { depotLabel } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
 import { getCompanySchema } from "@/lib/company"
@@ -56,7 +57,7 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ lo
     .eq("is_active", true).eq("kind", "physical")
     .limit(1)
     .single()
-  if (warehouseData) firstWarehouse = warehouseData
+  if (warehouseData) firstWarehouse = { ...warehouseData, name: depotLabel(warehouseData.name) }
 
   const { data: allProducts } = await supabase
     .from("products")
