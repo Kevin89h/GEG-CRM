@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import { createCompanyClient } from "@/lib/company"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { hasPermission } from "@/lib/access"
+import { depotLabel } from "@/lib/depots"
 import { fetchAll, fetchByIds, joinOne } from "@/lib/fetch-all"
 import { loadTerms, seesPurchasePrices } from "@/lib/purchase-server"
 import { EXCLUDED_COSTS, purchaseAmounts, purchaseStage } from "@/lib/purchase"
@@ -36,7 +37,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
   const today = new Date().toISOString().slice(0, 10)
   const companyCurrency = (company?.currency as string) ?? "GNF"
   const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || (p.email ?? "").split("@")[0]]))
-  const wh = new Map(((whs ?? []) as { id: string; name: string }[]).map(w => [w.id, w.name]))
+  const wh = new Map(((whs ?? []) as { id: string; name: string; kind: string }[]).map(w => [w.id, depotLabel(w.name, w.kind)]))
   const [docs, costOf] = await Promise.all([
     fetchByIds<{ id: string; source_id: string; status: string; proof_name: string | null; proof_expected_from: string | null }>(receptions.map(r => r.id), p => db.from("stock_documents").select("id, source_id, status, proof_name, proof_expected_from").eq("doc_type", "BR").in("source_id", p).order("id")),
     // forecast cost: the very function the stock engine applies at reception (AR-6)
@@ -99,7 +100,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
     internalNotes: events.filter(e => e.event_type === "note").map(e => ({ id: e.id, text: String(e.payload?.text ?? ""), by: who.get(e.user_id ?? "") ?? "—", at: e.created_at })),
     activity: events.filter(e => !["note", "terms"].includes(e.event_type) && !(e.event_type === "reception_request")).map(e => ({ id: e.id, type: e.event_type, payload: prices || e.event_type !== "cost_change" ? e.payload ?? {} : {}, by: who.get(e.user_id ?? "") ?? "—", at: e.created_at })),
     shipment: (events.find(e => e.event_type === "shipment")?.payload?.date as string) ?? null,
-    warehouses: ((whs ?? []) as { id: string; name: string; kind: string; is_active: boolean }[]).filter(w => w.is_active && w.kind === "physical").map(w => ({ id: w.id, name: w.name })),
+    warehouses: ((whs ?? []) as { id: string; name: string; kind: string; is_active: boolean }[]).filter(w => w.is_active && w.kind === "physical").map(w => ({ id: w.id, name: depotLabel(w.name) })),
     directId: ((whs ?? []) as { id: string; kind: string; is_active: boolean }[]).find(w => w.is_active && w.kind === "direct")?.id ?? null,
     directTargets: open.filter(l => invOf.has(l.invoice_id)).map(l => { const i = invOf.get(l.invoice_id)!; return { id: l.invoice_line_id, productId: l.product_id, remaining: Number(l.remaining), label: [i.number, joinOne(i.account as { name: string } | null)?.name, l.description].filter(Boolean).join(" — ") } }),
   }

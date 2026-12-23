@@ -1,287 +1,92 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import Link from "next/link"
-import { useParams } from "next/navigation"
-import { useTranslations } from "next-intl"
-import { Package, ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, SlidersHorizontal, Warehouse as WarehouseIcon, Plus, Download, ClipboardList, AlertTriangle, FileSignature } from "lucide-react"
-import { exportToXls } from "@/lib/exportXls"
-import { Badge } from "@/components/ui/Badge"
-import type { Warehouse } from "@/types"
-import { usePerms } from "@/components/PermissionsProvider"
+import { AlertTriangle } from "lucide-react"
+import { DataTable, type Column } from "@/components/ui/DataTable"
+import { StockTitle } from "@/components/stock/StockNav"
+import { AvailabilityCards, AvailabilityModal } from "@/components/stock/Availability"
+import type { Availability } from "@/lib/stock-availability"
 
-interface StockLevelRow {
-  id: string
-  quantity: number
-  product: { id: string; name: string; reference: string | null; category: { name: string; color: string } | null; unit: { name: string } | null }
-  warehouse: { id: string; name: string; city: string | null }
+export interface StockRow {
+  id: string; code: string | null; name: string; brand: string | null; packaging: string | null; category: string | null; active: boolean
+  a: Availability; depots: Record<string, number>; threshold: number | null
+  /** Sent to holders of "stock.valeur" only */
+  value?: number | null; unvalued?: number
 }
+type D = { id: string; name: string }
 
-interface Props {
-  levels: StockLevelRow[]
-  warehouses: Warehouse[]
-  products: { id: string; name: string; reference: string | null; category: { name: string; color: string } | null; unit: { name: string } | null }[]
-  thresholdAlerts: { productId: string; name: string; threshold: number; physical: number; reserved: number; available: number; ordered: number }[]
-  showAlerts: boolean
-}
+export default function StockDashboard({ locale, company, currency, seeValue, rows, depots, isolated, alertsOnly, initialDepot }: {
+  locale: string; company: string; currency: string; seeValue: boolean; rows: StockRow[]; depots: D[]; isolated: D[]; alertsOnly: boolean; initialDepot: string
+}) {
+  const [depot, setDepot] = useState(depots.some(d => d.id === initialDepot) ? initialDepot : "")
+  const [all, setAll] = useState(false)
+  const [detail, setDetail] = useState<{ id: string; label: string } | null>(null)
+  const place = depots.find(d => d.id === depot)
+  const low = rows.filter(r => r.threshold != null)
+  const shown = useMemo(() => all || alertsOnly ? rows : rows.filter(r => (depot ? r.depots[depot] : r.a.physique || r.a.reserve || r.a.achats || r.a.transit || r.a.isole)), [rows, all, depot, alertsOnly])
 
-const categoryColors: Record<string, "blue" | "yellow" | "gray" | "green" | "purple"> = {
-  blue: "blue", yellow: "yellow", gray: "gray", green: "green", purple: "purple",
-}
-
-export default function StockDashboard({ levels, warehouses, products, thresholdAlerts, showAlerts }: Props) {
-  const { locale } = useParams<{ locale: string }>()
-  const t = useTranslations("stock")
-  // Display only (D2): manual moves and losses need "stock.mouvement_manuel", the inventory "stock.inventaire",
-  // (the pages and the API check again). E5: the product reference is commercial, visible to everyone
-  const { can } = usePerms()
-  const canMove = can("stock.mouvement_manuel")
-  const [selectedWarehouse, setSelectedWarehouse] = useState<string>("all")
-  const [search, setSearch] = useState("")
-  const [onlyNegative, setOnlyNegative] = useState(false)
-  const [alertsOpen, setAlertsOpen] = useState(showAlerts)
-
-  // Pivot: produit → { warehouseId → quantity }
-  const pivot: Record<string, { product: StockLevelRow["product"]; byWarehouse: Record<string, number> }> = {}
-  for (const l of levels) {
-    if (!pivot[l.product.id]) {
-      pivot[l.product.id] = { product: l.product, byWarehouse: {} }
-    }
-    pivot[l.product.id].byWarehouse[l.warehouse.id] = l.quantity
-  }
-
-  const filteredWarehouses = selectedWarehouse === "all" ? warehouses : warehouses.filter(w => w.id === selectedWarehouse)
-
-  // Negative stock (delivery with derogation) must stay visible: a row is kept as soon as one warehouse is not zero
-  const isNegativeRow = (r: { byWarehouse: Record<string, number> }) =>
-    selectedWarehouse === "all"
-      ? Object.values(r.byWarehouse).some(q => q < 0)
-      : (r.byWarehouse[selectedWarehouse] ?? 0) < 0
-  const baseRows = Object.values(pivot).filter(r => {
-    if (!Object.values(r.byWarehouse).some(q => q !== 0)) return false
-    const matchSearch = r.product.name.toLowerCase().includes(search.toLowerCase()) ||
-      (r.product.reference ?? "").toLowerCase().includes(search.toLowerCase())
-    const matchWarehouse = selectedWarehouse === "all" ||
-      (r.byWarehouse[selectedWarehouse] ?? 0) !== 0
-    return matchSearch && matchWarehouse
-  })
-  const negativeCount = baseRows.filter(isNegativeRow).length
-  const rows = onlyNegative ? baseRows.filter(isNegativeRow) : baseRows
-
-  const totalProducts = products.length
-  const totalMovesToday = 0
+  const columns = useMemo<Column<StockRow>[]>(() => {
+    const open = (r: StockRow) => setDetail({ id: r.id, label: [r.code, r.name].filter(Boolean).join(" — ") })
+    const num = (key: keyof Availability, label: string, hint: string): Column<StockRow> => ({
+      key, label, hint, type: "number", total: true, value: r => r.a[key],
+      render: r => <button type="button" title="Voir le détail du calcul" onClick={() => open(r)} className={`tabular-nums hover:underline ${r.a[key] < 0 ? "text-red-600 font-semibold" : r.a[key] ? "text-blue-700" : "text-gray-400"}`}>{r.a[key].toLocaleString("fr")}</button>,
+    })
+    const href = (r: StockRow) => `/${locale}/stock/produits/${r.id}?onglet=stock${depot ? `&depot=${depot}` : ""}`
+    return [
+      { key: "code", label: "Code", value: r => r.code, render: r => <Link className="font-medium text-blue-700 hover:underline whitespace-nowrap" href={href(r)}>{r.code ?? "Sans code"}</Link> },
+      { key: "name", label: "Produit", value: r => r.name, render: r => <Link className="hover:text-blue-700 hover:underline" href={href(r)}>{r.name}{!r.active && <span className="text-xs text-gray-500"> (fiche inactive)</span>}</Link> },
+      { key: "packaging", label: "Conditionnement", type: "list", value: r => r.packaging },
+      { key: "category", label: "Catégorie", type: "list", value: r => r.category },
+      ...(place ? [
+        { key: "depot", label: `Physique, ${place.name}`, type: "number" as const, total: true, value: (r: StockRow) => r.depots[place.id] ?? 0 },
+        { key: "societe", label: "Physique, tous les dépôts", type: "number" as const, total: true, value: (r: StockRow) => r.a.physique },
+      ] : [
+        num("physique", "Physique", "Présent dans les dépôts actifs"), num("reserve", "Réservé", "Ventes engagées non livrées"), num("immediat", "Disponible", "Physique moins réservé"),
+        num("achats", "À recevoir", "Commandes fournisseurs validées, reste à recevoir"), num("transit", "En transit", "Parti d'un dépôt, pas encore arrivé dans l'autre"),
+        num("commerciale", "Dispo. commerciale", "Physique + transit + achats à recevoir − réservé"),
+        ...(rows.some(r => r.a.isole) ? [num("isole", "Isolé", "Marchandise endommagée mise à part, hors physique")] : []),
+      ]),
+      { key: "threshold", label: "Seuil", type: "list", hint: "Seuil minimum du produit (20 par défaut)", value: r => r.threshold != null ? "Sous le seuil" : "Seuil respecté",
+        render: r => r.threshold != null ? <span className="text-amber-700 font-medium" title={`Seuil : ${r.threshold}`}>Sous {r.threshold}</span> : <span className="text-gray-400">Respecté</span> },
+      ...(seeValue && !place ? [{ key: "value", label: `Valeur (${currency})`, type: "number" as const, total: true, hint: "Quantité valorisée × coût moyen (CUMP)", value: (r: StockRow) => r.value == null ? null : Math.round(r.value),
+        render: (r: StockRow) => r.a.physique + r.a.isole <= 0 ? <span className="text-gray-300">—</span> : r.value == null ? <span className="text-amber-700">Non valorisé</span>
+          : <span title={r.unvalued ? `${r.unvalued} unité(s) sans coût justifié, non comptées` : undefined}>{Math.round(r.value).toLocaleString("fr")}{r.unvalued ? " *" : ""}</span> }] : []),
+    ]
+  }, [place, depot, locale, currency, seeValue, rows])
 
   return (
-    <div>
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold text-gray-900">{t("title")}</h1>
-          <p className="text-gray-500 text-sm mt-0.5">{totalProducts} {t("products")} · {warehouses.length} {t("sites")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href={`/${locale}/stock/entrepots`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
-            <WarehouseIcon className="w-4 h-4" />
-            <span className="hidden sm:inline">{t("warehouses")}</span>
-          </Link>
-          {can("produits.voir") && (
-          <Link href={`/${locale}/stock/produits`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
-            <Package className="w-4 h-4" />
-            <span className="hidden sm:inline">{t("products")}</span>
-          </Link>
-          )}
-          <Link href={`/${locale}/stock/mouvements`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
-            <SlidersHorizontal className="w-4 h-4" />
-            <span className="hidden sm:inline">{t("movements")}</span>
-          </Link>
-          {can("stock.inventaire") && (
-          <Link href={`/${locale}/stock/inventaire`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 transition">
-            <ClipboardList className="w-4 h-4" />
-            <span className="hidden sm:inline">Inventaire</span>
-          </Link>
-          )}
-          <Link href={`/${locale}/stock/operations`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
-            <ArrowLeftRight className="w-4 h-4" />
-            <span className="hidden sm:inline">Opérations</span>
-          </Link>
-          <Link href={`/${locale}/stock/documents`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition">
-            <FileSignature className="w-4 h-4" />
-            <span className="hidden sm:inline">Documents</span>
-          </Link>
-          {canMove && (
-          <Link href={`/${locale}/stock/pertes`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition">
-            <AlertTriangle className="w-4 h-4" />
-            <span className="hidden sm:inline">Pertes & Rebuts</span>
-          </Link>
-          )}
-          <button
-            onClick={() => {
-              const xlsRows = rows.flatMap(r =>
-                warehouses.map(w => ({
-                  "Produit": r.product.name,
-                  "Référence": r.product.reference ?? "",
-                  "Catégorie": r.product.category?.name ?? "",
-                  "Unité": r.product.unit?.name ?? "",
-                  "Entrepôt": w.name,
-                  "Quantité": r.byWarehouse[w.id] ?? 0,
-                }))
-              )
-              exportToXls(xlsRows, "stock")
-            }}
-            className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export XLS</span>
-          </button>
-          {canMove && (
-          <Link href={`/${locale}/stock/mouvements/nouveau`} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition">
-            <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">{t("movement")}</span>
-          </Link>
-          )}
-        </div>
-      </div>
-
-      {thresholdAlerts.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50">
-          <button onClick={() => setAlertsOpen(o => !o)} className="w-full flex items-center gap-2 px-4 py-3 text-sm text-amber-800 text-left">
-            <AlertTriangle className="w-4 h-4" /><strong>{thresholdAlerts.length}</strong> référence(s) sous le seuil minimum <span className="ml-auto text-xs">{alertsOpen ? "Masquer" : "Afficher"}</span>
-          </button>
-          {alertsOpen && (
-            <table className="w-full text-sm bg-white">
-              <thead className="text-xs text-gray-500 uppercase bg-gray-50"><tr>
-                <th className="text-left px-4 py-2">Produit</th><th className="text-right px-4 py-2">Physique</th><th className="text-right px-4 py-2">Seuil</th>
-                <th className="text-right px-4 py-2">Réservé</th><th className="text-right px-4 py-2">Disponible</th><th className="text-right px-4 py-2">En commande</th>
-              </tr></thead>
-              <tbody className="divide-y divide-gray-50">
-                {thresholdAlerts.map(a => (
-                  <tr key={a.productId}>
-                    <td className="px-4 py-1.5">{can("produits.voir") ? <Link className="text-blue-700 hover:underline" href={`/${locale}/stock/produits/${a.productId}`}>{a.name}</Link> : a.name}</td>
-                    <td className="px-4 py-1.5 text-right font-medium text-red-600">{a.physical}</td><td className="px-4 py-1.5 text-right">{a.threshold}</td>
-                    <td className="px-4 py-1.5 text-right">{a.reserved}</td><td className="px-4 py-1.5 text-right">{a.available}</td><td className="px-4 py-1.5 text-right">{a.ordered}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+    <div className="space-y-4">
+      <StockTitle title="Stock" subtitle={`${company} · ${place ? place.name : "tous les dépôts"}`} />
+      {low.length > 0 && !alertsOnly && (
+        <Link href={`/${locale}/stock?alertes=seuil`} className="flex items-center gap-2 px-4 py-2.5 text-sm rounded-lg bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100">
+          <AlertTriangle className="w-4 h-4" /> {low.length} produit{low.length > 1 ? "s" : ""} sous le seuil minimum. Voir la liste
+        </Link>
       )}
-
-      {/* Quick actions */}
-      {canMove && (
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        {[
-          { label: t("stockIn"), icon: ArrowDownToLine, color: "text-emerald-600 bg-emerald-50", href: `/${locale}/stock/mouvements/nouveau?type=in` },
-          { label: t("stockOut"), icon: ArrowUpFromLine, color: "text-red-600 bg-red-50", href: `/${locale}/stock/mouvements/nouveau?type=out` },
-          { label: t("transfer"), icon: ArrowLeftRight, color: "text-blue-600 bg-blue-50", href: `/${locale}/stock/mouvements/nouveau?type=transfer` },
-        ].map(({ label, icon: Icon, color, href }) => (
-          <Link key={label} href={href} className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 hover:shadow-md transition-shadow">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color}`}>
-              <Icon className="w-5 h-5" />
-            </div>
-            <span className="font-medium text-gray-800 text-sm">{label}</span>
-          </Link>
-        ))}
-      </div>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder={t("searchPlaceholder")}
-          className="w-full sm:max-w-xs px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-        />
-        <div className="flex gap-2 flex-wrap">
-          <button
-            onClick={() => setSelectedWarehouse("all")}
-            className={`px-3 py-2 text-xs rounded-lg font-medium transition ${selectedWarehouse === "all" ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"}`}
-          >
-            {t("allSites")}
-          </button>
-          {warehouses.map(w => (
-            <button
-              key={w.id}
-              onClick={() => setSelectedWarehouse(w.id)}
-              className={`px-3 py-2 text-xs rounded-lg font-medium transition ${selectedWarehouse === w.id ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"}`}
-            >
-              {w.name}
-            </button>
-          ))}
-          {(negativeCount > 0 || onlyNegative) && (
-            <button
-              onClick={() => setOnlyNegative(v => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg font-medium transition ${onlyNegative ? "bg-red-600 text-white" : "bg-red-50 border border-red-200 text-red-700 hover:bg-red-100"}`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Stock négatif ({negativeCount})
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Tableau stock */}
-      {rows.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
-          <Package className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p>{t("noStock")}</p>
-          <p className="text-xs mt-1">{t("noStockHint")}</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-100">
-                <th className="text-left px-4 py-3 font-medium text-gray-600 min-w-[200px]">{t("colProduct")}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t("colRef")}</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">{t("colUnit")}</th>
-                {filteredWarehouses.map(w => (
-                  <th key={w.id} className="text-right px-4 py-3 font-medium text-gray-600 min-w-[100px]">
-                    {w.name}
-                    {w.city && <span className="block text-xs font-normal text-gray-400">{w.city}</span>}
-                  </th>
-                ))}
-                <th className="text-right px-4 py-3 font-medium text-gray-700 bg-blue-50/60">{t("colTotal")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {rows.map(({ product, byWarehouse }) => {
-                const total = filteredWarehouses.reduce((s, w) => s + (byWarehouse[w.id] ?? 0), 0)
-                const negative = filteredWarehouses.some(w => (byWarehouse[w.id] ?? 0) < 0)
-                return (
-                  <tr key={product.id} className={`hover:bg-blue-50/30 transition-colors ${negative ? "bg-red-50/40" : ""}`}>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        {product.category && (
-                          <Badge variant={categoryColors[product.category.color] ?? "gray"}>
-                            {product.category.name}
-                          </Badge>
-                        )}
-                        <span className="font-medium text-gray-900">{product.name}</span>
-                        {negative && <Badge variant="red">Stock négatif</Badge>}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-500 font-mono text-xs">{product.reference ?? "—"}</td>
-                    <td className="px-4 py-3 text-gray-600">{product.unit?.name ?? "—"}</td>
-                    {filteredWarehouses.map(w => {
-                      const qty = byWarehouse[w.id] ?? 0
-                      return (
-                        <td key={w.id} className={`px-4 py-3 text-right font-medium ${qty === 0 ? "text-gray-300" : qty < 0 ? "text-red-600 font-bold" : "text-gray-900"}`}>
-                          {qty === 0 ? "—" : qty.toLocaleString("fr")}
-                        </td>
-                      )
-                    })}
-                    <td className={`px-4 py-3 text-right font-bold bg-blue-50/60 ${total < 0 ? "text-red-600" : "text-blue-700"}`}>
-                      {total.toLocaleString("fr")}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {alertsOnly && <Link href={`/${locale}/stock`} className="text-sm text-blue-700 hover:underline">← Tout le stock</Link>}
+      <DataTable key={`${depot}${alertsOnly}`} name={alertsOnly ? "stock-sous-seuil" : place ? `stock-${place.name}` : "stock"} rows={shown} rowKey={r => r.id} columns={columns} pageSize={50} empty="Aucun produit en stock ici" searchPlaceholder="Code, produit, catégorie…"
+        initialSort={{ key: "code", dir: "desc" }} initialFilters={alertsOnly ? { threshold: { list: ["Sous le seuil"] } } : {}}
+        summary={list => {
+          if (place) return <p className="text-sm text-gray-600 bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">{place.name} : <strong>{list.reduce((s, r) => s + (r.depots[place.id] ?? 0), 0).toLocaleString("fr")}</strong> unités présentes. Les réservations et les achats à recevoir ne sont rattachés à aucun dépôt : ils se lisent sur « Tous les dépôts ».</p>
+          const sum = (k: keyof Availability) => list.reduce((s, r) => s + r.a[k], 0)
+          const valued = list.filter(r => r.a.physique + r.a.isole > 0), missing = valued.filter(r => r.value == null || r.unvalued).length
+          return <AvailabilityCards values={{ physique: sum("physique"), isole: sum("isole"), transit: sum("transit"), achats: sum("achats"), reserve: sum("reserve"), immediat: sum("immediat"), commerciale: sum("commerciale") }}
+            extra={seeValue ? { label: "Valeur du stock", value: `${Math.round(list.reduce((s, r) => s + (r.value ?? 0), 0)).toLocaleString("fr")} ${currency}`, hint: missing ? `${missing} produit(s) non ou partiellement valorisé(s)` : "Au coût moyen (CUMP)" } : undefined}
+            note={`Totaux des ${list.length.toLocaleString("fr")} produits affichés par les filtres, en unités. Cliquez sur une quantité du tableau pour voir le détail du calcul.`} />
+        }}
+        toolbar={<>
+          <select aria-label="Dépôt" value={depot} onChange={e => setDepot(e.target.value)} className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white">
+            <option value="">Tous les dépôts</option>{depots.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          {!alertsOnly && <label className="flex items-center gap-1.5 text-sm text-gray-600"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Afficher aussi les produits sans stock</label>}
+        </>}
+        expand={r => (
+          <div className="px-6 py-3 text-sm grid sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-1">
+            {depots.map(d => <div key={d.id} className="flex justify-between"><span className="text-gray-600">{d.name}</span><span className="font-medium tabular-nums">{(r.depots[d.id] ?? 0).toLocaleString("fr")}</span></div>)}
+            {isolated.filter(d => r.depots[d.id]).map(d => <div key={d.id} className="flex justify-between text-amber-700"><span>{d.name}</span><span className="tabular-nums">{r.depots[d.id].toLocaleString("fr")}</span></div>)}
+          </div>
+        )} />
+      <AvailabilityModal product={detail} locale={locale} onClose={() => setDetail(null)} />
     </div>
   )
 }

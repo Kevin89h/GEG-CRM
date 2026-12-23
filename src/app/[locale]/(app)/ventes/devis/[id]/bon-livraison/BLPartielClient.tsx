@@ -58,7 +58,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
 
   const handleSubmit = async () => {
     if (!warehouseId) {
-      setError("Sélectionnez un entrepôt")
+      setError("Sélectionnez un dépôt")
       return
     }
 
@@ -125,7 +125,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
 
       {/* Warehouse selector */}
       <div className="mb-6">
-        <label className="block text-sm font-medium mb-1.5">Entrepôt de sortie</label>
+        <label className="block text-sm font-medium mb-1.5">Dépôt de sortie</label>
         <select
           value={warehouseId}
           onChange={e => setWarehouseId(e.target.value)}

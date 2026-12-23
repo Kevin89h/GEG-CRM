@@ -126,6 +126,9 @@ export const API_RULES: ApiRule[] = [
   // Stock, produits
   rule("stock/mouvement", "*", "stock.mouvement_manuel"),
   // Chantier stock (03/12/2026) : chaque action est contrôlée par la route PUIS par la base (droit précis, valideur distinct)
+  rule("stock/operations/piece", ["POST"], "stock.retour_saisir"),
+  rule("stock/operations/piece", ["GET"], "stock.voir"),
+  rule("stock/disponibilite/detail", ["GET"], "stock.voir", "produits.voir"),
   rule("stock/operations", "*", "stock.voir", "devis.confirmer", "factures.emettre"),
   rule(`stock/documents/${ID}/justificatif`, "*", "stock.voir", "livraisons.confirmer", "achats.receptionner"),
   rule(`stock/documents/${ID}/pdf`, ["GET"], "stock.voir", "livraisons.confirmer", "achats.receptionner"),

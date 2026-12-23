@@ -1,1014 +1,266 @@
 "use client"
 
-import { useState, useRef } from "react"
-import { useRouter } from "next/navigation"
+import { useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import {
-  ArrowLeft, Package, TrendingUp, TrendingDown, Warehouse,
-  Edit2, Save, X, ChevronRight, BarChart3, ShoppingCart, ShoppingBag,
-  FileText, Shield, Upload, Trash2, Download, Lock, Eye, AlertTriangle, SlidersHorizontal,
-} from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useRouter } from "next/navigation"
+import { ChevronRight, ClipboardList, Download, FileText, Lock, Package, Pencil, Save, SlidersHorizontal, Trash2, Upload } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
-import { formatCurrency, formatNumber, formatDate } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/Button"
+import { Modal } from "@/components/ui/Modal"
+import { dateFr } from "@/components/ui/DataTable"
 import { usePerms } from "@/components/PermissionsProvider"
+import { AvailabilityBreakdown, AvailabilityCards } from "@/components/stock/Availability"
+import { stockOp } from "@/lib/stock-ops-client"
+import { PACKAGING_OPTIONS, TYPE_LABEL, isGoods } from "@/lib/product-labels"
+import type { AvailabilityDetail } from "@/lib/stock-availability"
+import type { RegistryRow } from "@/lib/stock-registry"
+import type { LastPurchase } from "@/lib/stock-prices"
+import StockCard from "./StockCard"
+import PricesTab, { type Valuation } from "./PricesTab"
 
-interface Product {
-  id: string
-  name: string
-  image_url: string | null
-  product_code: string | null
-  reference: string | null
-  merchant_reference: string | null
-  sku: string | null
-  origin: string | null
-  internal_notes: string | null
-  description: string | null
-  buy_price: number | null
-  buy_price_currency: "GNF" | "USD" | "EUR"
-  sell_price: number | null
-  currency: "GNF" | "USD" | "EUR"
-  is_active: boolean
-  can_be_sold?: boolean
-  can_be_purchased?: boolean
-  product_type?: "consumable" | "service" | "storable" | "discount"
-  /** A4 / M5: brand and packaging of the sheet (closed list), « Autre » validated by a Manager before use */
-  brand?: string | null
-  packaging?: string | null
-  packaging_other?: string | null
-  packaging_status?: "valide" | "a_valider" | null
-  barcode?: string | null
-  tva_vente?: number | null
-  tva_achat?: number | null
-  category: { id: string; name: string; color: string } | null
-  unit: { id: string; name: string; type: string } | null
-  category_id?: string
-  unit_id?: string
+type Ref = { id: string; name: string }
+export interface ProductSheet {
+  id: string; name: string; image_url: string | null; product_code: string | null; reference: string | null; merchant_reference: string | null; sku: string | null; origin: string | null
+  internal_notes: string | null; description: string | null; buy_price: number | null; buy_price_currency: string | null; sell_price: number | null; currency: string; is_active: boolean
+  can_be_sold: boolean | null; can_be_purchased: boolean | null; product_type: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; packaging_status: string | null
+  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; unit: Ref | null
 }
-
-interface ProductDocument {
-  id: string
-  type: "technical_sheet" | "safety_data_sheet" | "other"
-  name: string
-  url: string
-  file_size: number | null
-  created_at: string
+interface Doc { id: string; type: string; name: string; url: string; file_size: number | null; created_at: string }
+export interface ProductProps {
+  product: ProductSheet; availability: AvailabilityDetail; registry: RegistryRow[]; warehouses: { id: string; name: string; kind: string; is_active: boolean }[]; categories: Ref[]; units: Ref[]; documents: Doc[]
+  locale: string; currency: string; canValidatePackaging: boolean; last: LastPurchase | null; valuation: Valuation | null; initialTab: string; initialDepot: string
 }
+type Tab = "general" | "prix" | "stock" | "fiche" | "documents"
+const DOC_TYPES = [{ value: "technical_sheet", label: "Fiche technique" }, { value: "safety_data_sheet", label: "Fiche de données de sécurité" }, { value: "other", label: "Autre document" }]
+const input = "w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+const DEFAULT_THRESHOLD = 20   // AR-14
 
-interface StockLevel {
-  quantity: number
-  warehouse: { id: string; name: string } | null
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return <div><p className="text-xs font-semibold text-gray-600 mb-1">{label}</p><div className="text-sm text-gray-900">{children}</div>{hint && <p className="text-xs text-gray-500 mt-0.5">{hint}</p>}</div>
 }
+const Missing = ({ f }: { f?: boolean }) => <span className="text-gray-400">{f ? "Non renseignée" : "Non renseigné"}</span>
 
-interface Move {
-  id: string
-  type: string
-  quantity: number
-  date: string
-  reference: string | null
-  from_warehouse_id: string | null
-  to_warehouse_id: string | null
-}
+const toForm = (p: ProductSheet) => ({
+  name: p.name, reference: p.reference ?? "", merchant_reference: p.merchant_reference ?? "", sku: p.sku ?? "", origin: p.origin ?? "", internal_notes: p.internal_notes ?? "", description: p.description ?? "",
+  category_id: p.category?.id ?? "", unit_id: p.unit?.id ?? "", product_type: p.product_type ?? "storable", brand: p.brand ?? "", packaging: p.packaging ?? "", packaging_other: p.packaging_other ?? "",
+  can_be_sold: p.can_be_sold ?? true, can_be_purchased: p.can_be_purchased ?? true, sell_price: String(p.sell_price ?? ""), currency: p.currency, buy_price: String(p.buy_price ?? ""), buy_price_currency: p.buy_price_currency ?? p.currency,
+  tva_vente: String(p.tva_vente ?? ""), tva_achat: String(p.tva_achat ?? ""), barcode: p.barcode ?? "",
+})
 
-interface Props {
-  product: Product
-  stockLevels: StockLevel[]
-  moves: Move[]
-  documents: ProductDocument[]
-  totalStock: number
-  incoming: number
-  outgoing: number
-  categories: { id: string; name: string; color: string }[]
-  units: { id: string; name: string; type: string }[]
-  warehouses: { id: string; name: string }[]
-  locale: string
-  isAdmin: boolean
-  /** M5: Manager or Admin, may validate a packaging « Autre » */
-  canValidatePackaging?: boolean
-  /** AR-6: CUMP valuation (only sent to holders of "stock.valeur"). null unit cost = stock not valued yet, never 0 */
-  valuation?: { quantity: number; quantityValued: number; unitCost: number | null; currency: string } | null
-}
-
-type Tab = "general" | "interne" | "prix" | "inventaire" | "documents" | "mouvements"
-
-function formatFileSize(bytes: number | null): string {
-  if (!bytes) return ""
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-export default function ProductDetailClient({
-  valuation,
-  product: initial, stockLevels, moves, documents: initialDocs,
-  totalStock, incoming, outgoing,
-  categories, units, warehouses, locale, isAdmin, canValidatePackaging = false,
-}: Props) {
-  const t = useTranslations("produits")
+export default function ProductDetailClient(props: ProductProps) {
+  const { availability, registry, warehouses, categories, units, locale, currency, canValidatePackaging, last, valuation, initialDepot } = props
   const router = useRouter()
-  // Display only (D2): isAdmin = "produits.gerer" (edit, image, documents); purchase price, SKU and internal
-  // notes need "produits.prix_achat" (E5: "reference" is commercial and visible to everyone), the stock
-  // value "stock.valeur", the deletion "suppression"
+  // Display only (D2): every action is checked again by the API
   const { can } = usePerms()
-  const seeBuyPrice = can("produits.prix_achat")
-  const seeStockValue = can("stock.valeur")
-  const canDelete = can("suppression")
-  const [product, setProduct] = useState(initial)
+  const manage = can("produits.gerer"), seeBuy = can("produits.prix_achat"), canDelete = can("suppression")
+  const [product, setProduct] = useState(props.product)
+  const [documents, setDocuments] = useState(props.documents)
+  const [form, setForm] = useState(() => toForm(props.product))
   const [editing, setEditing] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [tab, setTab] = useState<Tab>("general")
-  const [documents, setDocuments] = useState<ProductDocument[]>(initialDocs)
-  const [uploading, setUploading] = useState(false)
-  const [uploadType, setUploadType] = useState<"technical_sheet" | "safety_data_sheet" | "other">("technical_sheet")
-  const [uploadingImage, setUploadingImage] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const imageInputRef = useRef<HTMLInputElement>(null)
+  const [docType, setDocType] = useState("technical_sheet")
+  const [min, setMin] = useState(product.min_stock == null ? "" : String(product.min_stock))
+  const [alert, setAlert] = useState(product.min_stock_alert !== false)
+  const fileRef = useRef<HTMLInputElement>(null), imageRef = useRef<HTMLInputElement>(null)
+  const goods = isGoods(product.product_type)
+  const packaging = product.packaging === "Autre" ? product.packaging_other : product.packaging
+  const tabs = ([["general", "Général"], ["prix", valuation ? "Prix et valorisation" : "Prix"], ...(goods ? [["stock", "Stock"], ["fiche", "Fiche de stock"]] : []), ["documents", documents.length ? `Documents (${documents.length})` : "Documents"]]) as [Tab, string][]
+  const [tab, setTab] = useState<Tab>((tabs.find(t => t[0] === props.initialTab)?.[0]) ?? "general")
+  const open = (t: Tab) => { setTab(t); window.history.replaceState(null, "", `?onglet=${t}`) }
+  const f = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm(x => ({ ...x, [k]: v }))
 
-  const PRODUCT_TYPES = [
-    { value: "consumable", label: t("typeConsommable") },
-    { value: "storable", label: t("typeStockable") },
-    { value: "service", label: t("typeService") },
-    { value: "discount", label: "Remise (jamais de stock, montant négatif autorisé)" },
-  ]
-  const PACKAGING_OPTIONS = ["1 L", "4 L", "5 L", "20 L", "200 L", "208 L", "Autre"]
-
-  const DOC_TYPES = [
-    { value: "technical_sheet", label: t("docFicheTechnique"), icon: FileText, color: "text-blue-600", bg: "bg-blue-50" },
-    { value: "safety_data_sheet", label: t("docFicheSDS"), icon: Shield, color: "text-red-600", bg: "bg-red-50" },
-    { value: "other", label: t("docAutre"), icon: FileText, color: "text-gray-600", bg: "bg-gray-50" },
-  ]
-
-  const [form, setForm] = useState({
-    name: initial.name,
-    reference: initial.reference ?? "",
-    merchant_reference: initial.merchant_reference ?? "",
-    sku: initial.sku ?? "",
-    origin: initial.origin ?? "",
-    internal_notes: initial.internal_notes ?? "",
-    description: initial.description ?? "",
-    category_id: initial.category?.id ?? "",
-    unit_id: initial.unit?.id ?? "",
-    product_type: initial.product_type ?? "consumable",
-    brand: initial.brand ?? "",
-    packaging: initial.packaging ?? "",
-    packaging_other: initial.packaging_other ?? "",
-    can_be_sold: initial.can_be_sold ?? true,
-    can_be_purchased: initial.can_be_purchased ?? true,
-    sell_price: String(initial.sell_price ?? ""),
-    currency: initial.currency,
-    buy_price: String(initial.buy_price ?? ""),
-    buy_price_currency: initial.buy_price_currency,
-    tva_vente: String(initial.tva_vente ?? 18),
-    tva_achat: String(initial.tva_achat ?? 18),
-    barcode: initial.barcode ?? "",
-  })
-
-  function setF(key: string, val: string | boolean) {
-    setForm(f => ({ ...f, [key]: val }))
+  async function patch(body: Record<string, unknown>, message: string) {
+    setBusy(true); setError(null); setDone(null)
+    try {
+      const res = await fetch(`/api/stock/produits/${product.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) { setError(json.error ?? `Erreur ${res.status} : rien n'a été enregistré`); return null }
+      setDone(message)
+      return json
+    } catch { setError("Connexion impossible : rien n'a été enregistré"); return null } finally { setBusy(false) }
   }
-
-  function resetForm(p: Product) {
-    setForm({
-      name: p.name,
-      reference: p.reference ?? "",
-      merchant_reference: p.merchant_reference ?? "",
-      sku: p.sku ?? "",
-      origin: p.origin ?? "",
-      internal_notes: p.internal_notes ?? "",
-      description: p.description ?? "",
-      category_id: p.category?.id ?? "",
-      unit_id: p.unit?.id ?? "",
-      product_type: p.product_type ?? "consumable",
-      brand: p.brand ?? "",
-      packaging: p.packaging ?? "",
-      packaging_other: p.packaging_other ?? "",
-      can_be_sold: p.can_be_sold ?? true,
-      can_be_purchased: p.can_be_purchased ?? true,
-      sell_price: String(p.sell_price ?? ""),
-      currency: p.currency,
-      buy_price: String(p.buy_price ?? ""),
-      buy_price_currency: p.buy_price_currency,
-      tva_vente: String(p.tva_vente ?? 18),
-      tva_achat: String(p.tva_achat ?? 18),
-      barcode: p.barcode ?? "",
-    })
-  }
-
-  const [saveError, setSaveError] = useState<string | null>(null)
-
-  async function validatePackaging() {
-    setSaveError(null)
-    const res = await fetch(`/api/stock/produits/${product.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ validate_packaging: true }) })
-    const json = await res.json().catch(() => ({}))
-    if (!res.ok) { setSaveError(json.error ?? "Validation impossible"); return }
-    setProduct(p => ({ ...p, packaging_status: "valide" }))
-  }
-
   async function save() {
-    setSaving(true)
-    setSaveError(null)
-    const updateData: Record<string, unknown> = {
-      name: form.name,
-      merchant_reference: form.merchant_reference || null,
-      description: form.description || null,
-      category_id: form.category_id || null,
-      unit_id: form.unit_id || null,
-      product_type: form.product_type,
-      brand: form.brand.trim() || null,
-      // A4: packaging sent only when it was changed (an older sheet without packaging stays editable for other fields)
-      ...(form.packaging !== (product.packaging ?? "") || form.packaging_other !== (product.packaging_other ?? "")
-        ? { packaging: form.packaging || null, packaging_other: form.packaging === "Autre" ? form.packaging_other.trim() || null : null }
-        : {}),
-      can_be_sold: form.can_be_sold,
-      can_be_purchased: form.can_be_purchased,
-      sell_price: form.sell_price ? parseFloat(form.sell_price) : null,
-      currency: form.currency,
-      tva_vente: form.tva_vente ? parseFloat(form.tva_vente) : null,
-      tva_achat: form.tva_achat ? parseFloat(form.tva_achat) : null,
-      barcode: form.barcode || null,
-    }
-    // "reference" is a commercial reference (printed on quotes and invoices): sent whenever the user can edit
-    if (isAdmin) {
-      updateData.reference = form.reference || null
-    }
-    // Purchase price and internal references: only sent when the user can see them (hidden fields are
-    // blanked by the page, sending them back would erase the stored values)
-    if (seeBuyPrice) {
-      updateData.buy_price = form.buy_price ? parseFloat(form.buy_price) : null
-      updateData.buy_price_currency = form.buy_price_currency
-    }
-    if (isAdmin && seeBuyPrice) {
-      updateData.sku = form.sku || null
-      updateData.origin = form.origin || null
-      updateData.internal_notes = form.internal_notes || null
-    }
-    const res = await fetch(`/api/stock/produits/${product.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updateData),
-    })
-    const json = await res.json()
-    if (res.ok && json) {
-      setProduct(json as Product)
-      setEditing(false)
-    } else {
-      setSaveError(json.error ?? "Erreur lors de la sauvegarde")
-    }
-    setSaving(false)
+    const n = (v: string) => (v === "" ? null : Number(v))
+    const json = await patch({
+      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description || null, category_id: form.category_id || null, unit_id: form.unit_id || null,
+      product_type: form.product_type, brand: form.brand.trim() || null, can_be_sold: form.can_be_sold, can_be_purchased: form.can_be_purchased, sell_price: n(form.sell_price), currency: form.currency, barcode: form.barcode || null,
+      tva_vente: n(form.tva_vente), tva_achat: n(form.tva_achat),
+      // A4: packaging sent only when changed (an older sheet without packaging stays editable)
+      ...(form.packaging !== (product.packaging ?? "") || form.packaging_other !== (product.packaging_other ?? "") ? { packaging: form.packaging || null, packaging_other: form.packaging === "Autre" ? form.packaging_other.trim() || null : null } : {}),
+      // hidden fields are never sent back: they would erase the stored values
+      ...(seeBuy ? { buy_price: n(form.buy_price), buy_price_currency: form.buy_price_currency, sku: form.sku || null, origin: form.origin || null, internal_notes: form.internal_notes || null } : {}),
+    }, "Fiche enregistrée.")
+    if (json) { setProduct(p => ({ ...p, ...json })); setForm(toForm({ ...product, ...json })); setEditing(false); router.refresh() }
   }
-
-  async function uploadDocument(file: File) {
-    setUploading(true)
+  async function saveThreshold() {
+    setBusy(true); setError(null); setDone(null)
+    const r = await stockOp("seuil.modifier", { product_id: product.id, min_stock: min, alert })
+    setBusy(false)
+    if (r.ok) { setDone("Seuil enregistré."); router.refresh() } else setError(r.error)
+  }
+  async function store(file: File, path: string, upsert: boolean) {
+    const bucket = createClient().storage.from("product-documents")
+    const { error: e } = await bucket.upload(path, file, { upsert })
+    if (e) throw new Error(e.message)
+    return bucket.getPublicUrl(path).data.publicUrl
+  }
+  async function addDocument(file: File) {
+    setBusy(true); setError(null); setDone(null)
     try {
-      const supabase = createClient()
-      const path = `${product.id}/${Date.now()}-${file.name}`
-      const { error: storageError } = await supabase.storage
-        .from("product-documents")
-        .upload(path, file, { upsert: false })
-      if (storageError) throw storageError
-
-      const { data: urlData } = supabase.storage.from("product-documents").getPublicUrl(path)
-      const docRes = await fetch(`/api/stock/produits/${product.id}/documents`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: uploadType,
-          name: file.name,
-          url: urlData.publicUrl,
-          file_size: file.size,
-        }),
-      })
-      const doc = await docRes.json()
-      if (docRes.ok && doc) {
-        setDocuments(prev => [doc as ProductDocument, ...prev])
-      }
-    } finally {
-      setUploading(false)
-      if (fileInputRef.current) fileInputRef.current.value = ""
-    }
+      const url = await store(file, `${product.id}/${Date.now()}-${file.name.normalize("NFD").replace(/[^\w.-]+/g, "_")}`, false)
+      const res = await fetch(`/api/stock/produits/${product.id}/documents`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: docType, name: file.name, url, file_size: file.size }) })
+      const doc = await res.json()
+      if (!res.ok) throw new Error(doc.error)
+      setDocuments(d => [doc as Doc, ...d]); setDone("Document ajouté.")
+    } catch (e) { setError(`Document non ajouté : ${e instanceof Error ? e.message : "erreur"}`) } finally { setBusy(false); if (fileRef.current) fileRef.current.value = "" }
   }
-
-  async function uploadImage(file: File) {
-    setUploadingImage(true)
+  async function addImage(file: File) {
+    setBusy(true); setError(null)
     try {
-      const supabase = createClient()
-      const ext = file.name.split(".").pop() ?? "jpg"
-      const path = `${product.id}/image.${ext}`
-      const { error: storageError } = await supabase.storage
-        .from("product-documents")
-        .upload(path, file, { upsert: true })
-      if (storageError) throw storageError
-      const { data: urlData } = supabase.storage.from("product-documents").getPublicUrl(path)
-      const res = await fetch(`/api/stock/produits/${product.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image_url: urlData.publicUrl }),
-      })
-      if (res.ok) {
-        setProduct(p => ({ ...p, image_url: urlData.publicUrl }))
-      }
-    } finally {
-      setUploadingImage(false)
-      if (imageInputRef.current) imageInputRef.current.value = ""
-    }
+      const url = await store(file, `${product.id}/image.${file.name.split(".").pop() ?? "jpg"}`, true)
+      if (await patch({ image_url: url }, "Photo enregistrée.")) setProduct(p => ({ ...p, image_url: url }))
+    } catch (e) { setError(`Photo non enregistrée : ${e instanceof Error ? e.message : "erreur"}`) } finally { setBusy(false) }
   }
-
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-
-  async function deleteProduct() {
-    setDeleting(true)
-    setDeleteError(null)
+  async function removeDocument(doc: Doc) {
+    if (!window.confirm(`Supprimer définitivement « ${doc.name} » ?`)) return
+    const res = await fetch(`/api/stock/produits/${product.id}/documents/${doc.id}`, { method: "DELETE" })
+    if (res.ok) setDocuments(d => d.filter(x => x.id !== doc.id)); else setError("Document non supprimé")
+  }
+  async function removeProduct() {
+    setBusy(true); setError(null)
     const res = await fetch(`/api/stock/produits/${product.id}`, { method: "DELETE" })
-    if (res.ok) {
-      router.push(`/${locale}/stock/produits`)
-    } else {
-      const json = await res.json()
-      setDeleteError(json.error ?? "Erreur lors de la suppression")
-      setDeleting(false)
-      setConfirmDelete(false)
-    }
+    if (res.ok) return router.push(`/${locale}/stock/produits`)
+    const json = await res.json().catch(() => ({}))
+    setError(/foreign key|violates/.test(json.error ?? "") ? "Cette fiche est utilisée par des documents ou des mouvements : elle ne peut pas être supprimée." : json.error ?? "Suppression impossible")
+    setBusy(false); setConfirmDelete(false)
   }
 
-  async function deleteDocument(docId: string) {
-    const res = await fetch(`/api/stock/produits/${product.id}/documents/${docId}`, { method: "DELETE" })
-    if (res.ok) {
-      setDocuments(prev => prev.filter(d => d.id !== docId))
-    }
-  }
-
-  // AR-6: the stock value is the CUMP of the VALUED quantity; stock without a justified cost is shown as "Non valorisé",
-  // never as 0 and never estimated from the catalogue buy price
-  const stockValueLabel = !valuation ? null
-    : valuation.unitCost == null ? "Non valorisé"
-    : formatCurrency(valuation.unitCost * valuation.quantityValued, valuation.currency)
-      + (valuation.quantityValued < valuation.quantity ? ` (${valuation.quantity - valuation.quantityValued} non valorisé(s))` : "")
-  const forecast = totalStock + incoming - outgoing
-
-  const TABS: { key: Tab; label: string; adminOnly?: boolean }[] = [
-    { key: "general", label: t("tabGeneral") },
-    { key: "interne", label: t("tabRefInterne"), adminOnly: true },
-    { key: "prix", label: t("tabPrix") },
-    { key: "inventaire", label: t("tabInventaire") },
-    { key: "documents", label: documents.length > 0 ? `${t("tabDocuments")} (${documents.length})` : t("tabDocuments") },
-    { key: "mouvements", label: t("tabMouvements") },
-  ]
-
-  // Internal references tab: "produits.prix_achat" (read-only unless the user can also edit the product)
-  const visibleTabs = TABS.filter(t => !t.adminOnly || seeBuyPrice)
-
-  const inputCls = "w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+  const text = (k: "reference" | "merchant_reference" | "brand" | "barcode" | "sku" | "origin", feminine = false, placeholder = "") =>
+    editing ? <input className={input} value={form[k]} placeholder={placeholder} onChange={e => f(k, e.target.value)} /> : product[k] || <Missing f={feminine} />
+  const money = (k: "sell_price" | "buy_price", c: "currency" | "buy_price_currency") => <span className="flex gap-2"><input type="number" min="0" step="any" className={input} value={form[k]} onChange={e => f(k, e.target.value)} /><select aria-label="Devise" className={`${input} !w-24`} value={form[c]} onChange={e => f(c, e.target.value)}>{["GNF", "USD", "EUR"].map(x => <option key={x}>{x}</option>)}</select></span>
+  const link = "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
+  const threshold = product.min_stock ?? DEFAULT_THRESHOLD, low = goods && availability.totals.physique < threshold && product.min_stock_alert !== false
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Top bar */}
-      <div className="bg-white border-b border-gray-200 px-4 md:px-6 py-3 flex items-center gap-3 md:gap-4">
-        <Link href={`/${locale}/stock/produits`} className="text-gray-400 hover:text-gray-600 transition">
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
-        <div className="flex items-center gap-2 text-sm text-gray-500 min-w-0">
-          <span className="hidden sm:inline">{t("breadcrumbProduits")}</span>
-          <ChevronRight className="w-3 h-3 hidden sm:inline" />
-          <span className="text-gray-800 font-medium truncate">{product.name}</span>
+    <div className="space-y-4">
+      <nav className="flex items-center gap-1.5 text-sm text-gray-500"><Link href={`/${locale}/stock/produits`} className="hover:text-blue-700">Catalogue</Link><ChevronRight className="w-3.5 h-3.5" /><span className="text-gray-800">{product.product_code ?? "Produit"}</span></nav>
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="relative w-16 h-16 rounded-xl bg-blue-50 border border-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {product.image_url ? <img src={product.image_url} alt="" className="w-full h-full object-cover" /> : <Package className="w-7 h-7 text-blue-400" />}
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          {editing ? (
-            <>
-              <Button variant="secondary" onClick={() => { setEditing(false); resetForm(product) }}>
-                <X className="w-4 h-4" /> <span className="hidden sm:inline">{t("btnAnnuler")}</span>
-              </Button>
-              <Button onClick={save} disabled={saving}>
-                <Save className="w-4 h-4" /> {saving ? "…" : <span className="hidden sm:inline">{t("btnEnregistrer")}</span>}
-              </Button>
-            </>
-          ) : (isAdmin || canDelete) && (
-            <>
-              {canDelete && (
-              <button onClick={() => setConfirmDelete(true)}
-                className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition">
-                <Trash2 className="w-4 h-4" />
-              </button>
-              )}
-              {isAdmin && (
-              <Button variant="secondary" onClick={() => setEditing(true)}>
-                <Edit2 className="w-4 h-4" /> <span className="hidden sm:inline">{t("btnModifier")}</span>
-              </Button>
-              )}
-            </>
-          )}
+        <div className="flex-1 min-w-[260px]">
+          {editing ? <input aria-label="Désignation" className={`${input} text-lg font-bold`} value={form.name} onChange={e => f("name", e.target.value)} /> : <h1 className="text-2xl font-bold text-gray-900">{product.name}</h1>}
+          <p className="text-sm text-gray-600 mt-0.5">{[product.product_code, product.brand, packaging, (TYPE_LABEL[product.product_type ?? "storable"] ?? "").replace(/ \(.*/, ""), product.is_active ? null : "Fiche inactive"].filter(Boolean).join(" · ")}</p>
+          {manage && <><button type="button" className="text-xs text-blue-700 hover:underline mt-1" disabled={busy} onClick={() => imageRef.current?.click()}>{product.image_url ? "Changer la photo" : "Ajouter une photo"}</button>
+            <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={e => { if (e.target.files?.[0]) addImage(e.target.files[0]) }} /></>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {editing ? <><Button variant="secondary" onClick={() => { setForm(toForm(product)); setEditing(false); setError(null) }}>Annuler les modifications</Button><Button disabled={busy || !form.name.trim()} onClick={save}><Save className="w-4 h-4" /> {busy ? "Enregistrement…" : "Enregistrer"}</Button></> : <>
+            {goods && (can("stock.inventaire") || can("stock.inventaire_valider")) && <Link className={link} href={`/${locale}/stock/inventaire`}><ClipboardList className="w-4 h-4" /> Consulter les inventaires</Link>}
+            {manage && <Button onClick={() => { setDone(null); setError(null); setEditing(true); if (tab !== "prix") open("general") }}><Pencil className="w-4 h-4" /> Modifier la fiche</Button>}
+          </>}
         </div>
       </div>
+      {error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">{error}</p>}
+      {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">{done}</p>}
 
-      <div className="max-w-5xl mx-auto px-4 md:px-6 py-4 md:py-6">
-        {/* Product header */}
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm mb-4">
-          <div className="px-4 md:px-6 pt-5 pb-4 border-b border-gray-100">
-            <div className="flex items-start gap-3 md:gap-4">
-              <div className="relative group flex-shrink-0">
-                <div className="w-16 h-16 md:w-20 md:h-20 rounded-xl bg-blue-50 flex items-center justify-center overflow-hidden border border-gray-100">
-                  {product.image_url
-                    ? <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
-                    : <Package className="w-6 h-6 md:w-8 md:h-8 text-blue-400" />
-                  }
-                </div>
-                {isAdmin && (
-                <button
-                  onClick={() => imageInputRef.current?.click()}
-                  disabled={uploadingImage}
-                  className="absolute inset-0 rounded-xl bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center"
-                >
-                  <Upload className="w-5 h-5 text-white" />
-                </button>
-                )}
-                <input ref={imageInputRef} type="file" accept="image/*" className="hidden"
-                  onChange={e => { if (e.target.files?.[0]) uploadImage(e.target.files[0]) }}
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                {editing ? (
-                  <input
-                    value={form.name}
-                    onChange={e => setF("name", e.target.value)}
-                    className="text-xl md:text-2xl font-bold text-gray-900 w-full border-b-2 border-blue-500 outline-none bg-transparent pb-1"
-                  />
-                ) : (
-                  <h1 className="text-xl md:text-2xl font-bold text-gray-900">{product.name}</h1>
-                )}
-                {/* References row */}
-                <div className="flex flex-wrap items-center gap-3 mt-1.5">
-                  {product.product_code && (
-                    <span className="text-xs text-blue-800 font-mono font-bold bg-blue-100 px-2 py-0.5 rounded border border-blue-200">
-                      {product.product_code}
-                    </span>
-                  )}
-                  {/* Commercial reference (printed on quotes and invoices): visible to everyone */}
-                  {(editing ? form.reference : product.reference) && (
-                    <span className="text-xs text-gray-700 font-mono bg-gray-100 px-2 py-0.5 rounded">
-                      Réf. {editing ? form.reference : product.reference}
-                    </span>
-                  )}
-                  {(editing ? form.merchant_reference : product.merchant_reference) && (
-                    <span className="text-xs text-gray-500 font-mono bg-gray-100 px-2 py-0.5 rounded">
-                      <Eye className="w-3 h-3 inline mr-1 text-gray-400" />
-                      {editing ? form.merchant_reference : product.merchant_reference}
-                    </span>
-                  )}
-                  {seeBuyPrice && (editing ? form.sku : product.sku) && (
-                    <span className="text-xs text-blue-700 font-mono bg-blue-50 px-2 py-0.5 rounded">
-                      SKU: {editing ? form.sku : product.sku}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-4 md:gap-6 mt-3">
-                  {[
-                    { key: "can_be_sold", label: t("canBeSold"), icon: ShoppingCart },
-                    { key: "can_be_purchased", label: t("canBePurchased"), icon: ShoppingBag },
-                  ].map(({ key, label, icon: Icon }) => (
-                    <label key={key} className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={(editing ? form : product)[key as keyof typeof form] as boolean ?? true}
-                        onChange={e => editing && setF(key, e.target.checked)}
-                        disabled={!editing}
-                        className="w-4 h-4 rounded accent-blue-600"
-                      />
-                      <Icon className="w-3.5 h-3.5 text-gray-400" />
-                      <span className="text-xs md:text-sm text-gray-600">{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+      {goods && <AvailabilityCards values={availability.totals} onOpen={() => open("stock")}
+        extra={valuation ? { label: "Valeur du stock", value: valuation.cump == null ? "Non valorisé" : `${Math.round(valuation.cump * valuation.valued).toLocaleString("fr")} ${currency}`, hint: "Au coût moyen (CUMP)" } : undefined} />}
 
-          {/* Smart buttons */}
-          <div className="flex divide-x divide-gray-100 overflow-x-auto">
-            {[
-              { label: t("statEnStock"), value: formatNumber(totalStock), color: totalStock < 0 ? "text-red-600" : totalStock === 0 ? "text-gray-400" : "text-blue-600", onClick: () => setTab("mouvements") },
-              { label: t("statEntrees"), value: formatNumber(incoming), color: "text-emerald-600", onClick: () => setTab("mouvements") },
-              { label: t("statSorties"), value: formatNumber(outgoing), color: "text-red-500", onClick: () => setTab("mouvements") },
-              { label: t("statPrevu"), value: formatNumber(forecast), color: forecast < 0 ? "text-red-600" : "text-purple-600", onClick: () => setTab("inventaire") },
-              ...(seeStockValue && stockValueLabel ? [{ label: t("statValeurStock"), value: stockValueLabel, color: valuation?.unitCost == null || (valuation && valuation.quantityValued < valuation.quantity) ? "text-amber-700" : "text-gray-700", onClick: undefined }] : []),
-            ].map(({ label, value, color, onClick }) => (
-              <div key={label}
-                className={`flex-1 min-w-[80px] px-3 md:px-6 py-3 text-center ${onClick ? "hover:bg-gray-50 cursor-pointer" : ""} transition`}
-                onClick={onClick}
-              >
-                <div className={`text-base md:text-xl font-bold ${color}`}>{value}</div>
-                <div className="text-xs text-gray-400 mt-0.5">{label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
-          <div className="flex border-b border-gray-100 overflow-x-auto">
-            {visibleTabs.map(t => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className={`px-4 md:px-5 py-3 text-xs md:text-sm font-medium transition border-b-2 -mb-px whitespace-nowrap flex items-center gap-1.5 ${
-                  tab === t.key
-                    ? "border-blue-600 text-blue-600"
-                    : "border-transparent text-gray-500 hover:text-gray-700"
-                }`}
-              >
-                {t.adminOnly && <Lock className="w-3 h-3" />}
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="p-4 md:p-6">
-
-            {/* GÉNÉRAL */}
-            {tab === "general" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelTypeProduit")}</label>
-                  {editing ? (
-                    <div className="flex gap-3 flex-wrap">
-                      {PRODUCT_TYPES.map(pt => (
-                        <label key={pt.value} className="flex items-center gap-1.5 cursor-pointer">
-                          <input type="radio" name="product_type" value={pt.value}
-                            checked={form.product_type === pt.value}
-                            onChange={() => setF("product_type", pt.value)}
-                            className="accent-blue-600" />
-                          <span className="text-sm text-gray-700">{pt.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-gray-800">{PRODUCT_TYPES.find(pt => pt.value === product.product_type)?.label ?? t("typeConsommable")}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                    Marque <span className="ml-1.5 text-xs text-gray-400 normal-case font-normal">(une autre marque = un autre article)</span>
-                  </label>
-                  {editing ? (
-                    <input value={form.brand} onChange={e => setF("brand", e.target.value)} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" placeholder="ex: Total, Shell…" />
-                  ) : (
-                    <p className="text-sm text-gray-800">{product.brand ?? "—"}</p>
-                  )}
-                </div>
-
-                {/* A4 / M5: packaging (closed list) — 20 L and 200 L are two distinct sheets, no conversion */}
-                {["storable", "consumable"].includes((editing ? form.product_type : product.product_type) ?? "consumable") && (
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                    Conditionnement <span className="ml-1.5 text-xs text-gray-400 normal-case font-normal">(un autre conditionnement = une autre fiche)</span>
-                  </label>
-                  {editing ? (
-                    <div className="flex gap-2">
-                      <select value={form.packaging} onChange={e => setF("packaging", e.target.value)} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white" data-testid="packaging-select">
-                        <option value="">— à renseigner —</option>
-                        {PACKAGING_OPTIONS.map(p => <option key={p} value={p}>{p}</option>)}
-                      </select>
-                      {form.packaging === "Autre" && (
-                        <input value={form.packaging_other} onChange={e => setF("packaging_other", e.target.value)} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" placeholder="Précisez (obligatoire)" />
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm text-gray-800">{product.packaging === "Autre" ? `Autre : ${product.packaging_other ?? ""}` : product.packaging ?? "— à renseigner —"}</p>
-                      {product.packaging_status === "a_valider" && (
-                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">À valider par un Manager : fiche inutilisable sur les documents</span>
-                      )}
-                      {product.packaging_status === "a_valider" && canValidatePackaging && (
-                        <button type="button" onClick={validatePackaging} className="text-xs text-blue-600 hover:underline font-medium" data-testid="validate-packaging">Valider ce conditionnement</button>
-                      )}
-                    </div>
-                  )}
-                </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelCategorie")}</label>
-                  {editing ? (
-                    <select value={form.category_id} onChange={e => setF("category_id", e.target.value)} className={inputCls}>
-                      <option value="">{t("optionAucune")}</option>
-                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  ) : (
-                    <p className="text-sm text-gray-800">{product.category?.name ?? "—"}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelUniteMesure")}</label>
-                  {editing ? (
-                    <select value={form.unit_id} onChange={e => setF("unit_id", e.target.value)} className={inputCls}>
-                      <option value="">{t("optionAucune")}</option>
-                      {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                    </select>
-                  ) : (
-                    <p className="text-sm text-gray-800">{product.unit?.name ?? "—"}</p>
-                  )}
-                </div>
-
-                {/* E5: commercial reference, visible to everyone, editable with "produits.gerer" */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                    Référence
-                    <span className="ml-1.5 text-xs text-gray-400 normal-case font-normal">(imprimée sur devis et factures)</span>
-                  </label>
-                  {editing && isAdmin ? (
-                    <input value={form.reference} onChange={e => setF("reference", e.target.value)}
-                      className={inputCls} placeholder="INT-001" />
-                  ) : (
-                    <p className="text-sm font-mono text-gray-800">{product.reference ?? "—"}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                    {t("labelRefMarchande")}
-                    <span className="ml-1.5 text-xs text-gray-400 normal-case font-normal">{t("visibleClients")}</span>
-                  </label>
-                  {editing ? (
-                    <input value={form.merchant_reference} onChange={e => setF("merchant_reference", e.target.value)}
-                      className={inputCls} placeholder="ex: DPL-15W40-208L" />
-                  ) : (
-                    <p className="text-sm font-mono text-gray-800">{product.merchant_reference ?? "—"}</p>
-                  )}
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelDescription")}</label>
-                  {editing ? (
-                    <textarea value={form.description} onChange={e => setF("description", e.target.value)}
-                      rows={3} className={`${inputCls} resize-none`} placeholder={t("placeholderDescription")} />
-                  ) : (
-                    <p className="text-sm text-gray-600">{product.description ?? <span className="text-gray-300 italic">{t("aucuneDescription")}</span>}</p>
-                  )}
-                </div>
-
-                {stockLevels.length > 0 && (
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{t("labelStockParEntrepot")}</label>
-                    <div className="flex gap-3 flex-wrap">
-                      {stockLevels.map((sl, i) => (
-                        <div key={i} className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2">
-                          <Warehouse className="w-4 h-4 text-gray-400" />
-                          <span className="text-sm text-gray-600">{(sl.warehouse as { name: string } | null)?.name ?? "—"}</span>
-                          <span className={`text-sm font-bold ml-2 ${Number(sl.quantity) < 0 ? "text-red-600" : "text-blue-600"}`}>
-                            {formatNumber(Number(sl.quantity))}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* RÉFÉRENCE INTERNE — admin only */}
-            {tab === "interne" && seeBuyPrice && (
-              <div className="space-y-6">
-                <div className="flex items-center gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5">
-                  <Lock className="w-4 h-4 flex-shrink-0" />
-                  {t("adminOnlyNotice")}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelSku")}</label>
-                    {editing ? (
-                      <input value={form.sku} onChange={e => setF("sku", e.target.value)}
-                        className={inputCls} placeholder="ex: OIL-15W40-208-FUT" />
-                    ) : (
-                      <p className="text-sm font-mono text-gray-800">{product.sku ?? "—"}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelPaysOrigine")}</label>
-                    {editing ? (
-                      <input value={form.origin} onChange={e => setF("origin", e.target.value)}
-                        className={inputCls} placeholder={t("placeholderOrigine")} />
-                    ) : (
-                      <p className="text-sm text-gray-800">{product.origin ?? "—"}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelNotesInternes")}</label>
-                  {editing ? (
-                    <textarea value={form.internal_notes} onChange={e => setF("internal_notes", e.target.value)}
-                      rows={4} className={`${inputCls} resize-none`}
-                      placeholder={t("placeholderNotesInternes")} />
-                  ) : (
-                    <p className="text-sm text-gray-600 whitespace-pre-wrap">{product.internal_notes ?? <span className="text-gray-300 italic">{t("aucuneNote")}</span>}</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* PRIX */}
-            {tab === "prix" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelPrixVente")}</label>
-                  {editing ? (
-                    <div className="flex gap-2">
-                      <input type="number" value={form.sell_price} onChange={e => setF("sell_price", e.target.value)}
-                        className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="0" />
-                      <select value={form.currency} onChange={e => setF("currency", e.target.value)}
-                        className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        {["GNF", "USD", "EUR"].map(c => <option key={c}>{c}</option>)}
-                      </select>
-                    </div>
-                  ) : (
-                    <p className="text-sm font-semibold text-gray-900">{product.sell_price ? formatCurrency(product.sell_price, product.currency) : "—"}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelTvaVente")}</label>
-                  {editing ? (
-                    <input type="number" value={form.tva_vente} onChange={e => setF("tva_vente", e.target.value)}
-                      className={inputCls} placeholder="18" />
-                  ) : (
-                    <p className="text-sm text-gray-800">{product.tva_vente ?? 18}%</p>
-                  )}
-                </div>
-
-                {seeBuyPrice && (
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelCoutAchat")}</label>
-                  {editing ? (
-                    <div className="flex gap-2">
-                      <input type="number" value={form.buy_price} onChange={e => setF("buy_price", e.target.value)}
-                        className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="0" />
-                      <select value={form.buy_price_currency} onChange={e => setF("buy_price_currency", e.target.value)}
-                        className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        {["GNF", "USD", "EUR"].map(c => <option key={c}>{c}</option>)}
-                      </select>
-                    </div>
-                  ) : (
-                    <p className="text-sm font-semibold text-gray-900">{product.buy_price ? formatCurrency(product.buy_price, product.buy_price_currency) : "—"}</p>
-                  )}
-                </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelTvaAchat")}</label>
-                  {editing ? (
-                    <input type="number" value={form.tva_achat} onChange={e => setF("tva_achat", e.target.value)}
-                      className={inputCls} placeholder="18" />
-                  ) : (
-                    <p className="text-sm text-gray-800">{product.tva_achat ?? 18}%</p>
-                  )}
-                </div>
-
-                {seeBuyPrice && product.sell_price && product.buy_price && (
-                  <div className="sm:col-span-2 bg-blue-50 rounded-xl p-4 flex flex-wrap gap-8">
-                    <div>
-                      <p className="text-xs text-blue-600 font-semibold uppercase tracking-wide mb-1">{t("margeBrute")}</p>
-                      <p className="text-lg font-bold text-blue-700">{formatCurrency(product.sell_price - product.buy_price, product.currency)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-blue-600 font-semibold uppercase tracking-wide mb-1">{t("tauxMarge")}</p>
-                      <p className="text-lg font-bold text-blue-700">{((product.sell_price - product.buy_price) / product.buy_price * 100).toFixed(1)}%</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* INVENTAIRE */}
-            {tab === "inventaire" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelCodeBarres")}</label>
-                  {editing ? (
-                    <input value={form.barcode} onChange={e => setF("barcode", e.target.value)}
-                      className={inputCls} placeholder="5901234123457" />
-                  ) : (
-                    <p className="text-sm font-mono text-gray-800">{product.barcode ?? "—"}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("labelQuantiteDisponible")}</label>
-                  <p className={`text-2xl font-bold ${totalStock < 0 ? "text-red-600" : totalStock === 0 ? "text-gray-400" : "text-blue-600"}`}>
-                    {formatNumber(totalStock)} <span className="text-sm font-normal text-gray-500">{initial.unit?.name ?? t("defaultUnit")}</span>
-                  </p>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">{t("labelPrevisionStock")}</label>
-                  <div className="bg-gray-50 rounded-xl border border-gray-200 p-4">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Warehouse className="w-4 h-4 text-gray-400" />
-                      <span className="text-sm font-medium text-gray-600">{warehouses[0]?.name ?? t("entrepotPrincipal")}</span>
-                    </div>
-                    <div className="flex items-center gap-2 md:gap-4 text-center overflow-x-auto">
-                      {[
-                        { label: t("prevDisponible"), value: formatNumber(totalStock), color: "text-blue-600" },
-                        { label: "+", value: null, color: "text-gray-300" },
-                        { label: t("prevEntrant"), value: formatNumber(incoming), color: "text-emerald-600" },
-                        { label: "−", value: null, color: "text-gray-300" },
-                        { label: t("prevSortant"), value: formatNumber(outgoing), color: "text-red-500" },
-                        { label: "=", value: null, color: "text-gray-300" },
-                        { label: t("prevPrevu"), value: formatNumber(forecast), color: forecast < 0 ? "text-red-600" : "text-purple-600" },
-                      ].map(({ label, value, color }, i) => value !== null ? (
-                        <div key={i} className="flex-1 min-w-[60px]">
-                          <p className={`text-xl font-bold ${color}`}>{value}</p>
-                          <p className="text-xs text-gray-500 mt-1">{label}</p>
-                        </div>
-                      ) : (
-                        <div key={i} className={`text-xl font-light ${color}`}>{label}</div>
-                      ))}
-                    </div>
-                    {forecast < 0 && (
-                      <div className="mt-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-600 font-medium">
-                        {t("alerteStockInsuffisant")}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* DOCUMENTS */}
-            {tab === "documents" && (
-              <div className="space-y-6">
-                {/* Upload zone */}
-                {isAdmin && (
-                  <div className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center">
-                    <Upload className="w-8 h-8 text-gray-300 mx-auto mb-3" />
-                    <p className="text-sm font-medium text-gray-600 mb-3">{t("ajouterDocument")}</p>
-                    <div className="flex justify-center gap-2 mb-4 flex-wrap">
-                      {DOC_TYPES.map(dt => (
-                        <button key={dt.value}
-                          onClick={() => setUploadType(dt.value as typeof uploadType)}
-                          className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition ${
-                            uploadType === dt.value
-                              ? "bg-blue-600 text-white border-blue-600"
-                              : "bg-white text-gray-600 border-gray-200 hover:border-blue-300"
-                          }`}>
-                          {dt.label}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg"
-                      className="hidden"
-                      onChange={e => { if (e.target.files?.[0]) uploadDocument(e.target.files[0]) }}
-                    />
-                    <Button variant="secondary" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
-                      <Upload className="w-4 h-4" />
-                      {uploading ? t("envoiEnCours") : t("choisirFichier")}
-                    </Button>
-                    <p className="text-xs text-gray-400 mt-2">{t("uploadHint")}</p>
-                  </div>
-                )}
-
-                {/* Documents by type */}
-                {DOC_TYPES.map(dt => {
-                  const docs = documents.filter(d => d.type === dt.value)
-                  if (docs.length === 0 && !isAdmin) return null
-                  return (
-                    <div key={dt.value}>
-                      <div className="flex items-center gap-2 mb-3">
-                        <div className={`w-7 h-7 rounded-lg ${dt.bg} flex items-center justify-center`}>
-                          <dt.icon className={`w-4 h-4 ${dt.color}`} />
-                        </div>
-                        <h3 className="text-sm font-semibold text-gray-700">{dt.label}</h3>
-                        <span className="text-xs text-gray-400">({docs.length})</span>
-                      </div>
-                      {docs.length === 0 ? (
-                        <p className="text-sm text-gray-400 italic pl-9">{t("aucunDocument")}</p>
-                      ) : (
-                        <div className="space-y-2 pl-9">
-                          {docs.map(doc => (
-                            <div key={doc.id} className="flex items-center gap-3 bg-gray-50 rounded-lg px-4 py-3 group">
-                              <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-gray-800 truncate">{doc.name}</p>
-                                <p className="text-xs text-gray-400">
-                                  {formatFileSize(doc.file_size)} · {formatDate(doc.created_at, locale)}
-                                </p>
-                              </div>
-                              <a href={doc.url} target="_blank" rel="noopener noreferrer"
-                                className="text-gray-400 hover:text-blue-600 transition p-1">
-                                <Download className="w-4 h-4" />
-                              </a>
-                              {isAdmin && (
-                                <button onClick={() => deleteDocument(doc.id)}
-                                  className="text-gray-300 hover:text-red-500 transition p-1 opacity-0 group-hover:opacity-100">
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-
-                {documents.length === 0 && !isAdmin && (
-                  <div className="text-center py-12 text-gray-400">
-                    <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                    <p>{t("aucunDocumentDisponible")}</p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* MOUVEMENTS */}
-            {tab === "mouvements" && (
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <p className="text-sm text-gray-500">{moves.length} {t("mouvementCount", { count: moves.length })}</p>
-                  <Link
-                    href={`/${locale}/stock/mouvements/nouveau?type=adjustment&product=${product.id}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    Ajuster le stock
-                  </Link>
-                </div>
-                {moves.length === 0 ? (
-                  <div className="text-center py-12 text-gray-400">
-                    <BarChart3 className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                    <p>{t("aucunMouvement")}</p>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    {moves.map(m => (
-                      <div key={m.id} className="flex items-center gap-3 md:gap-4 px-3 md:px-4 py-3 rounded-lg hover:bg-gray-50 border border-transparent hover:border-gray-100 transition">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                          m.type === "in" ? "bg-emerald-100" : m.type === "out" ? "bg-red-100" : "bg-blue-100"
-                        }`}>
-                          {m.type === "in" ? <TrendingUp className="w-4 h-4 text-emerald-600" />
-                            : m.type === "out" ? <TrendingDown className="w-4 h-4 text-red-500" />
-                            : <BarChart3 className="w-4 h-4 text-blue-500" />}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-800">
-                            {m.type === "in" ? t("moveEntree") : m.type === "out" ? t("moveSortie") : t("moveTransfert")}
-                            {m.reference && <span className="ml-2 text-xs text-gray-400 font-mono">{m.reference}</span>}
-                          </p>
-                          <p className="text-xs text-gray-400">{formatDate(m.date, locale)}</p>
-                        </div>
-                        <div className={`text-sm font-bold ${m.type === "in" ? "text-emerald-600" : m.type === "out" ? "text-red-500" : "text-blue-600"}`}>
-                          {m.type === "in" ? "+" : m.type === "out" ? "−" : "↔"}{formatNumber(Number(m.quantity))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+      <div role="tablist" className="flex overflow-x-auto border-b border-gray-200">
+        {tabs.map(([k, l]) => <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => open(k)} className={cn("px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px whitespace-nowrap", tab === k ? "border-blue-600 text-blue-700" : "border-transparent text-gray-500 hover:text-gray-800")}>{l}</button>)}
       </div>
 
-      {/* Confirm delete modal */}
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-5 h-5 text-red-600" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-900">{t("confirmDeleteTitle")}</h3>
-                <p className="text-sm text-gray-500 mt-0.5">{t("confirmDeleteIrreversible")}</p>
-              </div>
-            </div>
-            <p className="text-sm text-gray-600 bg-gray-50 rounded-lg px-4 py-3 mb-5">
-              <span className="font-semibold">{product.name}</span> {t("confirmDeleteBody")}
-            </p>
-            {deleteError && (
-              <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{deleteError}</p>
-            )}
-            <div className="flex gap-3">
-              <button onClick={() => setConfirmDelete(false)}
-                className="flex-1 px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200 transition">
-                {t("btnAnnuler")}
-              </button>
-              <button onClick={deleteProduct} disabled={deleting}
-                className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition disabled:opacity-50">
-                {deleting ? t("suppression") : t("btnSupprimer")}
-              </button>
-            </div>
+      {tab === "general" && (
+        <div className="grid lg:grid-cols-3 gap-4 items-start">
+          <section className="lg:col-span-2 bg-white rounded-xl border border-gray-200 px-5 py-4 grid sm:grid-cols-2 gap-x-8 gap-y-4">
+            <Field label="Code interne" hint="Attribué automatiquement, unique">{product.product_code ?? <Missing />}</Field>
+            <Field label="Type">{editing ? <select className={input} value={form.product_type} onChange={e => f("product_type", e.target.value)}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> : TYPE_LABEL[product.product_type ?? "storable"]}</Field>
+            <Field label="Marque">{text("brand", true)}</Field>
+            {isGoods(editing ? form.product_type : product.product_type) && <Field label="Conditionnement" hint={editing ? "Un autre conditionnement demande une autre fiche" : undefined}>
+              {editing ? <span className="flex gap-2"><select className={input} data-testid="packaging-select" value={form.packaging} onChange={e => f("packaging", e.target.value)}><option value="">À renseigner</option>{PACKAGING_OPTIONS.map(p => <option key={p}>{p}</option>)}</select>{form.packaging === "Autre" && <input className={input} placeholder="Précision obligatoire" value={form.packaging_other} onChange={e => f("packaging_other", e.target.value)} />}</span>
+                : <>{packaging ?? <Missing />}{product.packaging_status === "a_valider" && <span className="block text-xs text-amber-700">À valider par un Manager avant utilisation{canValidatePackaging && <button type="button" data-testid="validate-packaging" className="ml-2 text-blue-700 hover:underline" onClick={async () => { if (await patch({ validate_packaging: true }, "Conditionnement validé.")) setProduct(p => ({ ...p, packaging_status: "valide" })) }}>Valider</button>}</span>}</>}</Field>}
+            <Field label="Unité de mesure">{editing ? <select className={input} value={form.unit_id} onChange={e => f("unit_id", e.target.value)}><option value="">Aucune</option>{units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select> : product.unit?.name ?? <Missing f />}</Field>
+            <Field label="Catégorie">{editing ? <select className={input} value={form.category_id} onChange={e => f("category_id", e.target.value)}><option value="">Aucune</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : product.category?.name ?? <Missing f />}</Field>
+            <Field label="Référence commerciale" hint="Imprimée sur les devis et factures">{text("reference", true)}</Field>
+            <Field label="Référence du fabricant" hint="Visible des clients">{text("merchant_reference", true)}</Field>
+            <Field label="Code-barres">{text("barcode")}</Field>
+            <Field label="Proposé dans les achats" hint="Si non, la fiche n'apparaît plus dans les commandes fournisseurs">{editing ? <label className="inline-flex gap-2"><input type="checkbox" checked={form.can_be_purchased} onChange={e => f("can_be_purchased", e.target.checked)} /> Oui</label> : product.can_be_purchased === false ? "Non" : "Oui"}</Field>
+            <Field label="Destiné à la vente" hint="Information seulement : ne bloque ni une vente ni une sortie de stock">{editing ? <label className="inline-flex gap-2"><input type="checkbox" checked={form.can_be_sold} onChange={e => f("can_be_sold", e.target.checked)} /> Oui</label> : product.can_be_sold === false ? "Non" : "Oui"}</Field>
+            <div className="sm:col-span-2"><Field label="Description">{editing ? <textarea rows={3} className={input} value={form.description} onChange={e => f("description", e.target.value)} /> : product.description ? <span className="whitespace-pre-wrap">{product.description}</span> : <Missing f />}</Field></div>
+          </section>
+          <div className="space-y-4">
+            {goods && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm">
+              <h3 className="font-semibold text-gray-900 mb-1">Stock par dépôt</h3>
+              <ul className="divide-y divide-gray-100">{availability.depots.map(d => <li key={d.id} className="flex justify-between py-1.5"><span>{d.name}</span><span className="font-medium tabular-nums">{d.quantity.toLocaleString("fr")}</span></li>)}</ul>
+            </section>}
+            {seeBuy && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 space-y-3">
+              <h3 className="font-semibold text-gray-900 flex items-center gap-2 text-sm"><Lock className="w-3.5 h-3.5 text-gray-500" /> Informations internes</h3>
+              <Field label="SKU">{text("sku")}</Field><Field label="Pays d'origine">{text("origin")}</Field>
+              <Field label="Notes internes (jamais imprimées)">{editing ? <textarea rows={3} className={input} value={form.internal_notes} onChange={e => f("internal_notes", e.target.value)} /> : product.internal_notes ? <span className="whitespace-pre-wrap">{product.internal_notes}</span> : <span className="text-gray-400">Aucune</span>}</Field>
+            </section>}
+            {canDelete && !editing && <button type="button" className="text-xs text-red-600 hover:underline inline-flex items-center gap-1" onClick={() => setConfirmDelete(true)}><Trash2 className="w-3.5 h-3.5" /> Supprimer la fiche</button>}
           </div>
         </div>
       )}
+
+      {tab === "prix" && (
+        <PricesTab productId={product.id} locale={locale} currency={currency} seeBuy={seeBuy} last={last} valuation={valuation} sell={product.sell_price == null ? null : Number(product.sell_price)} sellCurrency={product.currency}>
+          {editing ? <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 grid sm:grid-cols-2 gap-x-8 gap-y-4">
+            <Field label="Prix de vente indicatif (HT)">{money("sell_price", "currency")}</Field>
+            {seeBuy && <Field label="Prix d'achat indicatif" hint="Repère saisi à la main, sans effet sur le coût moyen">{money("buy_price", "buy_price_currency")}</Field>}
+            <Field label="TVA à la vente (%)"><input type="number" min="0" step="any" className={input} value={form.tva_vente} onChange={e => f("tva_vente", e.target.value)} /></Field>
+            <Field label="TVA à l'achat (%)"><input type="number" min="0" step="any" className={input} value={form.tva_achat} onChange={e => f("tva_achat", e.target.value)} /></Field>
+          </section> : <p className="text-sm text-gray-600">{seeBuy && product.buy_price != null && <>Prix d&apos;achat indicatif saisi sur la fiche : {Number(product.buy_price).toLocaleString("fr")} {product.buy_price_currency}. </>}TVA à la vente : {product.tva_vente == null ? "non renseignée" : `${product.tva_vente} %`}. TVA à l&apos;achat : {product.tva_achat == null ? "non renseignée" : `${product.tva_achat} %`}.</p>}
+        </PricesTab>
+      )}
+
+      {tab === "stock" && goods && (
+        <div className="grid lg:grid-cols-3 gap-4 items-start">
+          <section className="lg:col-span-2 bg-white rounded-xl border border-gray-200 px-5 py-4"><AvailabilityBreakdown d={availability} locale={locale} /></section>
+          <div className="space-y-4">
+            <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm space-y-2">
+              <h3 className="font-semibold text-gray-900">Seuil minimum</h3>
+              <p className={low ? "text-amber-700 font-medium" : "text-gray-600"}>{low ? `Sous le seuil : ${availability.totals.physique.toLocaleString("fr")} pour ${threshold}` : `Seuil de ${threshold}${product.min_stock == null ? " (par défaut)" : ""}${product.min_stock_alert === false ? ", alerte désactivée" : ", respecté"}`}</p>
+              {can("stock.seuils") && <div className="flex flex-wrap items-center gap-2"><input aria-label="Seuil minimum" type="number" min="0" step="any" placeholder="20" className="w-24 px-3 py-1.5 border border-gray-200 rounded-lg" value={min} onChange={e => setMin(e.target.value)} /><label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={alert} onChange={e => setAlert(e.target.checked)} /> Alerter</label><Button size="sm" variant="secondary" disabled={busy} onClick={saveThreshold}>Enregistrer</Button></div>}
+              <p className="text-xs text-gray-500">Une alerte prévient l&apos;équipe. Aucun achat n&apos;est lancé automatiquement.</p>
+            </section>
+            {can("stock.inventaire") && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm space-y-2">
+              <h3 className="font-semibold text-gray-900">Corriger une quantité</h3>
+              <p className="text-gray-600">Le stock ne se modifie pas directement : un comptage est justifié, puis validé par un autre Admin.</p>
+              <Link className={link} href={`/${locale}/stock/inventaire?nouveau=1&produit=${product.id}`}><SlidersHorizontal className="w-4 h-4" /> Ajuster par inventaire</Link>
+            </section>}
+          </div>
+        </div>
+      )}
+
+      {tab === "fiche" && goods && <StockCard rows={registry} warehouses={warehouses} availability={availability} locale={locale} currency={currency} seeValue={!!valuation} initialDepot={initialDepot} />}
+
+      {tab === "documents" && (
+        <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 space-y-4 text-sm">
+          {manage && <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Type de document" className={`${input} !w-64`} value={docType} onChange={e => setDocType(e.target.value)}>{DOC_TYPES.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}</select>
+            <Button variant="secondary" disabled={busy} onClick={() => fileRef.current?.click()}><Upload className="w-4 h-4" /> {busy ? "Envoi…" : "Ajouter un document"}</Button>
+            <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" className="hidden" onChange={e => { if (e.target.files?.[0]) addDocument(e.target.files[0]) }} />
+          </div>}
+          {!documents.length && <p className="text-gray-500">Aucun document joint à cette fiche. Les bons de réception et de livraison s&apos;ouvrent depuis la fiche de stock.</p>}
+          <ul className="divide-y divide-gray-100">{documents.map(d => (
+            <li key={d.id} className="flex items-center gap-3 py-2.5"><FileText className="w-4 h-4 text-gray-400" />
+              <span className="flex-1 min-w-0"><span className="block font-medium truncate">{d.name}</span><span className="text-xs text-gray-500">{DOC_TYPES.find(t => t.value === d.type)?.label ?? "Document"}, ajouté le {dateFr(d.created_at)}</span></span>
+              <a href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline"><Download className="w-4 h-4" /> Ouvrir</a>
+              {manage && <button type="button" className="text-red-600 hover:underline" onClick={() => removeDocument(d)}>Supprimer</button>}</li>))}</ul>
+        </section>
+      )}
+
+      <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Supprimer la fiche ?">
+        <p className="text-sm text-gray-700">« {product.name} » sera supprimée définitivement. Une fiche déjà utilisée par un document ou un mouvement ne peut pas l&apos;être.</p>
+        <div className="flex justify-end gap-2 mt-5"><Button variant="secondary" onClick={() => setConfirmDelete(false)}>Fermer</Button><Button variant="danger" disabled={busy} onClick={removeProduct}>Supprimer</Button></div>
+      </Modal>
     </div>
   )
 }

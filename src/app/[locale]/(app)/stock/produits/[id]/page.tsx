@@ -1,104 +1,50 @@
-import { createAdminClient, createSchemaClient } from "@/lib/supabase/admin"
-import { createClient } from "@/lib/supabase/server"
-import { getAccess, hasPermission } from "@/lib/access"
-import { MANAGER_ROLES } from "@/lib/catalog-identity"
-import { getCompanySchema } from "@/lib/company"
 import { notFound } from "next/navigation"
-import ProductDetailClient from "./ProductDetailClient"
-import StockChantierPanel from "./StockChantierPanel"
+import { createCompanyClient } from "@/lib/company"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { getAccess, hasPermission, requireSchemaPage } from "@/lib/access"
+import { MANAGER_ROLES } from "@/lib/catalog-identity"
+import { fetchAll } from "@/lib/fetch-all"
+import { labelDepots } from "@/lib/depots"
+import { loadAvailability } from "@/lib/stock-availability"
+import { loadRegistry } from "@/lib/stock-registry"
+import { lastPurchases } from "@/lib/stock-prices"
+import ProductDetailClient, { type ProductProps, type ProductSheet } from "./ProductDetailClient"
 
-// Product fiche of the ACTIVE company: an id from the other company is "not found".
-// D-C (03/12/2026): stock (levels, moves, warehouses) is read for the active company, GEG Singapour included.
-export default async function ProductDetailPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
-  const { locale, id } = await params
-  const schema = await getCompanySchema()
-  const stockEnabled = true
-  const db = createSchemaClient(schema)
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  const { data: profile } = user
-    ? await supabase.from("profiles").select("role").eq("id", user.id).single()
-    : { data: null }
-  void profile
-  // Edit, delete and internal references: "produits.gerer" / "produits.prix_achat" (D4)
-  const [isAdmin, seeBuyPrice, seeValue] = await Promise.all([hasPermission("produits.gerer"), hasPermission("produits.prix_achat"), hasPermission("stock.valeur")])
-  // AR-16 : la valorisation n'est lue (et envoyée au navigateur) que pour les détenteurs de « stock.valeur »
-  const [{ data: valuation }, { data: company }] = await Promise.all([
-    seeValue ? db.from("stock_valuation").select("quantity, quantity_valued, unit_cost").eq("product_id", id).maybeSingle() : Promise.resolve({ data: null }),
-    createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
-  ])
-
-  const [
-    { data: product },
-    { data: stockLevels },
-    { data: moves },
-    { data: categories },
-    { data: units },
-    { data: warehouses },
-    { data: documents },
-  ] = await Promise.all([
-    db.from("products")
-      .select("*, category:product_categories(id, name, color), unit:units(id, name, type)")
-      .eq("id", id)
-      .single(),
-    db.from("stock_levels")
-      .select("quantity, warehouse:warehouses(id, name)")
-      .eq("product_id", id),
-    db.from("stock_moves")
-      .select("id, type, quantity, date, reference, from_warehouse_id, to_warehouse_id")
-      .eq("product_id", id)
-      .order("date", { ascending: false })
-      .limit(50),
-    db.from("product_categories").select("id, name, color").order("name"),
-    db.from("units").select("id, name, type").order("name"),
-    db.from("warehouses").select("id, name").eq("is_active", true).eq("kind", "physical"),
-    db.from("product_documents")
-      .select("id, type, name, url, file_size, created_at")
-      .eq("product_id", id)
-      .order("created_at", { ascending: false }),
-  ])
-
+// Sheet of a product of the ACTIVE company: an id of the other company is "not found" (D-C). Purchase price and
+// internal references: "produits.prix_achat"; cost, value and cost history: "stock.valeur" (AR-16, not even read without it).
+export default async function ProductDetailPage({ params, searchParams }: { params: Promise<{ locale: string; id: string }>; searchParams: Promise<{ onglet?: string; depot?: string }> }) {
+  const [{ locale, id }, sp] = await Promise.all([params, searchParams])
+  const { db, schema } = await createCompanyClient()
+  await requireSchemaPage(schema)
+  const [seeBuy, seeValue, access] = await Promise.all([hasPermission("produits.prix_achat"), hasPermission("stock.valeur"), getAccess()])
+  const { data: product } = /^[0-9a-f-]{36}$/i.test(id) ? await db.from("products").select("*, category:product_categories(id, name), unit:units(id, name)").eq("id", id).maybeSingle() : { data: null }
   if (!product) notFound()
 
-  const totalStock = (stockLevels ?? []).reduce((s, l) => s + Number(l.quantity), 0)
-  const incoming = (moves ?? []).filter(m => m.type === "in").reduce((s, m) => s + Number(m.quantity), 0)
-  const outgoing = (moves ?? []).filter(m => m.type === "out").reduce((s, m) => s + Number(m.quantity), 0)
-
-  const v = valuation as { quantity: number; quantity_valued: number; unit_cost: number | null } | null
-  return (
-    <>
-    <ProductDetailClient
-      product={(seeBuyPrice ? product : { ...product, buy_price: null, buy_price_currency: null, sku: null, internal_notes: null }) as Parameters<typeof ProductDetailClient>[0]["product"]}
-      stockLevels={(stockLevels ?? []) as unknown as Parameters<typeof ProductDetailClient>[0]["stockLevels"]}
-      moves={(moves ?? []) as unknown as Parameters<typeof ProductDetailClient>[0]["moves"]}
-      documents={documents ?? []}
-      totalStock={totalStock}
-      incoming={incoming}
-      outgoing={outgoing}
-      categories={categories ?? []}
-      units={units ?? []}
-      warehouses={warehouses ?? []}
-      locale={locale}
-      isAdmin={isAdmin}
-      canValidatePackaging={MANAGER_ROLES.includes((await getAccess())?.role ?? "")}
-      valuation={seeValue ? {
-        quantity: Number(v?.quantity ?? totalStock), quantityValued: Number(v?.quantity_valued ?? 0),
-        unitCost: v?.unit_cost == null ? null : Number(v.unit_cost), currency: (company as { currency: string | null } | null)?.currency ?? "",
-      } : null}
-    />
-    {stockEnabled && (
-      <StockChantierPanel
-        productId={id}
-        warehouses={(warehouses ?? []) as { id: string; name: string }[]}
-        minStock={product.min_stock == null ? null : Number(product.min_stock)}
-        minStockAlert={product.min_stock_alert !== false}
-        valuation={seeValue ? {
-          quantity: Number(v?.quantity ?? totalStock), quantityValued: Number(v?.quantity_valued ?? 0),
-          unitCost: v?.unit_cost == null ? null : Number(v.unit_cost), currency: (company as { currency: string | null } | null)?.currency ?? "",
-        } : null}
-      />
-    )}
-    </>
-  )
+  type H = { at: string; doc_type: string | null; doc_id: string | null; move_id: string | null; quantity: number; unit_cost: number | null; provisional: boolean | null; qty_after: number | null; cump_after: number | null; note: string | null }
+  const [availability, registry, warehouses, categories, units, { data: documents }, last, valuation, history, company] = await Promise.all([
+    loadAvailability(db, id), loadRegistry(db, { locale, productId: id, seeValue }),
+    fetchAll<{ id: string; name: string; kind: string; is_active: boolean }>(() => db.from("warehouses").select("id, name, kind, is_active").order("name").order("id")),
+    fetchAll<{ id: string; name: string }>(() => db.from("product_categories").select("id, name").order("name").order("id")),
+    fetchAll<{ id: string; name: string }>(() => db.from("units").select("id, name").order("name").order("id")),
+    db.from("product_documents").select("id, type, name, url, file_size, created_at").eq("product_id", id).order("created_at", { ascending: false }),
+    seeBuy ? lastPurchases(db, id) : null,
+    seeValue ? db.from("stock_valuation").select("quantity, quantity_valued, unit_cost").eq("product_id", id).maybeSingle() : { data: null },
+    seeValue ? fetchAll<H>(() => db.from("stock_cost_history").select("id, at, doc_type, doc_id, move_id, quantity, unit_cost, provisional, qty_after, cump_after, note").eq("product_id", id).order("at").order("id")) : [],
+    createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
+  ])
+  const v = valuation.data as { quantity: number; quantity_valued: number; unit_cost: number | null } | null
+  const move = new Map(registry.map(r => [r.id, r]))
+  const props: ProductProps = {
+    locale, currency: (company.data?.currency as string) ?? "GNF",
+    product: (seeBuy ? product : { ...product, buy_price: null, buy_price_currency: null, sku: null, internal_notes: null }) as ProductSheet,
+    availability, registry, categories, units, documents: documents ?? [], warehouses: labelDepots(warehouses),
+    canValidatePackaging: MANAGER_ROLES.includes(access?.role ?? ""),
+    last: last?.get(id) ?? null,
+    valuation: seeValue ? {
+      quantity: Number(v?.quantity ?? availability.totals.physique), valued: Number(v?.quantity_valued ?? 0), cump: v?.unit_cost == null ? null : Number(v.unit_cost),
+      history: history.map(h => { const m = move.get(h.move_id ?? ""); return { at: h.at, reference: m?.reference ?? null, href: m?.docHref ?? null, type: m?.type ?? null, reception: h.doc_type === "reception", depot: m?.depot ?? null, quantity: Number(h.quantity), unitCost: h.unit_cost == null ? null : Number(h.unit_cost), provisional: !!h.provisional, qtyAfter: h.qty_after == null ? null : Number(h.qty_after), cumpAfter: h.cump_after == null ? null : Number(h.cump_after), note: h.note } }),
+    } : null,
+    initialTab: sp.onglet ?? "general", initialDepot: sp.depot ?? "",
+  }
+  return <ProductDetailClient {...props} />
 }

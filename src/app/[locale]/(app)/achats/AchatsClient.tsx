@@ -14,13 +14,13 @@ export interface PurchaseRow {
   invoices: { id: string; number: string; otherCurrency: boolean }[]
 }
 
-export default function AchatsClient({ rows, prices, seeInvoices }: { rows: PurchaseRow[]; prices: boolean; seeInvoices: boolean }) {
+export default function AchatsClient({ rows, prices, seeInvoices, toReceive = false }: { rows: PurchaseRow[]; prices: boolean; seeInvoices: boolean; toReceive?: boolean }) {
   const { locale } = useParams<{ locale: string }>()
   const { can } = usePerms()
   const money = (v: number | null, r: PurchaseRow) => (v == null ? "—" : formatCurrency(v, r.currency))
   const open = rows.filter(r => r.remaining > 0)
   const columns: Column<PurchaseRow>[] = [
-    { key: "number", label: "Référence", value: r => r.number, render: r => <Link className="font-medium text-blue-700 hover:underline whitespace-nowrap" href={`/${locale}/achats/${r.id}`}>{r.number}</Link> },
+    { key: "number", label: "Référence", value: r => r.number, render: r => <Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/achats/${r.id}`}>{r.number}</Link> },
     { key: "supplier", label: "Fournisseur", value: r => r.supplier },
     { key: "date", label: "Date de commande", type: "date", value: r => r.orderDate },
     { key: "stage", label: "Statut", type: "list", value: r => r.stage, render: r => <StagePill label={r.stage} /> },
@@ -28,7 +28,6 @@ export default function AchatsClient({ rows, prices, seeInvoices }: { rows: Purc
     { key: "remaining", label: "Reste à recevoir", type: "number", value: r => r.remaining },
     { key: "expected", label: "Arrivée prévue", type: "date", value: r => r.expectedDate, render: r => <span className={r.late ? "text-amber-700 font-medium" : ""}>{dateFr(r.expectedDate)}{r.late && <span className="block text-xs">En retard</span>}</span> },
     ...(prices ? [
-      { key: "currency", label: "Devise", type: "list", value: (r: PurchaseRow) => r.currency } as Column<PurchaseRow>,
       { key: "total", label: "Montant fournisseur", type: "number", hint: "Marchandises, remise déduite, et frais facturés par le fournisseur. HT tant que le régime fiscal n'est pas précisé.", value: r => r.total,
         render: r => <span className="whitespace-nowrap">{money(r.total, r)}<span className="ml-1 text-xs text-gray-400">{r.totalIsHt ? "HT" : "TTC"}</span></span> } as Column<PurchaseRow>] : []),
     ...(seeInvoices ? [
@@ -49,7 +48,8 @@ export default function AchatsClient({ rows, prices, seeInvoices }: { rows: Purc
           {can("achats.creer") && <Link href={`/${locale}/achats/nouveau`} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-500"><Plus className="w-4 h-4" /> Nouvelle commande</Link>}
         </div>
       </div>
-      <DataTable name="commandes-fournisseurs" columns={columns} rows={rows} rowKey={r => r.id} empty="Aucune commande fournisseur" />
+      {toReceive && <p className="text-sm text-gray-700 bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">Commandes avec un reste à recevoir. Ouvrez une commande puis « Réceptionner ». <Link className="text-blue-700 hover:underline" href={`/${locale}/achats`}>Toutes les commandes</Link></p>}
+      <DataTable initialFilters={toReceive ? { remaining: { min: "1" } } : {}} name="commandes-fournisseurs" columns={columns} rows={rows} rowKey={r => r.id} empty="Aucune commande fournisseur" />
     </div>
   )
 }

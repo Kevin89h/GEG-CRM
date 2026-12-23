@@ -1,45 +1,38 @@
 import { createCompanyClient } from "@/lib/company"
+import { fetchAll, fetchByIds } from "@/lib/fetch-all"
 import DocumentsClient, { type Doc } from "./DocumentsClient"
 
-// AR-12 / AR-15 (décisions GEG du 03/12/2026) : registre des 9 documents de stock (BC, BL, BR, BT, PV d'inventaire,
-// bon de sortie interne, retours client / fournisseur, PV de rebut) avec un cycle commun : validé dans le CRM →
-// « à signer » → justificatif signé déposé (espace privé) → clôturé. Relances quotidiennes dès J+1 (cron).
-// Tous les documents en attente de justificatif sont chargés (aucune limite) ; les clôturés : les 300 plus récents.
+// AR-12 / AR-15: register of the 9 stock documents, from the first one, with one common cycle: validated in the CRM →
+// "à signer" → signed copy deposited (private storage) → closed. Daily reminders from the next day (cron).
 const LABELS: Record<string, string> = {
   BC: "Bon de commande", BL: "Bon de livraison", BR: "Bon de réception", BT: "Bon de transfert", INV: "PV d'inventaire",
-  BSI: "Bon de sortie interne", BRC: "Retour client", BRF: "Retour fournisseur", PVR: "PV de rebut",
+  BSI: "Bon de sortie interne", BRC: "Bon de retour client", BRF: "Bon de retour fournisseur", PVR: "PV de rebut",
 }
+const TAB: Record<string, string> = { BT: "transferts", BSI: "consommations", BRC: "retours_client", BRF: "retours_fournisseur", PVR: "rebut" }
+type Row = { id: string; doc_type: string; source_id: string; number: string | null; status: string; responsible_user: string | null; validated_at: string; proof_expected_from: string | null; proof_name: string | null; proof_uploaded_by: string | null; proof_uploaded_at: string | null }
 
-export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ doc?: string }> }) {
-  const { doc } = await searchParams
+export default async function DocumentsPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ doc?: string }> }) {
+  const [{ locale }, { doc }] = await Promise.all([params, searchParams])
   const { db } = await createCompanyClient()
-  const cols = "id, doc_type, source_id, number, status, responsible_user, validated_at, proof_expected_from, proof_name, proof_uploaded_by, proof_uploaded_at, last_reminder_at"
-  const [{ data: pending }, { data: closed }, { data: profiles }, { data: receptions }] = await Promise.all([
-    db.from("stock_documents").select(cols).eq("status", "a_signer").order("proof_expected_from", { ascending: true }),
-    db.from("stock_documents").select(cols).neq("status", "a_signer").order("validated_at", { ascending: false }).limit(300),
+  const [rows, { data: profiles }] = await Promise.all([
+    fetchAll<Row>(() => db.from("stock_documents").select("id, doc_type, source_id, number, status, responsible_user, validated_at, proof_expected_from, proof_name, proof_uploaded_by, proof_uploaded_at").order("validated_at", { ascending: false }).order("id")),
     db.schema("public").from("profiles").select("id, full_name, email"),
-    db.from("purchase_receptions").select("id, order_id"),
   ])
-  const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || p.email || ""]))
-  const recOrder = new Map(((receptions ?? []) as { id: string; order_id: string }[]).map(r => [r.id, r.order_id]))
-  const link = (t: string, id: string): string | null => ({
-    BC: `achats/${id}`, BL: `ventes/bons-livraison/${id}`, BR: recOrder.get(id) ? `achats/${recOrder.get(id)}` : null, INV: `stock/inventaire?session=${id}`,
-    BT: "stock/operations?onglet=transferts", BSI: "stock/operations?onglet=consommations", BRC: "stock/operations?onglet=retours_client",
-    BRF: "stock/operations?onglet=retours_fournisseur", PVR: "stock/operations?onglet=rebut",
-  } as Record<string, string | null>)[t] ?? null
-
-  const now = new Date().getTime()   // page serveur rendue à chaque requête
-  const docs: Doc[] = ([...(pending ?? []), ...(closed ?? [])] as Record<string, unknown>[]).map(d => {
-    const from = d.proof_expected_from ? new Date(d.proof_expected_from as string).getTime() : null
+  const receptions = await fetchByIds<{ id: string; order_id: string }>(rows.filter(r => r.doc_type === "BR").map(r => r.source_id), p => db.from("purchase_receptions").select("id, order_id").in("id", p).order("id"))
+  const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || (p.email ?? "").split("@")[0]]))
+  const order = new Map(receptions.map(r => [r.id, r.order_id]))
+  const link = (t: string, id: string) => t === "BC" ? `/${locale}/achats/${id}` : t === "BL" ? `/${locale}/ventes/bons-livraison/${id}` : t === "BR" ? (order.get(id) ? `/${locale}/achats/${order.get(id)}?onglet=receptions` : null)
+    : t === "INV" ? `/${locale}/stock/inventaire?session=${id}` : TAB[t] ? `/${locale}/stock/operations?onglet=${TAB[t]}&piece=${id}` : null
+  const now = new Date().getTime()   // server page rendered at each request
+  const docs: Doc[] = rows.map(d => {
+    const from = d.proof_expected_from ? new Date(d.proof_expected_from).getTime() : NaN, open = d.status === "a_signer"
     return {
-      id: d.id as string, type: d.doc_type as string, typeLabel: LABELS[d.doc_type as string] ?? (d.doc_type as string), number: (d.number as string | null) ?? null,
-      status: d.status as string, responsible: d.responsible_user ? who.get(d.responsible_user as string) ?? "" : "",
-      validatedAt: d.validated_at as string, proofName: (d.proof_name as string | null) ?? null,
-      proofBy: d.proof_uploaded_by ? who.get(d.proof_uploaded_by as string) ?? "" : null, proofAt: (d.proof_uploaded_at as string | null) ?? null,
-      lateDays: d.status === "a_signer" && from != null && Number.isFinite(from) && now - from > 86_400_000 ? Math.floor((now - from) / 86_400_000) : 0,
-      waiting: d.status === "a_signer" && (from == null || !Number.isFinite(from) || from > now),   // transfert pas encore reçu
-      link: link(d.doc_type as string, d.source_id as string),
+      id: d.id, type: d.doc_type, typeLabel: LABELS[d.doc_type] ?? d.doc_type, number: d.number, open, responsible: d.responsible_user ? who.get(d.responsible_user) ?? null : null, validatedAt: d.validated_at,
+      proofName: d.proof_name, proofBy: d.proof_uploaded_by ? who.get(d.proof_uploaded_by) ?? null : null, proofAt: d.proof_uploaded_at,
+      lateDays: open && now - from > 86_400_000 ? Math.floor((now - from) / 86_400_000) : 0,
+      state: d.status === "sans_signature" ? "Signature non requise" : !open ? "Clôturé" : !(from <= now) ? "En attente de réception" : now - from > 86_400_000 ? "Signature en retard" : "À signer",
+      link: link(d.doc_type, d.source_id),
     }
   })
-  return <DocumentsClient docs={docs} focus={doc ?? null} labels={LABELS} />
+  return <DocumentsClient docs={docs} focus={doc ?? null} />
 }

@@ -180,7 +180,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
           {a.discount > 0 && <Row label={`Remise (${f.discount} %)`} value={`− ${money(a.discount)}`} />}
           {a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} />
-          <Row label="Total fournisseur TTC" value={a.ttc == null ? `${money(a.ht)} HT` : money(a.ttc)} strong />
+          <Row label="Total fournisseur TTC" value={a.ttc == null ? "À confirmer (régime fiscal)" : money(a.ttc)} strong />
           <Row label="Frais facturés par des tiers" value={money(a.byThird)} />
           <Row label="Coût d'entrée en stock prévu" value={money(a.stockCost)} strong />
           <p className="text-xs text-gray-500 pt-2">Le coût d&apos;entrée en stock retient les marchandises et les frais ajoutés, hors assurance et avance de TVA.{a.otherCurrency > 0 && ` ${a.otherCurrency} frais dans une autre devise : converti(s) au taux du jour de la réception, non additionné(s) ici.`}</p>

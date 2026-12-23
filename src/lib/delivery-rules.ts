@@ -49,7 +49,7 @@ export async function deliveryShortages(db: Db, lines: { product_id: string | nu
   const [{ data: products }, { data: levels }, { data: warehouses }] = await Promise.all([
     db.from("products").select("id, name, product_type").in("id", ids),
     db.from("stock_levels").select("product_id, warehouse_id, quantity").in("product_id", ids).in("warehouse_id", whs),
-    db.from("warehouses").select("id, name").in("id", whs),
+    db.from("warehouses").select("id, name, kind").in("id", whs),
   ])
   const prod = new Map<string, { name: string; product_type: string | null }>((products ?? []).map((p: { id: string; name: string; product_type: string | null }) => [p.id, p]))
   const stockLines = withProduct.filter(l => prod.get(l.product_id as string)?.product_type !== "service")
@@ -61,7 +61,7 @@ export async function deliveryShortages(db: Db, lines: { product_id: string | nu
     const available = Number((levels ?? []).find((x: { product_id: string; warehouse_id: string }) => x.product_id === pid && x.warehouse_id === wid)?.quantity ?? 0)
     if (requested > available) shortages.push({
       product_id: pid, product: prod.get(pid)?.name ?? pid, warehouse_id: wid,
-      warehouse: (warehouses ?? []).find((w: { id: string }) => w.id === wid)?.name ?? wid,
+      warehouse: labelDepots((warehouses ?? []) as { id: string; name: string; kind: string }[]).find(w => w.id === wid)?.name ?? wid,
       requested, available, missing: requested - available, result: available - requested,
     })
   }
@@ -78,3 +78,5 @@ export function derogationReason(body: { derogation?: { reason?: string; confirm
 
 /** Only an administrator may deliver beyond the available stock (production role model) */
 export const canOverrideStock = (role: string | null | undefined) => role === "admin"
+import { labelDepots } from "@/lib/depots"
+

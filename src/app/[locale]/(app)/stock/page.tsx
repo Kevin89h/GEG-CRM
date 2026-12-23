@@ -1,99 +1,41 @@
+import { requireSchemaPage, hasPermission } from "@/lib/access"
+import { createCompanyClient, getCompanyName } from "@/lib/company"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { requireSchemaPage } from "@/lib/access"
-import { getCompanySchema } from "@/lib/company"
-import StockDashboard from "./StockDashboard"
-import type { Warehouse } from "@/types"
+import { fetchAll, joinOne } from "@/lib/fetch-all"
+import { depotLabel } from "@/lib/depots"
+import { availabilityOf } from "@/lib/stock-availability"
+import StockDashboard, { type StockRow } from "./StockDashboard"
 
-type ProductRow = {
-  id: string
-  name: string
-  reference: string | null
-  category: { name: string; color: string } | null
-  unit: { name: string } | null
-}
-
-type LevelRow = {
-  id: string
-  quantity: number
-  product: { id: string; name: string; reference: string | null; category: { name: string; color: string } | null; unit: { name: string } | null }
-  warehouse: { id: string; name: string; city: string | null }
-}
-
-function normalizeJoin<T>(val: T | T[] | null | undefined): T | null {
-  if (Array.isArray(val)) return val[0] ?? null
-  return val ?? null
-}
-
-export default async function StockPage({ searchParams }: { searchParams: Promise<{ alertes?: string }> }) {
-  const { alertes } = await searchParams
-  // D-C (03/12/2026) : tableau de bord de la société active, Singapour compris (rien de Guinée en dur)
-  const schema = await getCompanySchema()
+// Stock of the ACTIVE company (D-C), every goods sheet, read completely. The value is only computed and sent to
+// holders of "stock.valeur" (AR-16); a stock without a justified cost is "Non valorisé", never 0 (AR-6).
+export default async function StockPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ alertes?: string; depot?: string }> }) {
+  const [{ locale }, sp] = await Promise.all([params, searchParams])
+  const { db, schema } = await createCompanyClient()
   await requireSchemaPage(schema)
-  const supabase = createAdminClient().schema(schema)
-
-  // S-13 : lecture complète, par pages de 1 000 (plafond de l'API), pour ne jamais tronquer le tableau de bord
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const all = async (build: () => any) => {
-    const rows: Record<string, unknown>[] = []
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await build().range(from, from + 999)
-      if (error) return { data: rows.length ? rows : null }
-      rows.push(...(data ?? []))
-      if (!data || data.length < 1000) return { data: rows }
-    }
-  }
-  const [{ data: levels }, { data: warehouses }, { data: products }, { data: seuils }] = await Promise.all([
-    all(() => supabase
-      .from("stock_levels")
-      .select("*, product:products!inner(id, name, reference, product_type, category:product_categories(name, color), unit:units(name)), warehouse:warehouses(id, name, city)")
-      .neq("product.product_type", "service")
-      .order("updated_at", { ascending: false })
-      .order("id")),
-    supabase.from("warehouses").select("*").eq("is_active", true).eq("kind", "physical").order("name"),
-    all(() => supabase.from("products").select("id, name, reference, category:product_categories(name, color), unit:units(name)").eq("is_active", true).not("product_type", "in", "(service,discount)").order("name").order("id")),
-    // AR-14 : références sous le seuil minimum (20 par défaut), négoce pur exclu — liste complète
-    all(() => supabase.from("stock_alertes_seuil").select("product_id, seuil, physique, reserve, disponible_immediat, en_commande").order("product_id")),
+  const seeValue = await hasPermission("stock.valeur")
+  type P = { id: string; name: string; product_code: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; is_active: boolean; category: unknown }
+  const [products, view, levels, whs, alerts, values, company, name] = await Promise.all([
+    fetchAll<P>(() => db.from("products").select("id, name, product_code, brand, packaging, packaging_other, is_active, category:product_categories(name)").not("product_type", "in", "(service,discount)").order("name").order("id")),
+    fetchAll<Record<string, unknown>>(() => db.from("stock_disponibilite").select("*").order("product_id")),
+    fetchAll<{ product_id: string; warehouse_id: string; quantity: number }>(() => db.from("stock_levels").select("product_id, warehouse_id, quantity").neq("quantity", 0).order("id")),
+    fetchAll<{ id: string; name: string; kind: string; is_active: boolean }>(() => db.from("warehouses").select("id, name, kind, is_active").order("name").order("id")),
+    fetchAll<{ product_id: string; seuil: number }>(() => db.from("stock_alertes_seuil").select("product_id, seuil").order("product_id")),
+    seeValue ? fetchAll<{ product_id: string; quantity: number; quantity_valued: number; unit_cost: number | null }>(() => db.from("stock_valuation").select("product_id, quantity, quantity_valued, unit_cost").order("product_id")) : [],
+    createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
+    getCompanyName(schema),
   ])
-
-  const typedLevels: LevelRow[] = (levels ?? []).map((l: Record<string, unknown>) => ({
-    id: l.id as string,
-    quantity: l.quantity as number,
-    product: (() => {
-      const p = normalizeJoin(l.product as Record<string, unknown>) as Record<string, unknown> | null
-      if (!p) return { id: "", name: "", reference: null, category: null, unit: null }
-      return {
-        id: p.id as string,
-        name: p.name as string,
-        reference: (p.reference as string | null) ?? null,
-        category: normalizeJoin(p.category as { name: string; color: string } | { name: string; color: string }[] | null),
-        unit: normalizeJoin(p.unit as { name: string } | { name: string }[] | null),
-      }
-    })(),
-    warehouse: (() => {
-      const w = normalizeJoin(l.warehouse as Record<string, unknown>) as Record<string, unknown> | null
-      if (!w) return { id: "", name: "", city: null }
-      return { id: w.id as string, name: w.name as string, city: (w.city as string | null) ?? null }
-    })(),
-  }))
-
-  const typedProducts: ProductRow[] = (products ?? []).map((p: Record<string, unknown>) => ({
-    id: p.id as string,
-    name: p.name as string,
-    reference: (p.reference as string | null) ?? null,
-    category: normalizeJoin(p.category as { name: string; color: string } | { name: string; color: string }[] | null),
-    unit: normalizeJoin(p.unit as { name: string } | { name: string }[] | null),
-  }))
-
-  return (
-    <StockDashboard
-      levels={typedLevels}
-      warehouses={(warehouses ?? []) as Warehouse[]}
-      products={typedProducts}
-      thresholdAlerts={((seuils ?? []) as Record<string, unknown>[]).map(s => ({
-        productId: s.product_id as string, name: typedProducts.find(p => p.id === s.product_id)?.name ?? "—",
-        threshold: Number(s.seuil), physical: Number(s.physique), reserved: Number(s.reserve), available: Number(s.disponible_immediat), ordered: Number(s.en_commande),
-      })).sort((a, b) => (a.physical - a.threshold) - (b.physical - b.threshold))}
-      showAlerts={alertes === "seuil"}
-    />
-  )
+  const V = new Map(view.map(v => [v.product_id as string, availabilityOf(v)])), A = new Map(alerts.map(a => [a.product_id, Number(a.seuil)])), C = new Map(values.map(v => [v.product_id, v]))
+  const L = new Map<string, Record<string, number>>()
+  for (const l of levels) L.set(l.product_id, { ...L.get(l.product_id), [l.warehouse_id]: Number(l.quantity) })
+  const rows: StockRow[] = products.map(p => {
+    const a = V.get(p.id) ?? availabilityOf(null), c = C.get(p.id)
+    return {
+      id: p.id, code: p.product_code, name: p.name, brand: p.brand, packaging: (p.packaging === "Autre" ? p.packaging_other : p.packaging) ?? null, category: joinOne(p.category as { name: string } | null)?.name ?? null, active: p.is_active,
+      a, depots: L.get(p.id) ?? {}, threshold: A.get(p.id) ?? null,
+      ...(seeValue ? { value: c?.unit_cost == null ? null : Number(c.unit_cost) * Number(c.quantity_valued), unvalued: a.physique + a.isole > 0 ? Math.max(Number(c?.quantity ?? a.physique) - Number(c?.quantity_valued ?? 0), 0) : 0 } : {}),
+    }
+  }).filter(r => r.active || r.a.physique !== 0 || r.a.isole !== 0 || r.a.reserve !== 0 || r.a.achats !== 0)
+  return <StockDashboard locale={locale} company={name} currency={(company.data?.currency as string) ?? "GNF"} seeValue={seeValue} rows={rows} alertsOnly={sp.alertes === "seuil"} initialDepot={sp.depot ?? ""}
+    depots={whs.filter(w => w.kind === "physical" && w.is_active).map(w => ({ id: w.id, name: depotLabel(w.name) }))}
+    isolated={whs.filter(w => w.kind === "isolated").map(w => ({ id: w.id, name: depotLabel(w.name, w.kind) }))} />
 }

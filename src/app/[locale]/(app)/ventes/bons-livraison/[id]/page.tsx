@@ -1,3 +1,4 @@
+import { labelDepots } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
 import { getCompanySchema } from "@/lib/company"
@@ -104,7 +105,7 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
       stock={((levels ?? []) as { product_id: string; warehouse_id: string; quantity: number }[]).map(x => ({ ...x, quantity: Number(x.quantity) }))}
       remaining={remaining}
       products={(catalogue ?? []) as { id: string; name: string; reference: string | null; product_type: string | null }[]}
-      warehouses={(warehouses ?? []) as { id: string; name: string; city: string | null; kind: string }[]}
+      warehouses={labelDepots((warehouses ?? []) as { id: string; name: string; city: string | null; kind: string }[])}
       locale={locale}
       docSettings={docSettings ?? {}}
     />

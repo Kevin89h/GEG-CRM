@@ -1,3 +1,4 @@
+import { labelDepots } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
 import { notFound } from "next/navigation"
 import BLPartielClient from "./BLPartielClient"
@@ -37,7 +38,7 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
       position: Number(l.position) || 0,
     }))
 
-  const warehouses = ((warehousesRaw ?? []) as { id: string; name: string }[]).map(w => ({
+  const warehouses = labelDepots((warehousesRaw ?? []) as { id: string; name: string }[]).map(w => ({
     id: w.id,
     name: w.name,
   }))

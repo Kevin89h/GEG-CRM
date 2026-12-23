@@ -3,9 +3,12 @@
 import { useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
-import { ClipboardList, AlertTriangle, CheckCircle, ArrowLeft, Search } from "lucide-react"
+import { AlertTriangle, CheckCircle, ArrowLeft, Plus, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/Button"
-import { Select } from "@/components/ui/Select"
+import { DataTable } from "@/components/ui/DataTable"
+import { Modal } from "@/components/ui/Modal"
+import { ProductSelect, productText, type PickProduct } from "@/components/purchase/ProductSelect"
+import { StockTitle } from "@/components/stock/StockNav"
 import { usePerms } from "@/components/PermissionsProvider"
 import { stockOp } from "@/lib/stock-ops-client"
 import { formatDate } from "@/lib/utils"
@@ -20,7 +23,8 @@ export interface CountRow {
 }
 interface Props {
   warehouses: { id: string; name: string }[]
-  products: { id: string; name: string; code: string | null }[]
+  products: PickProduct[]
+  openNew: boolean; initialProduct: string | null
   sessions: Session[]
   current: { session: Session; rows: CountRow[] } | null
   missingMonthly: string[]
@@ -33,7 +37,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   annule: { label: "Annulé", cls: "bg-gray-100 text-gray-500" },
 }
 
-export default function InventaireClient({ warehouses, products, sessions, current, missingMonthly }: Props) {
+export default function InventaireClient({ warehouses, products, sessions, current, missingMonthly, openNew, initialProduct }: Props) {
   const router = useRouter()
   const { locale } = useParams() as { locale: string }
   const { can } = usePerms()
@@ -43,11 +47,12 @@ export default function InventaireClient({ warehouses, products, sessions, curre
   const [busy, setBusy] = useState(false)
 
   // ouverture
-  const [wh, setWh] = useState(warehouses[0]?.id ?? "")
-  const [kind, setKind] = useState("mensuel")
-  const [scope, setScope] = useState("complet")
-  const [picked, setPicked] = useState<string[]>([])
-  const [pickSearch, setPickSearch] = useState("")
+  const [wh, setWh] = useState("")   // chosen by the user (AR-17)
+  const [opening, setOpening] = useState(openNew)
+  const [ask, setAsk] = useState<{ title: string; text: string; ok: string; go: () => void } | null>(null)
+  const [kind, setKind] = useState(initialProduct ? "intermediaire" : "mensuel")
+  const [scope, setScope] = useState(initialProduct ? "partiel" : "complet")
+  const [picked, setPicked] = useState<string[]>(initialProduct ? [initialProduct] : [])
 
   // saisie
   const [values, setValues] = useState<Record<string, { counted: string; recount: string; justification: string }>>(() =>
@@ -67,67 +72,39 @@ export default function InventaireClient({ warehouses, products, sessions, curre
 
   // ------------------------------------------------------------------ liste et ouverture
   if (!current) {
-    const pickList = products.filter(p => `${p.name} ${p.code ?? ""}`.toLowerCase().includes(pickSearch.toLowerCase())).slice(0, 50)
+    const field = "w-full mt-1 px-3 py-2 text-sm font-normal border border-gray-200 rounded-lg bg-white"
     return (
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Inventaires</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Comptage à l&apos;aveugle, puis validation par un Admin autre que la personne qui a compté. Le stock n&apos;est ajusté qu&apos;à la validation.</p>
-        </div>
-        {missingMonthly.length > 0 && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-800 text-sm">
-            <AlertTriangle className="w-4 h-4 mt-0.5" />
-            <span>Inventaire mensuel non validé ce mois-ci : <strong>{missingMonthly.join(", ")}</strong>.</span>
-          </div>
-        )}
-        {canCount && (
-          <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
-            <h2 className="font-semibold text-gray-800">Ouvrir un inventaire</h2>
-            <div className="grid grid-cols-3 gap-3">
-              <Select label="Dépôt" value={wh} onChange={e => setWh(e.target.value)} options={warehouses.map(w => ({ value: w.id, label: w.name }))} />
-              <Select label="Type" value={kind} onChange={e => setKind(e.target.value)} options={[{ value: "mensuel", label: "Mensuel (obligatoire)" }, { value: "intermediaire", label: "Intermédiaire" }]} />
-              <Select label="Périmètre" value={scope} onChange={e => setScope(e.target.value)} options={[{ value: "complet", label: "Tout le dépôt" }, { value: "partiel", label: "Produits choisis" }]} />
+      <div className="space-y-4">
+        <StockTitle title="Inventaires" subtitle="Comptage sans voir le stock du CRM, justification des écarts, puis validation par un Admin qui n'a pas compté. Le stock n'est ajusté qu'à la validation.">
+          {canCount && !opening && <Button onClick={() => setOpening(true)}><Plus className="w-4 h-4" /> Nouvel inventaire</Button>}
+        </StockTitle>
+        {missingMonthly.length > 0 && <p className="flex items-start gap-2 px-4 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-sm"><AlertTriangle className="w-4 h-4 mt-0.5" /> Inventaire mensuel non validé ce mois-ci : {missingMonthly.join(", ")}.</p>}
+        {canCount && opening && (
+          <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-4 text-sm font-medium text-gray-700">
+            <div className="flex justify-between"><h2 className="font-semibold text-gray-900 text-base">Nouvel inventaire</h2><button type="button" aria-label="Fermer" onClick={() => setOpening(false)} className="text-gray-400 hover:text-gray-700"><X className="w-5 h-5" /></button></div>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <label>Dépôt<select className={field} value={wh} onChange={e => setWh(e.target.value)}><option value="">Choisir un dépôt…</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+              <label>Type<select className={field} value={kind} onChange={e => setKind(e.target.value)}><option value="mensuel">Mensuel (obligatoire)</option><option value="intermediaire">Intermédiaire</option></select></label>
+              <label>Produits à compter<select className={field} value={scope} onChange={e => setScope(e.target.value)}><option value="complet">Tout le dépôt</option><option value="partiel">Produits choisis</option></select></label>
             </div>
-            {scope === "partiel" && (
-              <div className="space-y-2">
-                <input className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" placeholder="Rechercher un produit…" value={pickSearch} onChange={e => setPickSearch(e.target.value)} />
-                <div className="max-h-48 overflow-auto border border-gray-100 rounded-lg divide-y">
-                  {pickList.map(p => (
-                    <label key={p.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                      <input type="checkbox" checked={picked.includes(p.id)} onChange={e => setPicked(x => e.target.checked ? [...x, p.id] : x.filter(i => i !== p.id))} />
-                      <span className="text-gray-400 w-24">{p.code}</span>{p.name}
-                    </label>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-500">{picked.length} produit(s) choisi(s)</p>
-              </div>
-            )}
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <Button disabled={busy || !wh} onClick={() => run("inventaire.ouvrir", { warehouse_id: wh, kind, scope, products: scope === "partiel" ? picked : null },
-              d => go(d.session_id as string))}>Ouvrir la session de comptage</Button>
-          </div>
+            {scope === "partiel" && <div className="space-y-2">
+              <ProductSelect label="Ajouter un produit" products={products.filter(p => !picked.includes(p.id))} value={null} onPick={p => setPicked(x => [...x, p.id])} />
+              <ul className="font-normal divide-y divide-gray-100">{picked.map(id => { const p = products.find(x => x.id === id); return <li key={id} className="flex justify-between py-1.5"><span>{p && productText(p)}</span><button type="button" aria-label="Retirer" className="text-gray-400 hover:text-red-600" onClick={() => setPicked(x => x.filter(i => i !== id))}><X className="w-4 h-4" /></button></li> })}</ul></div>}
+            {error && <p role="alert" className="font-normal text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+            <div className="flex justify-end"><Button disabled={busy || !wh || (scope === "partiel" && !picked.length)} onClick={() => run("inventaire.ouvrir", { warehouse_id: wh, kind, scope, products: scope === "partiel" ? picked : null }, d => go(d.session_id as string))}>Commencer le comptage</Button></div>
+          </section>
         )}
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
-              <th className="text-left px-4 py-2">PV</th><th className="text-left px-4 py-2">Dépôt</th><th className="text-left px-4 py-2">Type</th>
-              <th className="text-left px-4 py-2">Ouvert</th><th className="text-left px-4 py-2">Validé par</th><th className="text-left px-4 py-2">Statut</th>
-            </tr></thead>
-            <tbody className="divide-y divide-gray-50">
-              {sessions.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-400">Aucun inventaire</td></tr>}
-              {sessions.map(s => (
-                <tr key={s.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => go(s.id)}>
-                  <td className="px-4 py-2 font-medium">{s.number ?? "—"}</td>
-                  <td className="px-4 py-2">{s.warehouse}</td>
-                  <td className="px-4 py-2">{s.kind === "mensuel" ? `Mensuel ${s.period ?? ""}` : "Intermédiaire"}{s.scope === "partiel" ? " (partiel)" : ""}</td>
-                  <td className="px-4 py-2">{formatDate(s.createdAt)} — {s.createdBy}</td>
-                  <td className="px-4 py-2">{s.validatedBy ? `${s.validatedBy}, ${formatDate(s.validatedAt!)}` : "—"}</td>
-                  <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${STATUS[s.status]?.cls}`}>{STATUS[s.status]?.label ?? s.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable name="inventaires" rows={sessions} rowKey={s => s.id} initialSort={{ key: "at", dir: "desc" }} empty="Aucun inventaire" columns={[
+          { key: "number", label: "Référence", value: s => s.number ?? "En cours", render: s => <span><Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/stock/inventaire?session=${s.id}`}>{s.number ?? "En cours"}</Link><span className="block text-xs text-gray-500">PV d&apos;inventaire</span></span> },
+          { key: "at", label: "Ouvert le", type: "date", value: s => s.createdAt },
+          { key: "warehouse", label: "Dépôt", type: "list", value: s => s.warehouse },
+          { key: "kind", label: "Type", type: "list", value: s => s.kind === "mensuel" ? "Mensuel" : "Intermédiaire" },
+          { key: "scope", label: "Produits", type: "list", value: s => s.scope === "partiel" ? "Choisis" : "Tout le dépôt" },
+          { key: "by", label: "Ouvert par", type: "list", value: s => s.createdBy },
+          { key: "validated", label: "Validé par", type: "list", value: s => s.validatedBy },
+          { key: "validatedAt", label: "Validé le", type: "date", value: s => s.validatedAt },
+          { key: "status", label: "Statut", type: "list", value: s => STATUS[s.status]?.label ?? s.status, render: s => <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${STATUS[s.status]?.cls}`}>{STATUS[s.status]?.label ?? s.status}</span> },
+        ]} />
       </div>
     )
   }
@@ -149,16 +126,16 @@ export default function InventaireClient({ warehouses, products, sessions, curre
   const set = (id: string, k: "counted" | "recount" | "justification", v: string) => setValues(x => ({ ...x, [id]: { ...x[id], [k]: v } }))
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
+    <div className="space-y-4">
       <Link href={`/${locale}/stock/inventaire`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800"><ArrowLeft className="w-4 h-4" /> Inventaires</Link>
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">{session.number ?? "Inventaire"} — {session.warehouse}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{session.number ?? "Inventaire"} — {session.warehouse}</h1>
           <p className="text-sm text-gray-500">{session.kind === "mensuel" ? `Mensuel ${session.period ?? ""}` : "Intermédiaire"} · ouvert par {session.createdBy} le {formatDate(session.createdAt)}</p>
         </div>
         <span className={`px-2.5 py-1 rounded-full text-xs ${STATUS[session.status]?.cls}`}>{STATUS[session.status]?.label}</span>
       </div>
-      {counting && <p className="text-sm text-blue-700 bg-blue-50 rounded-lg p-3">Comptage à l&apos;aveugle : saisissez la quantité physique comptée. Le stock du CRM s&apos;affichera après la soumission.</p>}
+      {counting && <p className="text-sm text-blue-700 bg-blue-50 rounded-lg p-3">Saisissez les quantités comptées dans le dépôt. Le stock du CRM s&apos;affiche seulement après la soumission.</p>}
       {reviewing && <p className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3">{gaps.length} écart(s). Recomptez si besoin et justifiez chaque écart. La validation doit être faite par un Admin ou un Super admin qui n&apos;a pas compté.</p>}
       {session.status === "valide" && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-lg p-3 flex items-center gap-2"><CheckCircle className="w-4 h-4" /> Validé par {session.validatedBy} le {formatDate(session.validatedAt!)} : le stock a été ajusté et le PV est au registre des documents.</p>}
 
@@ -203,14 +180,18 @@ export default function InventaireClient({ warehouses, products, sessions, curre
 
       {error && <p className="text-sm text-red-600 whitespace-pre-line">{error}</p>}
       <div className="flex flex-wrap gap-2 justify-end">
-        {(counting || reviewing) && canCount && <Button variant="ghost" disabled={busy} onClick={() => { if (window.confirm("Annuler cet inventaire ? Aucun stock ne sera modifié.")) run("inventaire.annuler", { session_id: session.id }, () => go()) }}>Annuler l&apos;inventaire</Button>}
+        {(counting || reviewing) && canCount && <Button variant="ghost" disabled={busy} onClick={() => setAsk({ title: "Annuler cet inventaire ?", text: "Aucun stock ne sera modifié.", ok: "Annuler l'inventaire", go: () => { setAsk(null); run("inventaire.annuler", { session_id: session.id }, () => go()) } })}>Annuler l&apos;inventaire</Button>}
         {(counting || reviewing) && canCount && <Button variant="secondary" disabled={busy} onClick={saveCounts}>Enregistrer</Button>}
         {counting && canCount && <Button disabled={busy || missing > 0} title={missing ? `${missing} produit(s) non compté(s)` : ""}
           onClick={async () => { if (await saveCounts()) run("inventaire.soumettre", { session_id: session.id }) }}>Soumettre le comptage{missing ? ` (${missing} restant)` : ""}</Button>}
         {reviewing && canValidate && <Button disabled={busy || unjustified > 0} title={unjustified ? `${unjustified} écart(s) sans justification` : ""}
-          onClick={async () => { if (await saveCounts() && window.confirm(`Valider l'inventaire ? ${gaps.length} ajustement(s) de stock seront enregistrés.`)) run("inventaire.valider", { session_id: session.id }) }}>
+          onClick={() => setAsk({ title: "Valider l'inventaire ?", text: `${gaps.length} ajustement(s) de stock seront enregistrés. Le PV sera créé et ne pourra plus être modifié.`, ok: "Valider et ajuster", go: async () => { setAsk(null); if (!canCount || await saveCounts()) run("inventaire.valider", { session_id: session.id }) } })}>
           Valider et ajuster le stock</Button>}
       </div>
+      <Modal open={!!ask} onClose={() => setAsk(null)} title={ask?.title ?? ""}>
+        <p className="text-sm text-gray-700">{ask?.text}</p>
+        <div className="flex justify-end gap-2 mt-5"><Button variant="secondary" onClick={() => setAsk(null)}>Revenir</Button><Button disabled={busy} onClick={() => ask?.go()}>{ask?.ok}</Button></div>
+      </Modal>
     </div>
   )
 }

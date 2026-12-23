@@ -47,11 +47,23 @@ export async function POST(req: NextRequest) {
           lines(body.lines).map((l, i) => ({ product_id: l.product_id, quantity: num(l.quantity), position: i })))
       }
       case "transfert.expedier": return engine("transfert_expedier", { p_transfer: body.id, p_user: user })
-      case "transfert.receptionner":
+      case "transfert.receptionner": {
+        await need("stock.transfert")
+        // CH-14: the engine only reads the reason of a line that received something. The reason of a line of which
+        // nothing arrived is written first, on this transfer and only while it is in transit; no quantity is touched here.
+        const { data: t } = await db.from("stock_transfers").select("status").eq("id", body.id).maybeSingle()
+        if (body.close === true && ["in_transit", "partially_received"].includes(t?.status)) {
+          for (const l of lines(body.lines)) {
+            if ((num(l.quantity) ?? 0) > 0 || !txt(l.gap_reason)) continue
+            const { error } = await db.from("stock_transfer_lines").update({ gap_reason: txt(l.gap_reason) }).eq("id", l.line_id).eq("transfer_id", body.id)
+            if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+          }
+        }
         return engine("transfert_receptionner", {
           p_transfer: body.id, p_user: user, p_close: body.close === true,
           p_lines: lines(body.lines).map(l => ({ line_id: l.line_id, quantity: num(l.quantity) ?? 0, gap_reason: txt(l.gap_reason) })),
         })
+      }
       case "transfert.valider_ecart": return engine("transfert_valider_ecart", { p_transfer: body.id, p_user: user, p_note: txt(body.note) })
       case "transfert.annuler": return engine("transfert_annuler", { p_transfer: body.id, p_user: user })
 
@@ -164,9 +176,11 @@ export async function POST(req: NextRequest) {
       }
       case "rebut.creer": {
         await need("stock.retour_saisir")
+        const files = lines(body.attachments).map(a => ({ path: String(a.path ?? ""), name: String(a.name ?? "") }))
+        if (files.some(a => !a.path.startsWith(`${schema}/PVR-constats/`))) return NextResponse.json({ error: "Justificatif inconnu : joignez-le à nouveau" }, { status: 400 })
         return draft("stock_scraps", {
           warehouse_id: body.warehouse_id, reason: txt(body.reason), justification: txt(body.justification),
-          attachments: Array.isArray(body.attachments) ? body.attachments : [], created_by: user,
+          attachments: files, created_by: user,
         }, "stock_scrap_lines", "scrap_id", lines(body.lines).map(l => ({ product_id: l.product_id, quantity: num(l.quantity) })))
       }
       case "rebut.valider": return engine("rebut_valider", { p_id: body.id, p_user: user })

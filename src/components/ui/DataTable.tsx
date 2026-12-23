@@ -33,12 +33,15 @@ const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\
 const active = (f?: FilterValue) => !!f && !!(f.text || f.min || f.max || f.list?.length)
 const noop = () => () => {}
 
-export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, initialFilters = {}, pageSize = 50, empty = "Aucune ligne", expand, rowClass, toolbar, searchPlaceholder = "Rechercher dans la liste…" }: {
+export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, initialFilters = {}, pageSize = 50, empty = "Aucune ligne", expand, initialExpanded, rowClass, toolbar, summary, searchPlaceholder = "Rechercher dans la liste…" }: {
   columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string
   /** Name of the export, also used to find the filters again when coming back to the list */
   name: string
   initialSort?: State["sort"]; initialFilters?: State["filters"]; pageSize?: number; empty?: string
-  expand?: (row: T) => ReactNode; rowClass?: (row: T) => string; toolbar?: ReactNode; searchPlaceholder?: string
+  expand?: (row: T) => ReactNode; initialExpanded?: string; rowClass?: (row: T) => string; toolbar?: ReactNode
+  /** Block above the list, computed on the filtered rows */
+  summary?: (rows: T[]) => ReactNode
+  searchPlaceholder?: string
 }) {
   const key = `liste:${name}`
   const start: State = { sort: initialSort, filters: initialFilters, search: "", page: 1 }
@@ -52,7 +55,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local, stored])
   const [open, setOpen] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(initialExpanded ?? null)
   const set = (patch: Partial<State>) => {
     const next = { ...state, page: 1, ...patch }
     setLocal(next)
@@ -106,6 +109,8 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
   const totals = data.filter(c => c.total)
 
   return (
+    <>
+    {summary?.(filtered)}
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-gray-100">
         <div className="relative">
@@ -131,13 +136,13 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
       </div>
 
       <div className="overflow-x-auto min-h-[180px]">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200 text-xs text-gray-600">
               {columns.map((c, i) => {
                 const f = state.filters[c.key], sorted = state.sort?.key === c.key ? state.sort.dir : null
                 return (
-                  <th key={c.key} className={cn("relative px-3 py-2.5 font-semibold align-bottom", c.align === "right" || c.type === "number" ? "text-right" : "text-left", c.className)}>
+                  <th key={c.key} className={cn("relative px-2 py-2.5 font-semibold align-bottom", c.align === "right" || c.type === "number" ? "text-right" : "text-left", c.className)}>
                     {c.action ? c.label : (
                       <span className="inline-flex items-center gap-1">
                         <button type="button" title={c.hint ?? `Trier par ${c.label.toLowerCase()}`} className="inline-flex items-center gap-1 text-inherit hover:text-gray-900"
@@ -178,7 +183,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
                     onClick={expand ? e => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) setExpanded(expanded === id ? null : id) } : undefined}>
                     {columns.map(c => {
                       const v = c.value(r)
-                      return <td key={c.key} className={cn("px-3 py-2.5", c.align === "right" || c.type === "number" ? "text-right tabular-nums" : "", c.className)}>
+                      return <td key={c.key} className={cn("px-2 py-2.5", c.align === "right" || c.type === "number" ? "text-right tabular-nums" : "", c.className)}>
                         {c.render ? c.render(r) : v == null || v === "" ? <span className="text-gray-300">—</span> : c.type === "number" ? Number(v).toLocaleString("fr") : c.type === "date" ? dateFr(String(v)) : v}
                       </td>
                     })}
@@ -190,7 +195,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
           </tbody>
           {totals.length > 0 && filtered.length > 0 && (
             <tfoot><tr className="border-t border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
-              {columns.map((c, i) => <td key={c.key} className={cn("px-3 py-2", c.align === "right" || c.type === "number" ? "text-right tabular-nums" : "")}>
+              {columns.map((c, i) => <td key={c.key} className={cn("px-2 py-2", c.align === "right" || c.type === "number" ? "text-right tabular-nums" : "")}>
                 {c.total ? filtered.reduce((s, r) => s + Number(c.value(r) ?? 0), 0).toLocaleString("fr", { maximumFractionDigits: 2 }) : i === 0 ? (any ? "Total filtré" : "Total") : ""}
               </td>)}
             </tr></tfoot>
@@ -205,6 +210,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
         </div>
       )}
     </div>
+    </>
   )
 }
 

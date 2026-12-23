@@ -11,7 +11,8 @@ type Raw = {
 }
 type Inv = { id: string; number: string; purchase_order_id: string; status: string; total_ttc: number; currency: string; payments: { amount: number }[] }
 
-export default async function AchatsPage() {
+export default async function AchatsPage({ searchParams }: { searchParams: Promise<{ reste?: string }> }) {
+  const toReceive = (await searchParams).reste === "1"
   const { db } = await createCompanyClient()
   const [prices, seeInvoices] = await Promise.all([seesPurchasePrices(), hasPermission("factures_fournisseurs.voir")])
   const [orders, invoices, termEvents] = await Promise.all([
@@ -46,5 +47,5 @@ export default async function AchatsPage() {
       invoices: inv.map(i => ({ id: i.id, number: i.number, otherCurrency: i.currency !== o.currency })),
     }
   })
-  return <AchatsClient rows={rows} prices={prices} seeInvoices={prices && seeInvoices} />
+  return <AchatsClient key={String(toReceive)} toReceive={toReceive} rows={rows} prices={prices} seeInvoices={prices && seeInvoices} />
 }

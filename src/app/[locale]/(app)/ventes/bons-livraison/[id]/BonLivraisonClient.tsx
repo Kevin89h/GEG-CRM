@@ -130,7 +130,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
     setShortages(null)
   }
 
-  // Appliquer l'entrepôt par défaut à toutes les lignes sans entrepôt
+  // Appliquer le dépôt par défaut à toutes les lignes sans dépôt
   function applyDefaultWarehouse(wid: string) {
     setDefaultWarehouse(wid)
     setLines(prev => prev.map(l => isComment(l) ? l : ({ ...l, warehouse_id: l.warehouse_id || wid })))
@@ -142,7 +142,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
       return
     }
     if (stockLines.some(l => !l.warehouse_id)) {
-      setError("Assigne un entrepôt à chaque produit avant de confirmer.")
+      setError("Assigne un dépôt à chaque produit avant de confirmer.")
       return
     }
 
@@ -267,7 +267,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
         </div>
       </div>
 
-      {/* Entrepôt par défaut (draft seulement) */}
+      {/* Dépôt par défaut (draft seulement) */}
       {canConfirm && warehouses.length > 0 && (
         <div className="bg-blue-50 border border-blue-100 rounded-xl px-5 py-4 mb-6 flex items-center gap-4">
           <Truck className="w-4 h-4 text-blue-500 flex-shrink-0" />
@@ -321,7 +321,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
             <tr className="bg-gray-50 border-b border-gray-100 text-xs">
               <th className="text-left px-4 py-3 font-medium text-gray-600">Description</th>
               <th className="text-right px-4 py-3 font-medium text-gray-600 w-32">Qté à livrer</th>
-              <th className="text-left px-4 py-3 font-medium text-gray-600 w-64">Entrepôt de sortie</th>
+              <th className="text-left px-4 py-3 font-medium text-gray-600 w-64">Dépôt de sortie</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
@@ -460,7 +460,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
             </div>
           </div>
 
-          {/* Récap par entrepôt */}
+          {/* Récap par dépôt */}
           {stockLines.filter(l => l.warehouse_id).length > 0 && (
             <div className="space-y-1 text-sm">
               {stockLines.map(l => (

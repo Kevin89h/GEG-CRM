@@ -1,51 +1,19 @@
 import { createCompanyClient } from "@/lib/company"
+import { fetchAll } from "@/lib/fetch-all"
+import { labelDepots } from "@/lib/depots"
+import { loadPickProducts } from "@/lib/stock-pick"
 import NouveauMouvementClient from "./NouveauMouvementClient"
-import type { Warehouse } from "@/types"
 
-interface ProductOption {
-  id: string
-  name: string
-  reference: string | null
-  unit: { name: string } | null
-}
-
-interface StockLevel {
-  product_id: string
-  warehouse_id: string
-  quantity: number
-}
-
-interface Props {
-  params: Promise<{ locale: string }>
-  searchParams: Promise<{ type?: string; product?: string }>
-}
-
-export default async function NouveauMouvementPage({ params, searchParams }: Props) {
-  const { locale } = await params
-  const { type, product: initialProductId } = await searchParams
-
-  const { db: supabase } = await createCompanyClient()
-  const [{ data: warehouses }, { data: products }, { data: stockLevels }] = await Promise.all([
-    supabase.from("warehouses").select("*").eq("is_active", true).eq("kind", "physical").order("name"),
-    supabase.from("products").select("id, name, reference, product_type, unit:units(name)").eq("is_active", true).order("name"),
-    supabase.from("stock_levels").select("product_id, warehouse_id, quantity"),
+// Exceptional entry or exit ("stock.mouvement_manuel"), with a compulsory reason. Every other flow has its own document.
+export default async function NouveauMouvementPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ product?: string }> }) {
+  const [{ locale }, { product }] = await Promise.all([params, searchParams])
+  const { db } = await createCompanyClient()
+  const [depots, products, levels] = await Promise.all([
+    fetchAll<{ id: string; name: string; kind: string }>(() => db.from("warehouses").select("id, name, kind").eq("is_active", true).eq("kind", "physical").order("name").order("id")),
+    loadPickProducts(db),
+    fetchAll<{ product_id: string; warehouse_id: string; quantity: number }>(() => db.from("stock_levels").select("product_id, warehouse_id, quantity").neq("quantity", 0).order("id")),
   ])
-
-  const typedProducts: ProductOption[] = (products ?? []).map((p: Record<string, unknown>) => ({
-    id: p.id as string,
-    name: p.name as string,
-    reference: (p.reference as string | null) ?? null,
-    unit: Array.isArray(p.unit) ? (p.unit[0] as { name: string } | null) ?? null : (p.unit as { name: string } | null),
-  }))
-
-  return (
-    <NouveauMouvementClient
-      warehouses={(warehouses ?? []) as Warehouse[]}
-      products={typedProducts}
-      stockLevels={(stockLevels ?? []) as StockLevel[]}
-      initialType={type}
-      initialProductId={initialProductId}
-      locale={locale}
-    />
-  )
+  const stock: Record<string, Record<string, number>> = {}
+  for (const l of levels) (stock[l.product_id] ??= {})[l.warehouse_id] = Number(l.quantity)
+  return <NouveauMouvementClient locale={locale} depots={labelDepots(depots)} products={products} stock={stock} initialProduct={products.some(p => p.id === product) ? product! : ""} />
 }
