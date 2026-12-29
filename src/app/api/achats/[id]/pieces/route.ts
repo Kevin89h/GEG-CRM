@@ -33,13 +33,20 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
 }
 
-/** ?piece=<event id> — temporary link (5 minutes). */
+/** ?piece=<event id>, or ?ancien=<name> for a file stored before the private storage — temporary link (5 minutes). */
 export async function GET(req: NextRequest, { params }: Params) {
   try {
     const { id } = await params
     const schema = await getCompanySchema()
     await requireSchemaAccess(schema)
     await requirePermission("produits.prix_achat", schema)
+    const old = req.nextUrl.searchParams.get("ancien")
+    if (old) {
+      const { data: order } = await createSchemaClient(schema).from("purchase_orders").select("id").eq("id", id).maybeSingle()
+      if (!order || /[\\/]/.test(old)) return refuse("Pièce introuvable", 404)
+      const { data: l, error: e } = await createAdminClient().storage.from("documents").createSignedUrl(`achats/${id}/${old}`, 300)
+      return e || !l ? refuse("Pièce introuvable", 404) : NextResponse.redirect(l.signedUrl)
+    }
     const piece = req.nextUrl.searchParams.get("piece") ?? ""
     const { data } = await createSchemaClient(schema).from("purchase_order_events").select("payload").eq("order_id", id).eq("event_type", "attachment").eq("id", piece).maybeSingle()
     const path = (data?.payload as { path?: string } | undefined)?.path

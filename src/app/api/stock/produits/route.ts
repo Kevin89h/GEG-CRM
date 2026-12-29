@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSchemaFromRequest } from "@/lib/company"
 import { createSchemaClient } from "@/lib/supabase/admin"
-import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, packagingError } from "@/lib/catalog-identity"
+import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, packagingError, PHYSICAL_TYPES, unitForPackaging, type SheetIdentity } from "@/lib/catalog-identity"
 import { errorResponse, requirePermission, requireSchemaAccess } from "@/lib/access"
 import { SENSITIVE, sensitiveFilter } from "@/lib/sensitive"
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest)  {
     const unitIds = (body.unit_ids as string[] | null)?.filter(Boolean) ?? []
     if (unitIds.length > 1) return NextResponse.json({ error: "Une fiche n'a qu'une seule unité : créez une fiche par conditionnement (ex. 20 L et 200 L)" }, { status: 400 })
     const unitId: string | null = unitIds[0] ?? body.unit_id ?? null
-    const identity = {
+    const identity: SheetIdentity = {
       name: String(body.name ?? "").trim(), product_type: productType, brand: typeof body.brand === "string" ? body.brand.trim() || null : null,
       packaging: body.packaging || null, packaging_other: typeof body.packaging_other === "string" ? body.packaging_other.trim() || null : null,
       unit_id: unitId, reference: body.reference ?? null,
@@ -42,6 +42,8 @@ export async function POST(req: NextRequest)  {
     if (!identity.name) return NextResponse.json({ error: "Désignation obligatoire" }, { status: 400 })
     const packErr = packagingError(identity)
     if (packErr) return NextResponse.json({ error: packErr }, { status: 400 })
+    // GEG 29/12/2026: the quantity of goods is always a number of packagings; the unit follows the packaging, it is not chosen
+    if (PHYSICAL_TYPES.includes(productType)) identity.unit_id = await unitForPackaging(db, identity)
     // A6: anti-duplicate checked by the SERVER (designation, brand, packaging, unit, type), services and discounts included
     const dup = await findDuplicate(db, identity)
     if (dup) return NextResponse.json({ error: duplicateMessage(dup), duplicate: dup }, { status: 409 })
@@ -79,8 +81,8 @@ export async function POST(req: NextRequest)  {
         reference: body.reference ?? null,
         description: body.description ?? null,
         category_id: body.category_id ?? null,
-        unit_id: unitId,
-        unit_ids: unitId ? [unitId] : null,
+        unit_id: identity.unit_id,
+        unit_ids: identity.unit_id ? [identity.unit_id] : null,
         buy_price: body.buy_price ?? null,
         buy_price_currency: normalizeCurrency(body.buy_price_currency ?? "GNF"),
         sell_price: body.sell_price ?? null,

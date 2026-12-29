@@ -15,7 +15,7 @@ export default async function ProduitsPage({ params, searchParams }: { params: P
   type P = { id: string; product_code: string | null; reference: string | null; name: string; brand: string | null; packaging: string | null; packaging_other: string | null; packaging_status: string | null; product_type: string | null; sell_price: number | null; currency: string; is_active: boolean; category: unknown; unit: unknown }
   const [products, categories, units, last, values, company, name] = await Promise.all([
     fetchAll<P>(() => db.from("products").select("id, product_code, reference, name, brand, packaging, packaging_other, packaging_status, product_type, sell_price, currency, is_active, category:product_categories(name), unit:units(name)").order("name").order("id")),
-    fetchAll<{ id: string; name: string }>(() => db.from("product_categories").select("id, name").order("name").order("id")),
+    fetchAll<{ id: string; name: string }>(() => db.from("product_categories").select("id, name").is("merged_into", null).order("name").order("id")),
     fetchAll<{ id: string; name: string }>(() => db.from("units").select("id, name").order("name").order("id")),
     seeBuy ? lastPurchases(db) : null,
     seeValue ? fetchAll<{ product_id: string; unit_cost: number | null }>(() => db.from("stock_valuation").select("product_id, unit_cost").order("product_id")) : [],

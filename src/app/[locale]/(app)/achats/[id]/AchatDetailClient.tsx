@@ -10,9 +10,12 @@ import { dateFr } from "@/components/ui/DataTable"
 import { usePerms } from "@/components/PermissionsProvider"
 import { StageBar } from "@/components/purchase/StageBar"
 import { ReceptionModal } from "@/components/purchase/ReceptionModal"
+import { CostLines, FinalCostsModal, type CostLine } from "@/components/purchase/FinalCosts"
+import { TaxFields, taxMissing, type TaxValue } from "@/components/purchase/TaxFields"
+import { receivedIn, unitMismatch } from "@/lib/product-labels"
 import { Card, L, Row } from "@/components/purchase/PurchaseForm"
 import { formatCurrency } from "@/lib/utils"
-import { COST_TYPES, EXCLUDED_COSTS, STAGE_LABEL, TAX_REGIMES, costLabel, incotermWarnings, purchaseStage, type PurchaseStage, type PurchaseTerms, type purchaseAmounts } from "@/lib/purchase"
+import { COST_TYPES, EXCLUDED_COSTS, STAGE_LABEL, TAX_REGIMES, costLabel, incotermWarnings, purchaseStage, type PurchaseStage, type PurchaseTerms, type TaxParam, type purchaseAmounts } from "@/lib/purchase"
 
 export interface OrderLine { id: string; productId: string | null; code: string | null; reference: string | null; name: string; description: string; packaging: string | null; unit: string | null; service: boolean; ordered: number; received: number; price: number | null; feePerUnit: number | null; costPerUnit: number | null }
 export interface OrderView {
@@ -21,8 +24,11 @@ export interface OrderView {
   notes: string | null; conditions: string | null; discount: number; costsFinal: boolean; prices: boolean; seeInvoices: boolean
   terms: PurchaseTerms | null; amounts: ReturnType<typeof purchaseAmounts> | null; history: string[]
   lines: OrderLine[]
-  costs: { id: string; type: string; label: string; amount: number; currency: string; bySupplier: boolean; excluded: boolean }[]
-  receptions: { id: string; number: string; date: string; recordedAt: string; by: string; supplierBl: string | null; supplierBlDate: string | null; reserves: string | null; supplierFile: string | null; documentId: string | null; signed: boolean; proofName: string | null; provisional: boolean; lines: { productId: string | null; code: string | null; description: string; quantity: number; warehouse: string; cost: number | null }[] }[]
+  costs: { id: string; type: string; label: string; amount: number; currency: string; bySupplier: boolean; excluded: boolean; provisional: number | null; invoiceRef: string | null }[]
+  /** tax regime recorded on the order (false: order validated before the rule of 29/12/2026) */
+  taxSet: boolean; taxParams: TaxParam[]
+  closure: { at: string; by: string; note: string; goodsOrdered: number; goodsFinal: number; goodsRef: string | null; gapHeld: number; gapOut: number; toConfirm: boolean; lines: CostLine[] } | null
+  receptions: { id: string; number: string; date: string; recordedAt: string; by: string; supplierBl: string | null; supplierBlDate: string | null; reserves: string | null; supplierFile: string | null; documentId: string | null; signed: boolean; proofName: string | null; provisional: boolean; lines: { productId: string | null; code: string | null; description: string; quantity: number; warehouse: string; cost: number | null; costInitial: number | null }[] }[]
   invoices: { id: string; number: string; reference: string | null; date: string | null; dueDate: string | null; ht: number; tax: number; ttc: number; currency: string; cancelled: boolean; paid: number; reception: string | null }[]
   files: { name: string; href: string; info: string }[]
   internalNotes: { id: string; text: string; by: string; at: string }[]
@@ -44,6 +50,7 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
   const [act, setAct] = useState<Act | null>(null)
   const [receiving, setReceiving] = useState(false)
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(message ? { ok: false, text: message } : null)
+  const [completing, setCompleting] = useState(false), [finalising, setFinalising] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -61,6 +68,9 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
     if (!res.ok) { setFlash({ ok: false, text: json.error ?? "Duplication impossible" }); return }
     router.push(`/${locale}/achats/${json.id}`)
   }
+  // an order validated before the rule: its regime is completed once, before the costs become final
+  const taxTodo = !!o.terms && !o.taxSet && !draft && o.stage !== "cancelled" && !o.costsFinal && can("achats.modifier")
+  const canFinalise = o.prices && can("stock.valeur_corriger") && !o.costsFinal && o.stage !== "cancelled" && o.receptions.length > 0
   const started = o.stage === "partial" || o.stage === "received"
   const items: { label: string; run: () => void; show: boolean; off?: string }[] = [
     { label: "Revenir au brouillon", run: () => setAct("brouillon"), show: !draft && o.stage !== "cancelled" && can("achats.modifier"), off: started ? "Marchandise déjà reçue" : undefined },
@@ -91,11 +101,13 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
       </div>
       {flash && <p role="status" className={`flex gap-2 p-3 rounded-lg text-sm ${flash.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{flash.ok ? <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> : <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />}{flash.text}</p>}
 
+      {taxTodo && <p className="flex flex-wrap items-center gap-2 p-3 rounded-lg text-sm bg-amber-50 text-amber-900"><AlertTriangle className="w-4 h-4 shrink-0" />Commande validée avant que le régime fiscal soit obligatoire.<button className={`font-medium ${link}`} onClick={() => setCompleting(true)}>Compléter le régime fiscal</button></p>}
+
       <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-5">
         <StageBar stage={o.stage} skippedPartial={o.receptions.length <= 1} />
         <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-3 text-sm">
           {([["Fournisseur", o.supplier], ["Référence fournisseur", o.supplierReference ?? "Non renseignée"], ["Date de commande", o.orderDate ? dateFr(o.orderDate) : "Non renseignée"], ["Arrivée prévue", o.expectedDate ? dateFr(o.expectedDate) : "Non renseignée"],
-            ["Échéance de paiement", o.paymentDue ? dateFr(o.paymentDue) : "Non renseignée"], ["Incoterm", o.incoterm ?? "Non renseigné"], ...(o.terms ? [["Régime fiscal", TAX_REGIMES.find(t => t.value === o.terms!.tax_regime)!.label + (o.terms.tax_rate && o.amounts?.rate ? ` (${o.terms.tax_rate} %)` : "")]] : []),
+            ["Échéance de paiement", o.paymentDue ? dateFr(o.paymentDue) : "Non renseignée"], ["Incoterm", o.incoterm ?? "Non renseigné"], ...(o.terms ? [["Régime fiscal", TAX_REGIMES.find(t => t.value === o.terms!.tax_regime)!.label + (o.terms.tax_rate && o.amounts?.rate ? ` (${o.terms.tax_rate} %)` : "") + (o.terms.tax_justification ? ` : ${o.terms.tax_justification}` : "")]] : []),
             ...(o.shipment ? [["Expédition signalée", dateFr(o.shipment)]] : []), ...(o.project ? [["Projet analytique", o.project]] : [])] as [string, string][]).map(([k, v]) => <div key={k}><dt className="text-xs text-gray-500">{k}</dt><dd className="font-medium text-gray-900">{v}</dd></div>)}
         </dl>
       </section>
@@ -107,7 +119,7 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
         </div>
         <div className="p-5">
           {tab === "produits" && <Products o={o} locale={locale} money={money} local={local} toFees={() => setTab("frais")} />}
-          {tab === "frais" && o.prices && <Fees o={o} money={money} local={local} editable={can("achats.modifier") && !o.costsFinal && o.stage !== "cancelled"} onError={t => setFlash({ ok: false, text: t })} />}
+          {tab === "frais" && o.prices && <Fees o={o} money={money} local={local} editable={can("achats.modifier") && !o.costsFinal && o.stage !== "cancelled"} onError={t => setFlash({ ok: false, text: t })} onFinalise={canFinalise ? () => setFinalising(true) : null} />}
           {tab === "receptions" && <Receptions o={o} locale={locale} local={local} remaining={remaining} canReceive={canReceive} onReceive={() => setReceiving(true)} onFlash={setFlash} />}
         </div>
       </section>
@@ -130,6 +142,8 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
       </div>
 
       {act && <ActionModal key={act} act={act} o={o} today={today} onClose={() => setAct(null)} onDone={t => { setAct(null); setFlash({ ok: true, text: t }); router.refresh() }} />}
+      {completing && <TaxModal o={o} onClose={() => setCompleting(false)} onDone={() => { setCompleting(false); setFlash({ ok: true, text: "Régime fiscal enregistré." }); router.refresh() }} />}
+      {finalising && <FinalCostsModal o={o} onClose={() => setFinalising(false)} onDone={t => { setFinalising(false); setFlash({ ok: true, text: t }) }} />}
       {receiving && <ReceptionModal o={o} today={today} onClose={() => setReceiving(false)} onDone={t => { setReceiving(false); setTab("receptions"); setFlash({ ok: true, text: t }) }} />}
     </div>
   )
@@ -142,6 +156,8 @@ function activityText(a: OrderView["activity"][number]): string {
   if (a.type === "shipment") return `Expédition signalée le ${dateFr(p.date)}${p.text ? ` : ${p.text}` : ""}`
   if (a.type === "duplicated") return `Dupliquée depuis ${p.from}`
   if (a.type === "attachment") return `Pièce jointe ajoutée : ${p.name}`
+  if (a.type === "costs_final") return `Coûts rendus définitifs${p.notes ? ` : ${p.notes}` : ""}`
+  if (a.type === "tax_set") return "Régime fiscal complété"
   if (a.type === "supplier_bl_file") return `BL fournisseur joint : ${p.name}`
   if (a.type === "cost_change") { const c = p.added ?? p.removed; return c ? `Frais ${p.added ? "ajouté" : "retiré"} : ${c.label}, ${Number(c.amount).toLocaleString("fr")} ${c.currency}` : "Frais modifié" }
   return a.type
@@ -158,9 +174,9 @@ function Products({ o, locale, money, local, toFees }: { o: OrderView; locale: s
         <tbody className="divide-y divide-gray-100">{o.lines.map(l => (
           <tr key={l.id}>
             <td className="px-3 py-2.5 min-w-[220px]">{l.productId ? <Link className={`font-medium ${link}`} href={`/${locale}/stock/produits/${l.productId}`}>{l.code ?? "Fiche sans code"}</Link> : <span className="text-xs font-medium text-amber-700">Ligne libre, sans fiche</span>}<span className="block text-gray-700">{l.name}</span></td>
-            <td className="px-3 py-2.5 text-gray-600">{l.packaging ?? "Non renseigné"}{l.unit && <span className="block text-xs text-gray-400">Compté en {l.unit.toLowerCase()}</span>}</td>
+            <td className="px-3 py-2.5 text-gray-600">{l.packaging ?? "Non renseigné"}{!l.service && <Counted packaging={l.packaging} unit={l.unit} />}</td>
             <td className="px-3 py-2.5 text-right tabular-nums">{q(l.ordered)}</td>
-            <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{q(l.received)}/{q(l.ordered)}<span className="block text-xs text-gray-400">unités reçues</span></td>
+            <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{q(l.received)}/{q(l.ordered)}<span className="block text-xs text-gray-400">{receivedIn(l.packaging, !l.service)}</span></td>
             <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{q(Math.max(0, l.ordered - l.received))}</td>
             {o.prices && <><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{money(l.price)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{l.service ? "—" : local(l.feePerUnit)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">{l.service ? "—" : local(l.costPerUnit)}</td></>}
           </tr>))}</tbody>
@@ -170,19 +186,48 @@ function Products({ o, locale, money, local, toFees }: { o: OrderView; locale: s
       {a && <div className="grid md:grid-cols-2 gap-4">
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold text-gray-900 mb-1">Montants fournisseur</h3>
           <Row label="Marchandises HT" value={money(a.goods)} />{a.discount > 0 && <Row label={`Remise (${o.discount} %)`} value={`− ${money(a.discount)}`} />}{a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
-          <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} /><Row strong label="Total fournisseur TTC" value={a.ttc == null ? "À confirmer (régime fiscal)" : money(a.ttc)} /></div>
+          <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} /><Row strong label="Total fournisseur TTC" value={a.ttc == null ? "Régime fiscal à compléter" : money(a.ttc)} /></div>
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold text-gray-900 mb-1">Coût d&apos;entrée en stock</h3>
           <Row label="Marchandises, remise déduite" value={money(a.net)} />
           {o.costs.map(c => <Row key={c.id} label={`${c.label || costLabel(c.type)}${c.excluded ? " (exclu du coût)" : ""}`} value={formatCurrency(c.amount, c.currency)} />)}
           {o.terms?.included_costs.map((c, i) => <Row key={i} label={`${c.label} (déjà compris dans le prix)`} value={c.amount == null ? "—" : money(c.amount)} />)}
-          <Row strong label="Coût de revient prévu" value={money(a.stockCost)} />
+          {a.costTax > 0 && <Row label="TVA non récupérable ajoutée au coût" value={money(a.costTax)} />}
+          <Row strong label={o.costsFinal ? "Coût de revient définitif" : "Coût de revient prévu"} value={money(a.stockCost)} />
           <button className={`mt-2 text-sm font-medium ${link}`} onClick={toFees}>Gérer les frais annexes</button></div>
       </div>}
     </div>
   )
 }
 
-function Fees({ o, money, local, editable, onError }: { o: OrderView; money: (v: number | null) => string; local: (v: number | null) => string; editable: boolean; onError: (t: string) => void }) {
+/** One sheet = one packaging: 10 ordered means 10 of it. An old contradictory unit is shown to be checked, never converted. */
+function Counted({ packaging, unit }: { packaging: string | null; unit: string | null }) {
+  return <span className="block text-xs text-gray-400">{packaging ? `1 unité = 1 conditionnement de ${packaging}` : "Conditionnement à compléter sur la fiche"}{unitMismatch(packaging, unit) && <span className="block text-amber-700">Ancienne unité « {unit} » de la fiche à vérifier</span>}</span>
+}
+
+function TaxModal({ o, onClose, onDone }: { o: OrderView; onClose: () => void; onDone: () => void }) {
+  const [tax, setTax] = useState<TaxValue>({ tax_regime: "a_preciser", tax_param_id: "", tax_justification: "" })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function run() {
+    const bad = taxMissing(tax, o.taxParams)
+    if (bad) return setError(bad)
+    setBusy(true); setError(null)
+    const res = await fetch(`/api/achats/${o.id}/status`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "regime", tax }) }).catch(() => null)
+    const json = await res?.json().catch(() => ({}))
+    if (res?.ok) return onDone()
+    setBusy(false); setError(json?.error ?? "Enregistrement impossible")
+  }
+  return (
+    <Modal open onClose={onClose} title="Compléter le régime fiscal">
+      <div className="space-y-4 text-sm"><p className="text-gray-600">À renseigner une seule fois : le régime n&apos;est plus modifiable ensuite.</p>
+        <TaxFields value={tax} onChange={v => setTax(x => ({ ...x, ...v }))} params={o.taxParams} />
+        {error && <p role="alert" className="p-3 rounded-lg bg-red-50 text-red-700">{error}</p>}
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Fermer</Button><Button disabled={busy} onClick={run}>Enregistrer le régime</Button></div></div>
+    </Modal>
+  )
+}
+
+function Fees({ o, money, local, editable, onError, onFinalise }: { o: OrderView; money: (v: number | null) => string; local: (v: number | null) => string; editable: boolean; onError: (t: string) => void; onFinalise: (() => void) | null }) {
   const router = useRouter()
   const [form, setForm] = useState<{ type: string; label: string; amount: string; currency: string; by: "" | "supplier" | "third" } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -203,12 +248,18 @@ function Fees({ o, money, local, editable, onError }: { o: OrderView; money: (v:
   }
   return (
     <div className="space-y-5">
+      {o.closure ? <section className="border border-emerald-200 rounded-lg">
+        <header className="px-4 py-3 bg-emerald-50 rounded-t-lg text-sm"><strong className="text-emerald-900">Coûts définitifs</strong><span className="text-emerald-900"> depuis le {new Date(o.closure.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Conakry" })}, par {o.closure.by}</span><span className="block text-gray-700">{o.closure.note}</span></header>
+        <CostLines lines={o.closure.lines} currency={o.companyCurrency} />
+        <div className="px-4 py-3 text-sm space-y-1"><p>Marchandises : {money(o.closure.goodsOrdered)} commandés, <strong>{money(o.closure.goodsFinal)}</strong> facturés{o.closure.goodsRef && ` (facture ${o.closure.goodsRef})`}. Stock encore détenu ajusté de <strong>{local(o.closure.gapHeld)}</strong>.</p>
+          {o.closure.toConfirm && <p className="text-amber-800">Marchandises déjà sorties : écart de {local(o.closure.gapOut)}, non comptabilisé. Traitement à confirmer avec le comptable.</p>}</div>
+      </section> : !o.costsFinal && o.stage !== "cancelled" && <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-gray-50 text-sm text-gray-700"><span><strong>Coûts provisoires.</strong> Ils deviennent définitifs à réception des factures définitives{o.receptions.length ? "" : ", après la réception de la marchandise"}.{!onFinalise && o.receptions.length > 0 && " Action réservée à un Admin."}</span>{onFinalise && <Button size="sm" onClick={onFinalise}>Finaliser les coûts</Button>}</div>}
       {warnings.map(w => <p key={w} className="flex gap-2 p-3 rounded-lg bg-amber-50 text-amber-800 text-sm"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{w}</p>)}
       <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead><tr className="bg-gray-50 text-xs text-gray-600"><th className="text-left px-3 py-2">Frais</th><th className="text-left px-3 py-2">Facturé par</th><th className="text-left px-3 py-2">Coût du stock</th><th className="text-right px-3 py-2">Montant</th>{editable && <th className="w-10" />}</tr></thead>
         <tbody className="divide-y divide-gray-100">
           {!o.costs.length && !o.terms?.included_costs.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-400">Aucun frais annexe</td></tr>}
-          {o.costs.map(c => <tr key={c.id}><td className="px-3 py-2.5">{c.label || costLabel(c.type)}<span className="block text-xs text-gray-400">{costLabel(c.type)}</span></td><td className="px-3 py-2.5">{c.bySupplier ? "Le fournisseur" : "Un tiers"}</td><td className="px-3 py-2.5">{c.excluded ? <span className="text-gray-500">Exclu</span> : <span className="text-emerald-700">Imputé</span>}</td><td className="px-3 py-2.5 text-right tabular-nums">{formatCurrency(c.amount, c.currency)}</td>
+          {o.costs.map(c => <tr key={c.id}><td className="px-3 py-2.5">{c.label || costLabel(c.type)}<span className="block text-xs text-gray-400">{costLabel(c.type)}{c.invoiceRef && `, facture ${c.invoiceRef}`}</span></td><td className="px-3 py-2.5">{c.bySupplier ? "Le fournisseur" : "Un tiers"}</td><td className="px-3 py-2.5">{c.excluded ? <span className="text-gray-500">Exclu</span> : <span className="text-emerald-700">Imputé</span>}</td><td className="px-3 py-2.5 text-right tabular-nums">{formatCurrency(c.amount, c.currency)}{c.provisional != null && c.provisional !== c.amount && <span className="block text-xs text-gray-500">provisoire : {formatCurrency(c.provisional, c.currency)}</span>}</td>
             {editable && <td><button aria-label={`Retirer ${c.label}`} title="Retirer ce frais" disabled={busy} onClick={() => call(`/api/achats/costs/${c.id}`, { method: "DELETE" })} className="p-1.5 text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button></td>}</tr>)}
           {o.terms?.included_costs.map((c, i) => <tr key={`i${i}`} className="text-gray-500"><td className="px-3 py-2.5">{c.label}</td><td className="px-3 py-2.5">Le fournisseur, dans le prix</td><td className="px-3 py-2.5">Déjà dans le prix</td><td className="px-3 py-2.5 text-right tabular-nums">{c.amount == null ? "—" : money(c.amount)}</td>{editable && <td />}</tr>)}
         </tbody>
@@ -225,7 +276,7 @@ function Fees({ o, money, local, editable, onError }: { o: OrderView; money: (v:
       ) : <Button variant="secondary" size="sm" onClick={() => setForm({ type: "transport_maritime", label: "", amount: "", currency: o.currency, by: "" })}><Plus className="w-3.5 h-3.5" /> Ajouter un frais</Button>)}
       <div className="grid md:grid-cols-2 gap-4">
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold mb-1">Calcul du coût de revient</h3>
-          <Row label="Marchandises, remise déduite" value={money(a.net)} /><Row label="Frais imputés" value={money(a.inCost)} /><Row strong label="Coût de revient prévu" value={money(a.stockCost)} /><Row label="Frais exclus (assurance, avance de TVA)" value={money(a.excluded)} /><Row label="Frais facturés par des tiers" value={money(a.byThird)} />
+          <Row label="Marchandises, remise déduite" value={money(a.net)} /><Row label="Frais imputés" value={money(a.inCost)} />{a.gap !== 0 && <Row label="Écart avec la facture définitive" value={money(a.gap)} />}{a.costTax > 0 && <Row label="TVA non récupérable" value={money(a.costTax)} />}<Row strong label={o.costsFinal ? "Coût de revient définitif" : "Coût de revient prévu"} value={money(a.stockCost)} /><Row label="Frais exclus (assurance, avance de TVA)" value={money(a.excluded)} /><Row label="Frais facturés par des tiers" value={money(a.byThird)} />
           <Row label="État des coûts" value={o.costsFinal ? "Définitifs" : "Provisoires"} />{a.otherCurrency > 0 && <p className="text-xs text-gray-500 pt-2">{a.otherCurrency} frais dans une autre devise, converti(s) dans le coût par produit au taux enregistré.</p>}</div>
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold mb-1">Coût de revient unitaire</h3>
           {o.lines.filter(l => !l.service).map(l => <Row key={l.id} label={`${l.code ?? l.name} : prix ${money(l.price)} + frais ${local(l.feePerUnit)}`} value={l.costPerUnit == null ? "Taux de change manquant" : local(l.costPerUnit)} strong />)}
@@ -257,7 +308,7 @@ function Receptions({ o, locale, local, remaining, canReceive, onReceive, onFlas
     <div className="space-y-4">
       <input ref={ref} type="file" className="hidden" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) send(f) }} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-gray-700"><strong>{o.receptions.length} bon{o.receptions.length > 1 ? "s" : ""} de réception</strong> · {o.lines.map(l => `${l.code ?? l.name} : ${q(l.received)}/${q(l.ordered)} unités reçues`).join(" · ")}</p>
+        <p className="text-sm text-gray-700"><strong>{o.receptions.length} bon{o.receptions.length > 1 ? "s" : ""} de réception</strong> · {o.lines.map(l => `${l.code ?? l.name} : ${q(l.received)}/${q(l.ordered)} ${receivedIn(l.packaging, !l.service)}`).join(" · ")}</p>
         {why ? <span className="text-sm text-gray-500">{why}</span> : <Button size="sm" onClick={onReceive}>Réceptionner</Button>}
       </div>
       {o.receptions.map(r => (
@@ -268,7 +319,7 @@ function Receptions({ o, locale, local, remaining, canReceive, onReceive, onFlas
               : <span className="text-xs text-gray-500">Réception antérieure au suivi des documents : pas de PDF</span>}
           </header>
           <div className="px-4 py-3 grid lg:grid-cols-2 gap-4 text-sm">
-            <ul className="space-y-1">{r.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span>{l.productId && <Link className={`mr-2 ${link}`} href={`/${locale}/stock/produits/${l.productId}`}>{l.code ?? "Fiche"}</Link>}{l.description}<span className="block text-xs text-gray-500">{l.warehouse}{l.cost != null && ` · coût de revient ${local(l.cost)} / u${r.provisional ? " (provisoire)" : ""}`}</span></span><strong className="text-emerald-700">+{q(l.quantity)}</strong></li>)}
+            <ul className="space-y-1">{r.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span>{l.productId && <Link className={`mr-2 ${link}`} href={`/${locale}/stock/produits/${l.productId}`}>{l.code ?? "Fiche"}</Link>}{l.description}<span className="block text-xs text-gray-500">{l.warehouse}{l.cost != null && ` · coût de revient ${local(l.cost)} / u${r.provisional ? " (provisoire)" : l.costInitial != null && l.costInitial !== l.cost ? ` (définitif ; provisoire ${local(l.costInitial)})` : " (définitif)"}`}</span></span><strong className="text-emerald-700">+{q(l.quantity)}</strong></li>)}
               {r.reserves && <li className="text-amber-800 bg-amber-50 rounded px-2 py-1">Réserves : {r.reserves}</li>}</ul>
             <dl className="space-y-2">
               <div className="flex justify-between gap-3"><dt className="text-gray-500">Bon de livraison du fournisseur</dt><dd className="text-right">{r.supplierBl ? `${r.supplierBl}${r.supplierBlDate ? ` du ${dateFr(r.supplierBlDate)}` : ""}` : "Référence non renseignée"}

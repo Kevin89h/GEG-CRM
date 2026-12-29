@@ -8,11 +8,11 @@ import OperationsClient, { type Op, type OpLine } from "./OperationsClient"
 // A draft has no effect on the stock; the validation is one database function that does everything or nothing.
 // Every operation is listed, from the first one.
 type Row = Record<string, unknown>
-export default async function OperationsPage({ searchParams }: { searchParams: Promise<{ onglet?: string; nouveau?: string; piece?: string }> }) {
+export default async function OperationsPage({ searchParams }: { searchParams: Promise<{ onglet?: string; nouveau?: string; piece?: string; produit?: string }> }) {
   const sp = await searchParams
   const { db } = await createCompanyClient()
   const all = (table: string, cols: string) => fetchAll<Row>(() => db.from(table).select(cols).order("created_at", { ascending: false }).order("id"))
-  const [whs, products, levels, { data: profiles }, tr, co, sc, rc, rf] = await Promise.all([
+  const [whs, products, levels, { data: profiles }, tr, co, sc, rc, rf, ex] = await Promise.all([
     fetchAll<{ id: string; name: string; kind: string; is_active: boolean }>(() => db.from("warehouses").select("id, name, kind, is_active").order("name").order("id")),
     loadPickProducts(db),
     fetchAll<{ product_id: string; warehouse_id: string; quantity: number }>(() => db.from("stock_levels").select("product_id, warehouse_id, quantity").neq("quantity", 0).order("id")),
@@ -22,9 +22,10 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
     all("stock_scraps", "*, stock_scrap_lines(id, product_id, quantity)"),
     all("customer_returns", "*, invoices!customer_returns_invoice_id_fkey(number, account:accounts(name)), customer_return_lines(id, product_id, quantity, condition)"),
     all("supplier_returns", "*, purchase_orders(number, supplier_name), supplier_return_lines(id, product_id, quantity)"),
+    all("stock_exceptional_moves", "*, stock_exceptional_move_lines(id, product_id, quantity)"),
   ])
-  const LINES = ["stock_transfer_lines", "internal_consumption_lines", "stock_scrap_lines", "customer_return_lines", "supplier_return_lines"]
-  const used = [...tr, ...co, ...sc, ...rc, ...rf].flatMap(r => LINES.flatMap(k => ((r[k] ?? []) as Row[]).map(l => l.product_id as string)))
+  const LINES = ["stock_transfer_lines", "internal_consumption_lines", "stock_scrap_lines", "customer_return_lines", "supplier_return_lines", "stock_exceptional_move_lines"]
+  const used = [...tr, ...co, ...sc, ...rc, ...rf, ...ex].flatMap(r => LINES.flatMap(k => ((r[k] ?? []) as Row[]).map(l => l.product_id as string)))
   const names = await fetchByIds<{ id: string; name: string; product_code: string | null }>(used, p => db.from("products").select("id, name, product_code").in("id", p).order("id"))
   const pName = new Map(names.map(p => [p.id, [p.product_code, p.name].filter(Boolean).join(" — ")]))
   const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || (p.email ?? "").split("@")[0]]))
@@ -42,12 +43,13 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
       info: text(r.notes, r.gap_note && `Écart validé : ${r.gap_note}`), lines: ln(r.stock_transfer_lines, l => ({ sent: Number(l.qty_sent), received: Number(l.qty_received), gapReason: (l.gap_reason as string | null) ?? null })) })),
     ...co.map(r => ({ ...base(r, "consommation"), party: `${TYPE[r.beneficiary_type as string] ?? ""} : ${r.beneficiary}`, info: text(r.reason, `responsable ${who.get(r.responsible_user as string) ?? "—"}`), lines: ln(r.internal_consumption_lines) })),
     ...sc.map(r => ({ ...base(r, "rebut"), info: text(r.reason, r.justification), lines: ln(r.stock_scrap_lines), files: ((r.attachments ?? []) as { name?: string }[]).map(a => a.name ?? "Justificatif") })),
+    ...ex.map(r => ({ ...base(r, "exceptionnel"), party: r.direction === "in" ? "Entrée" : "Sortie", validatedBy: who.get((r.validated_by ?? r.refused_by) as string) ?? null, info: text(r.reason, r.refusal_note && `Refus : ${r.refusal_note}`), lines: ln(r.stock_exceptional_move_lines), files: ((r.attachments ?? []) as { name?: string }[]).map(a => a.name ?? "Justificatif") })),
     ...rc.map(r => { const i = joinOne(r.invoices as { number: string; account: unknown } | null); return { ...base(r, "retour_client"), party: joinOne(i?.account as { name: string } | null)?.name ?? null, info: text(i && `Facture ${i.number}`, r.reason, r.credit_note_id && "avoir lié"), lines: ln(r.customer_return_lines, l => ({ condition: l.condition as string })) } }),
     ...rf.map(r => { const o = joinOne(r.purchase_orders as { number: string; supplier_name: string | null } | null); return { ...base(r, "retour_fournisseur"), party: o?.supplier_name ?? null, info: text(o && `Commande ${o.number}`, r.reason, CREDIT[r.credit_status as string], r.supplier_credit_ref), lines: ln(r.supplier_return_lines) } }),
   ]
   const stock: Record<string, Record<string, number>> = {}
   for (const l of levels) (stock[l.product_id] ??= {})[l.warehouse_id] = Number(l.quantity)
   const tab = sp.onglet ?? "transferts"
-  return <OperationsClient key={`${tab}|${sp.nouveau ?? ""}|${sp.piece ?? ""}`} tab={tab} openNew={sp.nouveau === "1"} piece={sp.piece ?? null}
+  return <OperationsClient key={`${tab}|${sp.nouveau ?? ""}|${sp.piece ?? ""}`} tab={tab} openNew={sp.nouveau === "1"} initialProduct={products.some(p => p.id === sp.produit) ? sp.produit! : ""} piece={sp.piece ?? null}
     warehouses={labelDepots(whs.filter(w => w.is_active && w.kind === "physical")).map(w => ({ id: w.id, name: w.name }))} products={products} stock={stock} ops={ops} />
 }

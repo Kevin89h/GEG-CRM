@@ -2,13 +2,13 @@ import { createCompanyClient } from "@/lib/company"
 import { fetchAll, fetchByIds } from "@/lib/fetch-all"
 import DocumentsClient, { type Doc } from "./DocumentsClient"
 
-// AR-12 / AR-15: register of the 9 stock documents, from the first one, with one common cycle: validated in the CRM →
+// AR-12 / AR-15: register of the stock documents, from the first one, with one common cycle: validated in the CRM →
 // "à signer" → signed copy deposited (private storage) → closed. Daily reminders from the next day (cron).
 const LABELS: Record<string, string> = {
   BC: "Bon de commande", BL: "Bon de livraison", BR: "Bon de réception", BT: "Bon de transfert", INV: "PV d'inventaire",
-  BSI: "Bon de sortie interne", BRC: "Bon de retour client", BRF: "Bon de retour fournisseur", PVR: "PV de rebut",
+  BSI: "Bon de sortie interne", BRC: "Bon de retour client", BRF: "Bon de retour fournisseur", PVR: "PV de rebut", MEX: "Bon de mouvement exceptionnel",
 }
-const TAB: Record<string, string> = { BT: "transferts", BSI: "consommations", BRC: "retours_client", BRF: "retours_fournisseur", PVR: "rebut" }
+const TAB: Record<string, string> = { BT: "transferts", BSI: "consommations", BRC: "retours_client", BRF: "retours_fournisseur", PVR: "rebut", MEX: "exceptionnels" }
 type Row = { id: string; doc_type: string; source_id: string; number: string | null; status: string; responsible_user: string | null; validated_at: string; proof_expected_from: string | null; proof_name: string | null; proof_uploaded_by: string | null; proof_uploaded_at: string | null }
 
 export default async function DocumentsPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ doc?: string }> }) {

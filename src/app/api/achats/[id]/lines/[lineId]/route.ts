@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse } from "@/lib/access"
-import { draftOnly } from "@/lib/purchase-server"
+import { draftOnly, seesPurchasePrices } from "@/lib/purchase-server"
 
 type Params = { params: Promise<{ id: string; lineId: string }> }
 
@@ -21,7 +21,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const { data, error } = await db.from("purchase_order_lines").update(patch).eq("id", lineId).eq("order_id", id)
       .select("id, product_id, description, quantity, fob_unit_price, position").single()
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-    return NextResponse.json(data)
+    return NextResponse.json(await seesPurchasePrices() ? data : { ...data, fob_unit_price: null })
   } catch (err) {
     return errorResponse(err)
   }

@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getSchemaFromRequest } from "@/lib/company"
 import { createSchemaClient } from "@/lib/supabase/admin"
-import { errorResponse, requireSchemaAccess } from "@/lib/access"
-import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, packagingError } from "@/lib/catalog-identity"
+import { errorResponse, requirePermission, requireSchemaAccess } from "@/lib/access"
+import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, packagingError, PHYSICAL_TYPES, unitForPackaging } from "@/lib/catalog-identity"
 import { hasPermission } from "@/lib/access"
+import { dbErrorBody } from "@/lib/stock-engine"
 
 // Fields that make the identity of a sheet (A4 / A6): changing one of them re-runs the packaging and duplicate checks
 const IDENTITY = ["name", "brand", "product_type", "packaging", "packaging_other", "unit_id"]
 
 // PATCH — modifies a catalogue sheet (permission "produits.gerer").
+// { align_unit: true } — on a user's explicit request, the old unit of the sheet takes the name of its packaging. No quantity,
+// price nor past document changes (GEG 29/12/2026: older data is never converted automatically).
 // { validate_packaging: true } — a Manager (or above) validates the « Autre » packaging of the sheet (M5).
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -31,6 +34,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         .eq("id", id).eq("packaging_status", "a_valider").select("id, packaging, packaging_other, packaging_status").single()
       if (error) return NextResponse.json({ error: error.message }, { status: 400 })
       return NextResponse.json(data)
+    }
+
+    if (body.align_unit === true) {
+      if (!PHYSICAL_TYPES.includes(current.product_type ?? "storable") || !current.packaging) return NextResponse.json({ error: "Renseignez d'abord le conditionnement de la fiche" }, { status: 409 })
+      const unit = await unitForPackaging(db, current)
+      if (!unit) return NextResponse.json({ error: "Aucune unité ne correspond à ce conditionnement" }, { status: 409 })
+      const { data, error } = await db.from("products").update({ unit_id: unit, unit_ids: [unit] }).eq("id", id).select("unit_id, unit:units(id, name)").single()
+      return error ? NextResponse.json(dbErrorBody(error), { status: 400 }) : NextResponse.json(data)
     }
 
     const ALLOWED_FIELDS = [
@@ -76,6 +87,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           update.packaging_validated_at = next.packaging === "Autre" && isManager ? new Date().toISOString() : null
         }
       }
+      // a sheet of goods without any unit receives the one of its packaging; an existing unit is never replaced here
+      if (PHYSICAL_TYPES.includes(next.product_type ?? "storable")) {
+        delete update.unit_id
+        if (!current.unit_id && next.packaging) update.unit_id = await unitForPackaging(db, next)
+      }
       if ("unit_id" in update) update.unit_ids = update.unit_id ? [update.unit_id] : null
     }
 
@@ -92,20 +108,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .select("*, category:product_categories(id, name, color), unit:units(id, name, type)")
       .single()
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
     return NextResponse.json(seeBuy ? data : { ...data, buy_price: null, sku: null, internal_notes: null })
   } catch (err) {
     return errorResponse(err)
   }
 }
 
+// DELETE — only a sheet that was never used (permission "suppression"; the database refuses any other one).
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const schema = await getSchemaFromRequest(_req)
-  const db = createSchemaClient(schema)
-
-  const { error } = await db.from("products").delete().eq("id", id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-
-  return NextResponse.json({ success: true })
+  try {
+    const { id } = await params
+    const schema = await getSchemaFromRequest(_req)
+    await requireSchemaAccess(schema)
+    await requirePermission("suppression", schema)
+    const { error } = await createSchemaClient(schema).from("products").delete().eq("id", id)
+    if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
+    return NextResponse.json({ success: true })
+  } catch (err) {
+    return errorResponse(err)
+  }
 }

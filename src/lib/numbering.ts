@@ -2,7 +2,7 @@
 // locked per company, type and year, initialised on the highest existing number (formats BL/YYYY/NNNNN and
 // BL-YYYY-MM-NNNNN included). Two simultaneous validations can no longer obtain the same number.
 // Targeted stock deployment: only the stock documents are here; the other numbering rules stay as in production.
-type StockDocType = "BL" | "BR" | "BT" | "INV" | "BSI" | "BRC" | "BRF" | "PVR"
+type StockDocType = "BL" | "BR" | "BT" | "INV" | "BSI" | "BRC" | "BRF" | "PVR" | "MEX"
 type RpcDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any

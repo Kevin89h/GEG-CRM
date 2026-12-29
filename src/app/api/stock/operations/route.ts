@@ -192,6 +192,23 @@ export async function POST(req: NextRequest) {
         }, "stock_scrap_lines", "scrap_id", lines(body.lines).map(l => ({ product_id: l.product_id, quantity: num(l.quantity) })))
       }
       case "rebut.valider": return engine("rebut_valider", { p_id: body.id, p_user: user })
+      // ------------------------------------------------------------------ mouvements exceptionnels (GEG 29/12/2026)
+      case "exceptionnel.creer": {
+        await need("stock.mouvement_manuel")
+        const reason = txt(body.reason) ?? ""
+        if (!["in", "out"].includes(String(body.direction))) return NextResponse.json({ error: "Choisissez une entrée ou une sortie" }, { status: 400 })
+        if (reason.length < 5) return NextResponse.json({ error: "Motif obligatoire : décrivez ce qui s'est passé" }, { status: 400 })
+        // a correction of quantity always goes through an inventory
+        if (/correction|corriger|ajust|r[ée]gularis|inventaire|[ée]cart|erreur de stock/i.test(reason)) return NextResponse.json({ error: "Une correction de quantité passe par un inventaire (Stock, Opérations, Inventaires), pas par un mouvement exceptionnel." }, { status: 409 })
+        const files = lines(body.attachments).map(a => ({ path: String(a.path ?? ""), name: String(a.name ?? "") }))
+        if (!files.length) return NextResponse.json({ error: "Justificatif obligatoire : joignez un document ou une photo" }, { status: 400 })
+        if (files.some(a => !a.path.startsWith(`${schema}/MEX-justificatifs/`))) return NextResponse.json({ error: "Justificatif inconnu : joignez-le à nouveau" }, { status: 400 })
+        const rows = lines(body.lines).map(l => ({ product_id: l.product_id, quantity: num(l.quantity) }))
+        if (rows.some(l => !l.product_id || !(Number(l.quantity) > 0))) return NextResponse.json({ error: "Chaque ligne a un produit et une quantité supérieure à zéro" }, { status: 400 })
+        return draft("stock_exceptional_moves", { direction: body.direction, warehouse_id: body.warehouse_id, reason, attachments: files, created_by: user }, "stock_exceptional_move_lines", "move_id", rows)
+      }
+      case "exceptionnel.valider": return engine("exceptionnel_valider", { p_id: body.id, p_user: user })
+      case "exceptionnel.refuser": return engine("exceptionnel_refuser", { p_id: body.id, p_user: user, p_note: txt(body.note) })
       case "brouillon.supprimer": {
         // un brouillon (aucun effet sur le stock) peut être supprimé par qui peut le préparer
         const table = ({ consommation: "internal_consumptions", retour_client: "customer_returns", retour_fournisseur: "supplier_returns", rebut: "stock_scraps" } as Record<string, string>)[String(body.kind)]

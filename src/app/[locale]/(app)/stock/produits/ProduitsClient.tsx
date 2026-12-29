@@ -10,7 +10,7 @@ import { DataTable, type Column } from "@/components/ui/DataTable"
 import { StockTitle } from "@/components/stock/StockNav"
 import { usePerms } from "@/components/PermissionsProvider"
 import { formatCurrency } from "@/lib/utils"
-import { PACKAGING_OPTIONS, TYPE_LABEL, isGoods } from "@/lib/product-labels"
+import { PACKAGING_OPTIONS, TYPE_LABEL, isGoods, unitMismatch } from "@/lib/product-labels"
 
 export interface CatalogueRow {
   id: string; code: string | null; reference: string | null; name: string; brand: string | null; packaging: string | null; toValidate: boolean; type: string
@@ -48,7 +48,8 @@ export default function ProduitsClient({ rows, locale, company, currency, catego
       { key: "brand", label: "Marque", type: "list", value: r => r.brand },
       { key: "category", label: "Catégorie", type: "list", value: r => r.category },
       { key: "packaging", label: "Conditionnement", type: "list", value: r => r.packaging, render: r => r.packaging ?? (isGoods(r.type) ? missing : <span className="text-gray-300">—</span>) },
-      { key: "unit", label: "Unité", type: "list", value: r => r.unit },
+      { key: "unit", label: "Compté en", type: "list", hint: "Une unité de stock = un conditionnement de la fiche", value: r => isGoods(r.type) && r.packaging ? unitMismatch(r.packaging, r.unit) ? "Unité à vérifier" : "Conditionnement" : r.unit,
+        render: r => !isGoods(r.type) || !r.packaging ? r.unit ?? missing : unitMismatch(r.packaging, r.unit) ? <span className="text-amber-700 whitespace-nowrap" title="Ancienne unité de mesure de la fiche, différente de son conditionnement">Unité « {r.unit} »<span className="block text-xs">à vérifier</span></span> : "Conditionnement" },
       { key: "type", label: "Type", type: "list", value: r => (TYPE_LABEL[r.type] ?? r.type).split(" (")[0] },
       { key: "reference", label: "Réf. commerciale", value: r => r.reference },
       ...(seeBuy ? [{ key: "last", label: "Dernier prix d'achat", type: "number" as const, hint: "Prix unitaire de la dernière commande fournisseur validée, hors frais annexes", value: (r: CatalogueRow) => r.last,
@@ -71,12 +72,11 @@ export default function ProduitsClient({ rows, locale, company, currency, catego
     setError(null)
     if (goods && !form.packaging) return setError("Choisissez le conditionnement.")
     if (goods && form.packaging === "Autre" && !form.packaging_other.trim()) return setError("Précisez le conditionnement « Autre ».")
-    if (goods && !form.unit_id) return setError("Choisissez l'unité de mesure.")
     setBusy(true)
     try {
       const res = await fetch("/api/stock/produits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         name: form.name, product_type: form.product_type, brand: form.brand.trim() || null, packaging: goods ? form.packaging : null, packaging_other: goods && form.packaging === "Autre" ? form.packaging_other.trim() : null,
-        unit_ids: form.unit_id ? [form.unit_id] : null, category_id: form.category_id || null, reference: form.reference.trim() || null, description: form.description.trim() || null,
+        unit_ids: !goods && form.unit_id ? [form.unit_id] : null, category_id: form.category_id || null, reference: form.reference.trim() || null, description: form.description.trim() || null,
         sell_price: form.sell_price ? Number(form.sell_price) : null, currency: form.currency,
       }) })
       const json = await res.json().catch(() => ({}))
@@ -100,11 +100,11 @@ export default function ProduitsClient({ rows, locale, company, currency, catego
             <label>Marque<input className={input} value={form.brand} onChange={e => set("brand", e.target.value)} /></label>
             {goods && <label>Conditionnement *<select className={input} data-testid="new-packaging" value={form.packaging} onChange={e => set("packaging", e.target.value)}><option value="">Choisir…</option>{PACKAGING_OPTIONS.map(p => <option key={p}>{p}</option>)}</select></label>}
             {goods && form.packaging === "Autre" && <label>Précision du conditionnement *<input className={input} placeholder="Fût 180 kg" value={form.packaging_other} onChange={e => set("packaging_other", e.target.value)} /><span className="block text-xs font-normal text-amber-700 mt-1">Un Manager doit valider ce conditionnement avant l&apos;utilisation de la fiche.</span></label>}
-            <div>
-              <label>Unité de mesure{goods && " *"}<select className={input} value={form.unit_id} onChange={e => set("unit_id", e.target.value)}><option value="">Choisir…</option>{units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+            {goods ? <p className="self-end pb-2 text-xs font-normal text-gray-500">Le stock, les achats et les ventes se comptent en nombre de conditionnements : 10 bidons de 20 L = 10.</p> : <div>
+              <label>Unité de mesure<select className={input} value={form.unit_id} onChange={e => set("unit_id", e.target.value)}><option value="">Choisir…</option>{units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
               {canUnit && newUnit === null && <button type="button" className="mt-1 text-xs text-blue-700 hover:underline" onClick={() => setNewUnit("")}>Ajouter une unité</button>}
               {newUnit !== null && <div className="mt-1 flex gap-2"><input aria-label="Nouvelle unité" className="flex-1 px-2 py-1 border border-gray-200 rounded font-normal" value={newUnit} onChange={e => setNewUnit(e.target.value)} /><Button type="button" size="sm" disabled={!newUnit.trim()} onClick={addUnit}>Ajouter</Button></div>}
-            </div>
+            </div>}
             <label>Catégorie<select className={input} value={form.category_id} onChange={e => set("category_id", e.target.value)}><option value="">Aucune</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label>Référence commerciale<input className={input} value={form.reference} onChange={e => set("reference", e.target.value)} /><span className="block text-xs font-normal text-gray-500 mt-1">Imprimée sur les devis et factures</span></label>
             <label>Prix de vente indicatif<span className="flex gap-2"><input type="number" min="0" step="any" className={input} value={form.sell_price} onChange={e => set("sell_price", e.target.value)} /><select aria-label="Devise" className={`${input} !w-24`} value={form.currency} onChange={e => set("currency", e.target.value)}>{["GNF", "USD", "EUR"].map(c => <option key={c}>{c}</option>)}</select></span></label>

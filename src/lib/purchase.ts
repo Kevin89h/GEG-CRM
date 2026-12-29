@@ -25,7 +25,9 @@ export const COST_TYPES: { value: string; label: string }[] = [
   { value: "tva_avance", label: "Avance de TVA" },
   { value: "autre", label: "Autre frais" },
 ]
-export const costLabel = (type: string) => COST_TYPES.find(c => c.value === type)?.label ?? type
+/** Written only by the finalisation of the costs: gap between the supplier's final invoice and the order (never chosen by hand) */
+export const PRICE_GAP = "ecart_prix"
+export const costLabel = (type: string) => type === PRICE_GAP ? "Écart de prix du fournisseur" : COST_TYPES.find(c => c.value === type)?.label ?? type
 /** AR-6: paid, but never part of the stock cost (same list as the database function cout_approche) */
 export const EXCLUDED_COSTS = ["assurance", "tva_avance"]
 
@@ -45,6 +47,9 @@ export const TAX_REGIMES: { value: TaxRegime; label: string }[] = [
   { value: "non_recuperable", label: "Taxe non récupérable" },
 ]
 
+/** A tax rate confirmed by the accountant (table purchase_tax_params): the only source of a rate, nothing is ever supposed. */
+export interface TaxParam { id: string; label: string; nature: "recuperable" | "non_recuperable"; rate: number; in_stock_cost: boolean }
+
 /** A fee already inside the unit price: kept for information, never added again to the cost. */
 export interface IncludedCost { type: string; label: string; amount: number | null }
 
@@ -53,13 +58,17 @@ export interface PurchaseTerms {
   supplier_reference: string | null
   payment_due: string | null
   tax_regime: TaxRegime
+  /** rate copied from the confirmed parameter (or old rate typed before 29/12/2026) */
   tax_rate: number | null
+  tax_param_id: string | null
+  tax_in_cost: boolean
+  tax_justification: string | null
   included_costs: IncludedCost[]
   /** ids of purchase_costs invoiced by the supplier itself (the others are invoiced by third parties) */
   supplier_cost_ids: string[]
 }
 export const EMPTY_TERMS: PurchaseTerms = {
-  supplier_reference: null, payment_due: null, tax_regime: "a_preciser", tax_rate: null, included_costs: [], supplier_cost_ids: [],
+  supplier_reference: null, payment_due: null, tax_regime: "a_preciser", tax_rate: null, tax_param_id: null, tax_in_cost: false, tax_justification: null, included_costs: [], supplier_cost_ids: [],
 }
 
 export function readTerms(payload: unknown): PurchaseTerms {
@@ -69,6 +78,9 @@ export function readTerms(payload: unknown): PurchaseTerms {
     payment_due: typeof p.payment_due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.payment_due) ? p.payment_due : null,
     tax_regime: TAX_REGIMES.some(t => t.value === p.tax_regime) ? p.tax_regime as TaxRegime : "a_preciser",
     tax_rate: p.tax_rate == null || !Number.isFinite(Number(p.tax_rate)) ? null : Number(p.tax_rate),
+    tax_param_id: typeof p.tax_param_id === "string" && /^[0-9a-f-]{36}$/i.test(p.tax_param_id) ? p.tax_param_id : null,
+    tax_in_cost: p.tax_in_cost === true,
+    tax_justification: typeof p.tax_justification === "string" ? p.tax_justification.trim().slice(0, 500) || null : null,
     included_costs: (Array.isArray(p.included_costs) ? p.included_costs : []).slice(0, 20)
       .filter(c => COST_TYPES.some(t => t.value === c?.type))
       .map(c => ({ type: c.type, label: String(c.label ?? costLabel(c.type)).slice(0, 120), amount: c.amount == null || !(Number(c.amount) >= 0) ? null : Number(c.amount) })),
@@ -85,16 +97,21 @@ export function purchaseAmounts(o: { discountPct: number; currency: string }, li
   costs: { id: string; type: string; amount: number; currency: string | null }[], terms: PurchaseTerms) {
   const goods = lines.reduce((s, l) => s + l.quantity * l.price, 0)
   const discount = goods * (o.discountPct || 0) / 100
-  const same = costs.filter(c => (c.currency ?? o.currency) === o.currency)
+  const all = costs.filter(c => (c.currency ?? o.currency) === o.currency)
+  // the gap with the supplier's final invoice belongs to the stock cost, not to the amounts of the order itself
+  const gap = all.filter(c => c.type === PRICE_GAP).reduce((s, c) => s + c.amount, 0), same = all.filter(c => c.type !== PRICE_GAP)
   const bySupplier = same.filter(c => terms.supplier_cost_ids.includes(c.id)).reduce((s, c) => s + c.amount, 0)
   const byThird = same.filter(c => !terms.supplier_cost_ids.includes(c.id)).reduce((s, c) => s + c.amount, 0)
   const inCost = same.filter(c => !EXCLUDED_COSTS.includes(c.type)).reduce((s, c) => s + c.amount, 0)
   const excluded = same.filter(c => EXCLUDED_COSTS.includes(c.type)).reduce((s, c) => s + c.amount, 0)
+  const taxedFees = same.filter(c => terms.supplier_cost_ids.includes(c.id) && !EXCLUDED_COSTS.includes(c.type)).reduce((s, c) => s + c.amount, 0)
   const ht = goods - discount + bySupplier
   const rate = taxRateOf(terms)
   const tax = rate == null ? null : ht * rate / 100
-  return { goods, discount, net: goods - discount, bySupplier, byThird, inCost, excluded, ht, rate, tax, ttc: tax == null ? null : ht + tax,
-    stockCost: goods - discount + inCost, otherCurrency: costs.length - same.length }
+  // same rule as the database: a non-recoverable tax enters the stock cost only when the confirmed parameter says so
+  const costTax = terms.tax_regime === "non_recuperable" && terms.tax_in_cost && rate ? (goods - discount + taxedFees + gap) * rate / 100 : 0
+  return { goods, discount, net: goods - discount, bySupplier, byThird, inCost, gap, costTax, excluded, ht, rate, tax, ttc: tax == null ? null : ht + tax,
+    stockCost: goods - discount + inCost + gap + costTax, otherCurrency: costs.length - all.length }
 }
 
 /** Fees added on top of the price although the Incoterm normally includes them: to be confirmed, never corrected alone. */

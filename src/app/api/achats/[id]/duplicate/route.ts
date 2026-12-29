@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse, requireUser } from "@/lib/access"
+import { PRICE_GAP } from "@/lib/purchase"
 import { loadTerms, logEvent, writeCostsAndTerms } from "@/lib/purchase-server"
 
 // POST — new DRAFT with the same content ("achats.creer"). Never copied: number, receptions, supplier invoices, payments,
-// signed documents, notes, history, supplier reference and dates (the order date is today's).
+// signed documents, notes, history, supplier reference, justification of a tax exemption and dates (the order date is today's).
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
     const access = await requireUser()
     const { db } = await createCompanyClient()
     const [{ data: src }, { data: lines }, { data: costs }, terms] = await Promise.all([
-      db.from("purchase_orders").select("number, supplier_id, supplier_name, currency, incoterm, notes, terms_conditions, global_discount_pct, project_code").eq("id", id).maybeSingle(),
+      db.from("purchase_orders").select("number, supplier_id, supplier_name, currency, incoterm, notes, terms_conditions, global_discount_pct, project_code, tax_regime, tax_param_id, tax_rate, tax_in_cost").eq("id", id).maybeSingle(),
       db.from("purchase_order_lines").select("product_id, description, quantity, fob_unit_price, position").eq("order_id", id).order("position"),
       db.from("purchase_costs").select("id, type, label, amount, currency").eq("order_id", id),
       loadTerms(db, id),
@@ -28,8 +29,8 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       if (le) return NextResponse.json({ error: le.message }, { status: 400 })
     }
     const failed = await writeCostsAndTerms(db, order.id,
-      (costs ?? []).map(c => ({ row: { type: c.type, label: c.label, amount: Number(c.amount), currency: c.currency }, supplier: terms.supplier_cost_ids.includes(c.id) })),
-      { ...terms, supplier_reference: null, payment_due: null }, access.userId)
+      (costs ?? []).filter(c => c.type !== PRICE_GAP).map(c => ({ row: { type: c.type, label: c.label, amount: Number(c.amount), currency: c.currency }, supplier: terms.supplier_cost_ids.includes(c.id) })),
+      { ...terms, supplier_reference: null, payment_due: null, tax_justification: null }, access.userId)
     if (failed) return NextResponse.json({ error: failed }, { status: 400 })
     await logEvent(db, order.id, "duplicated", { from_id: id, from }, access.userId)
     return NextResponse.json({ id: order.id, number })

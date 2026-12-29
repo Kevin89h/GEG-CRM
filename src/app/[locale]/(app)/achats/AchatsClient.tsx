@@ -24,7 +24,7 @@ export default function AchatsClient({ rows, prices, seeInvoices, toReceive = fa
     { key: "supplier", label: "Fournisseur", value: r => r.supplier },
     { key: "date", label: "Date de commande", type: "date", value: r => r.orderDate },
     { key: "stage", label: "Statut", type: "list", value: r => r.stage, render: r => <StagePill label={r.stage} /> },
-    { key: "received", label: "Reçu / commandé", type: "text", align: "right", hint: "Unités reçues sur unités commandées", value: r => `${r.received.toLocaleString("fr")} / ${r.ordered.toLocaleString("fr")}` },
+    { key: "received", label: "Reçu / commandé", type: "text", align: "right", hint: "Conditionnements reçus sur conditionnements commandés", value: r => `${r.received.toLocaleString("fr")} / ${r.ordered.toLocaleString("fr")}` },
     { key: "remaining", label: "Reste à recevoir", type: "number", value: r => r.remaining },
     { key: "expected", label: "Arrivée prévue", type: "date", value: r => r.expectedDate, render: r => <span className={r.late ? "text-amber-700 font-medium" : ""}>{dateFr(r.expectedDate)}{r.late && <span className="block text-xs">En retard</span>}</span> },
     ...(prices ? [

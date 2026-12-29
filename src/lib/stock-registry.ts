@@ -39,6 +39,7 @@ const DOC: Record<string, { doc: string; type: string }> = {
   internal_consumption: { doc: "Bon de sortie interne", type: "Consommation interne" },
   customer_return: { doc: "Bon de retour client", type: "Retour client" },
   supplier_return: { doc: "Bon de retour fournisseur", type: "Retour fournisseur" },
+  exceptional: { doc: "Bon de mouvement exceptionnel", type: "Mouvement exceptionnel" },
   scrap: { doc: "PV de rebut", type: "Mise au rebut" },
 }
 const LOSS: Record<string, string> = { damaged: "Casse", lost: "Perte", destroyed: "Mise au rebut" }
@@ -118,6 +119,7 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
       case "inventory": href = m.doc_id && m.reference ? `${L}/stock/inventaire?session=${m.doc_id}` : null; break
       case "transfer_out": case "transfer_in": href = `${L}/stock/operations?onglet=transferts&piece=${m.doc_id}`; break
       case "internal_consumption": href = `${L}/stock/operations?onglet=consommations&piece=${m.doc_id}`; tiers = C.get(m.doc_id ?? "")?.beneficiary ?? null; break
+      case "exceptional": href = `${L}/stock/operations?onglet=exceptionnels&piece=${m.doc_id}`; break
       case "scrap": href = `${L}/stock/operations?onglet=rebut&piece=${m.doc_id}`; break
       case "supplier_return": href = `${L}/stock/operations?onglet=retours_fournisseur&piece=${m.doc_id}`; fromPo(O.get(SR.get(m.doc_id ?? "")?.order_id ?? "")); break
       case "customer_return": { href = `${L}/stock/operations?onglet=retours_client&piece=${m.doc_id}`; const i = I.get(CR.get(m.doc_id ?? "")?.invoice_id ?? ""); if (i) { linked = i.number; linkedHref = `${L}/ventes/factures/${i.id}`; tiers = accountOf(i) } break }

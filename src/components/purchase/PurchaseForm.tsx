@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { usePerms } from "@/components/PermissionsProvider"
 import { formatCurrency } from "@/lib/utils"
-import { COST_TYPES, EXCLUDED_COSTS, INCOTERMS, TAX_REGIMES, costLabel, incotermWarnings, purchaseAmounts, type PurchaseTerms } from "@/lib/purchase"
+import { COST_TYPES, EXCLUDED_COSTS, INCOTERMS, costLabel, incotermWarnings, purchaseAmounts, type PurchaseTerms, type TaxParam } from "@/lib/purchase"
 import { ProductSelect, type PickProduct } from "./ProductSelect"
+import { TaxFields, taxMissing, type TaxValue } from "./TaxFields"
 
 export interface FormSupplier { id: string; name: string; currency: string; payment_terms: string | null }
 type Treatment = "" | "supplier" | "third" | "included"
@@ -31,8 +32,8 @@ const newLine = (): LineRow => ({ key: ++uid, product_id: null, description: "",
 const num = (s: string) => Number(String(s).replace(",", "."))
 
 /** Entry of a purchase order, new or still in draft. Saving never commits to anything; validating is a separate button. */
-export function PurchaseForm({ locale, schema, today, products, suppliers: initialSuppliers, initial }: {
-  locale: string; schema: string; today: string; products: PickProduct[]; suppliers: FormSupplier[]; initial?: FormInitial
+export function PurchaseForm({ locale, schema, today, products, suppliers: initialSuppliers, taxParams, initial }: {
+  locale: string; schema: string; today: string; products: PickProduct[]; suppliers: FormSupplier[]; taxParams: TaxParam[]; initial?: FormInitial
 }) {
   const router = useRouter()
   const { can } = usePerms()
@@ -40,7 +41,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
   const [f, setF] = useState({
     supplier_id: initial?.supplier_id ?? "", currency: initial?.currency ?? "GNF", order_date: initial?.order_date ?? today, expected_date: initial?.expected_date ?? "",
     incoterm: initial?.incoterm ?? "", discount: initial?.discount ?? "", notes: initial?.notes ?? "", terms_conditions: initial?.terms_conditions ?? "", project_code: initial?.project_code ?? "",
-    supplier_reference: initial?.terms.supplier_reference ?? "", payment_due: initial?.terms.payment_due ?? "", tax_regime: initial?.terms.tax_regime ?? "a_preciser", tax_rate: initial?.terms.tax_rate?.toString() ?? "", internal: "",
+    supplier_reference: initial?.terms.supplier_reference ?? "", payment_due: initial?.terms.payment_due ?? "", tax_regime: initial?.terms.tax_regime ?? "a_preciser", tax_param_id: initial?.terms.tax_param_id ?? "", tax_justification: initial?.terms.tax_justification ?? "", internal: "",
   })
   const [lines, setLines] = useState<LineRow[]>(() => initial?.lines.map(l => ({ ...l, key: ++uid })) ?? [newLine()])
   const [costs, setCosts] = useState<CostRow[]>(() => initial?.costs.map(c => ({ ...c, key: ++uid })) ?? [])
@@ -57,12 +58,13 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
   const supplierName = supplier?.name ?? (f.supplier_id === (initial?.supplier_id ?? "") ? initial?.supplier_name ?? "" : "")
   const money = (v: number) => formatCurrency(v, f.currency)
 
+  const taxParam = taxParams.find(p => p.id === f.tax_param_id && p.nature === f.tax_regime)
   const terms: PurchaseTerms = useMemo(() => ({
     supplier_reference: f.supplier_reference || null, payment_due: f.payment_due || null, tax_regime: f.tax_regime as PurchaseTerms["tax_regime"],
-    tax_rate: f.tax_rate === "" ? null : num(f.tax_rate),
+    tax_param_id: taxParam?.id ?? null, tax_rate: taxParam?.rate ?? null, tax_in_cost: taxParam?.in_stock_cost ?? false, tax_justification: f.tax_justification || null,
     included_costs: costs.filter(c => c.treatment === "included").map(c => ({ type: c.type, label: c.label || costLabel(c.type), amount: c.amount === "" ? null : num(c.amount) })),
     supplier_cost_ids: costs.filter(c => c.treatment === "supplier").map(c => String(c.key)),
-  }), [f, costs])
+  }), [f, costs, taxParam])
   const added = costs.filter(c => c.treatment === "supplier" || c.treatment === "third")
   const a = purchaseAmounts({ discountPct: num(f.discount) || 0, currency: f.currency },
     lines.map(l => ({ quantity: num(l.quantity) || 0, price: num(l.price) || 0 })),
@@ -86,12 +88,11 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
       if (!c.treatment) return `Frais « ${n} » : indiquez s'il est déjà compris dans le prix, facturé par le fournisseur ou par un tiers`
       if (c.treatment !== "included" && !(num(c.amount) > 0)) return `Frais « ${n} » : saisissez un montant supérieur à zéro`
     }
-    if (["recuperable", "non_recuperable"].includes(f.tax_regime) && !(num(f.tax_rate) > 0)) return "Indiquez le taux de taxe de ce régime (ou choisissez « À préciser »)"
     return null
   }
 
   async function save(validate: boolean) {
-    const bad = check()
+    const bad = check() ?? (validate ? taxMissing(f as TaxValue, taxParams) : null)
     setConfirm(false)
     if (bad) { setError(bad); window.scrollTo?.({ top: 0 }); return }
     setSaving(validate ? "validate" : "draft"); setError(null)
@@ -134,7 +135,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="secondary" onClick={() => router.push(initial ? `/${locale}/achats/${initial.id}` : `/${locale}/achats`)}>Annuler la saisie</Button>
       <Button type="button" variant={can("achats.modifier") ? "secondary" : "primary"} disabled={!!saving} onClick={() => save(false)}>{saving === "draft" ? "Enregistrement…" : "Enregistrer le brouillon"}</Button>
-      {can("achats.modifier") && <Button type="button" disabled={!!saving} onClick={() => { const b = check(); if (b) { setError(b); return } setError(null); setConfirm(true) }}>{saving === "validate" ? "Validation…" : "Valider la commande"}</Button>}
+      {can("achats.modifier") && <Button type="button" disabled={!!saving} onClick={() => { const b = check() ?? taxMissing(f as TaxValue, taxParams); if (b) { setError(b); window.scrollTo?.({ top: 0 }); return } setError(null); setConfirm(true) }}>{saving === "validate" ? "Validation…" : "Valider la commande"}</Button>}
     </div>
   )
 
@@ -170,8 +171,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
             <L label="Devise *"><select className={field} value={f.currency} onChange={e => { const v = e.target.value; setCosts(cs => cs.map(c => (c.currency === f.currency ? { ...c, currency: v } : c))); set("currency", v) }}>{["GNF", "USD", "EUR", "XOF"].map(c => <option key={c}>{c}</option>)}</select></L>
             <L label="Incoterm *"><select required className={field} value={f.incoterm} onChange={e => set("incoterm", e.target.value)}><option value="">Choisir…</option>{INCOTERMS.map(i => <option key={i.value} value={i.value}>{i.label}</option>)}</select></L>
             <L label="Remise globale (%)"><input type="number" min="0" max="100" step="any" className={field} value={f.discount} onChange={e => set("discount", e.target.value)} /></L>
-            <L label="Régime fiscal"><select className={field} value={f.tax_regime} onChange={e => set("tax_regime", e.target.value)}>{TAX_REGIMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></L>
-            {["recuperable", "non_recuperable"].includes(f.tax_regime) && <L label="Taux de taxe (%) *"><input type="number" min="0" max="100" step="any" className={field} value={f.tax_rate} onChange={e => set("tax_rate", e.target.value)} /></L>}
+            <TaxFields value={f as TaxValue} onChange={v => { setError(null); setF(x => ({ ...x, ...v })) }} params={taxParams} wide="sm:col-span-2" />
             <L label="Projet analytique (facultatif)"><select className={field} value={f.project_code} onChange={e => set("project_code", e.target.value)}><option value="">Aucun</option>{(PROJECTS[schema] ?? []).map(p => <option key={p.value} value={p.value}>{p.label}</option>)}</select></L>
           </div>
         </Card>
@@ -181,8 +181,9 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
           {a.discount > 0 && <Row label={`Remise (${f.discount} %)`} value={`− ${money(a.discount)}`} />}
           {a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} />
-          <Row label="Total fournisseur TTC" value={a.ttc == null ? "À confirmer (régime fiscal)" : money(a.ttc)} strong />
+          <Row label="Total fournisseur TTC" value={a.ttc == null ? "Régime fiscal à compléter" : money(a.ttc)} strong />
           <Row label="Frais facturés par des tiers" value={money(a.byThird)} />
+          {a.costTax > 0 && <Row label="Dont TVA non récupérable, ajoutée au coût" value={money(a.costTax)} />}
           <Row label="Coût d'entrée en stock prévu" value={money(a.stockCost)} strong />
           <p className="text-xs text-gray-500 pt-2">Le coût d&apos;entrée en stock retient les marchandises et les frais ajoutés, hors assurance et avance de TVA.{a.otherCurrency > 0 && ` ${a.otherCurrency} frais dans une autre devise : converti(s) au taux du jour de la réception, non additionné(s) ici.`}</p>
         </Card>

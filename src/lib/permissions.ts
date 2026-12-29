@@ -51,7 +51,7 @@ export const API_RULES: ApiRule[] = [
   rule(`deals/${ID}/financials`, ["GET"], "opportunites.couts_voir", "opportunites.couts_modifier"),
   rule(`deals/${ID}/devis`, W, "devis.modifier"),
   rule(`deals/${ID}/invoice`, W, "opportunites.modifier"),
-  rule(`deals/${ID}/supplier-invoice`, W, "factures_fournisseurs.gerer"),
+  rule(`deals/${ID}/supplier-invoice`, "*", "factures_fournisseurs.gerer"),
   rule(`deals/${ID}/transfer`, "*", "opportunites.transferer"),
   rule(`deals/${ID}/delete`, "*", "suppression"),
   rule("singapore-leads", ["GET"], "opportunites.voir"),
@@ -102,6 +102,8 @@ export const API_RULES: ApiRule[] = [
   rule(`achats/${ID}`, ["PATCH"], "achats.modifier"),
   rule(`achats/${ID}/notes`, ["GET"], "achats.voir"),
   rule(`achats/${ID}/receive`, "*", "achats.receptionner"),
+  // AR-6: final costs, Admin and Super admin only (checked again by the database)
+  rule(`achats/${ID}/finaliser`, "*", "stock.valeur_corriger"),
   rule(`achats/${ID}/status`, W, "achats.modifier", "achats.annuler"),
   rule(`achats/${ID}/(costs|lines)(/${ID})?`, W, "achats.modifier"),
   rule(`achats/costs/${ID}`, W, "achats.modifier"),
@@ -114,6 +116,8 @@ export const API_RULES: ApiRule[] = [
   rule(`supplier-invoices/${ID}`, ["PATCH"], "factures_fournisseurs.gerer", "factures_fournisseurs.annuler"),
   rule("supplier-invoices(/import|/" + ID + "/(credit-note|duplicate))?", ["POST"], "factures_fournisseurs.gerer"),
   { path: /^\/api\/supplier-invoices(\/|$)/, methods: ["GET"], keys: ["factures_fournisseurs.voir"] },
+  // AR-16 (GEG 29/12/2026): the PDF of a supplier invoice shows purchase prices
+  { path: /^\/api\/factures-fournisseurs(\/|$)/, methods: "*", keys: ["factures_fournisseurs.voir"] },
 
   // Comptabilité, trésorerie
   { path: /^\/api\/(treasury|tresorerie)\/accounts\/[^/]+\/?$/, methods: ["DELETE"], keys: ["comptes_bancaires.supprimer"] },
@@ -126,7 +130,7 @@ export const API_RULES: ApiRule[] = [
   // Stock, produits
   rule("stock/mouvement", "*", "stock.mouvement_manuel"),
   // Chantier stock (03/12/2026) : chaque action est contrôlée par la route PUIS par la base (droit précis, valideur distinct)
-  rule("stock/operations/piece", ["POST"], "stock.retour_saisir"),
+  rule("stock/operations/piece", ["POST"], "stock.retour_saisir", "stock.mouvement_manuel"),
   rule("stock/operations/piece", ["GET"], "stock.voir"),
   rule("stock/disponibilite/detail", ["GET"], "stock.voir", "produits.voir"),
   rule("stock/operations", "*", "stock.voir", "devis.confirmer", "factures.emettre"),
@@ -201,6 +205,7 @@ export const PAGE_RULES: Record<string, string[]> = {
   "tracking": ["expeditions.voir"],
   "ai": ["assistant_ia.utiliser"],
   "parametres/taux-de-change": ["parametres.gerer"],
+  "parametres/fiscalite-achats": ["parametres.gerer"],
   "parametres/unites": ["parametres.gerer"],
   "parametres/documents": ["parametres.gerer"],
   "parametres/utilisateurs": ["utilisateurs.gerer"],

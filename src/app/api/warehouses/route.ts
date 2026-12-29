@@ -81,12 +81,12 @@ async function openOperations(db: Db, id: string): Promise<string[]> {
     if (error) throw new Error(error.message)
     return n ?? 0
   }
-  const [{ data: levels }, out, into, inv, cons, scrap, back, sup, bl] = await Promise.all([
+  const [{ data: levels }, out, into, inv, cons, scrap, back, sup, exc, bl] = await Promise.all([
     db.from("stock_levels").select("quantity").eq("warehouse_id", id).neq("quantity", 0),
     count("stock_transfers", ["draft", "in_transit", "partially_received", "gap_pending"], "from_warehouse_id"),
     count("stock_transfers", ["draft", "in_transit", "partially_received", "gap_pending"], "to_warehouse_id"),
     count("inventory_sessions", ["comptage", "a_valider"]), count("internal_consumptions", ["brouillon"]), count("stock_scraps", ["brouillon"]),
-    count("customer_returns", ["brouillon"]), count("supplier_returns", ["brouillon"]),
+    count("customer_returns", ["brouillon"]), count("supplier_returns", ["brouillon"]), count("stock_exceptional_moves", ["brouillon"]),
     db.from("delivery_note_lines").select("id, delivery_notes!inner(status)", { count: "exact", head: true }).eq("warehouse_id", id).not("delivery_notes.status", "in", "(delivered,cancelled)")
       .then((r: { count: number | null }) => r.count ?? 0),
   ])
@@ -95,6 +95,6 @@ async function openOperations(db: Db, id: string): Promise<string[]> {
   return [
     ...((levels ?? []).length ? [`il contient encore ${units.toLocaleString("fr")} unité(s) sur ${levels!.length} produit(s)`] : []),
     ...say(out + into, "transfert(s) non terminé(s)"), ...say(inv, "inventaire(s) en cours"), ...say(bl, "ligne(s) de bon de livraison en préparation"),
-    ...say(cons, "sortie(s) interne(s) en brouillon"), ...say(scrap, "mise(s) au rebut en brouillon"), ...say(back + sup, "retour(s) en brouillon"),
+    ...say(cons, "sortie(s) interne(s) en brouillon"), ...say(scrap, "mise(s) au rebut en brouillon"), ...say(back + sup, "retour(s) en brouillon"), ...say(exc, "mouvement(s) exceptionnel(s) à valider"),
   ]
 }

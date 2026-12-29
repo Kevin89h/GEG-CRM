@@ -51,6 +51,14 @@ const packKey = (s: SheetIdentity) => s.packaging
   ? normalize(s.packaging === "Autre" ? s.packaging_other : s.packaging).replace(/\s+/g, "")
   : (packagingInText(s.name) ?? "")
 
+/** Unit written on the lines of a sheet of goods: the one named like its packaging, else « Unité ». Counting is always in packagings. */
+export async function unitForPackaging(db: Db, s: SheetIdentity): Promise<string | null> {
+  const { data } = await db.from("units").select("id, name").order("id")
+  const key = (v: string | null | undefined) => normalize(v).replace(/\s+/g, ""), units = (data ?? []) as { id: string; name: string }[]
+  const wanted = key(s.packaging === "Autre" ? s.packaging_other : s.packaging)
+  return (units.find(u => wanted && key(u.name) === wanted) ?? units.find(u => key(u.name) === "unite"))?.id ?? null
+}
+
 /** The existing sheet that is a true duplicate of this identity, or null (excludeId: the sheet being modified) */
 export async function findDuplicate(db: Db, s: SheetIdentity, excludeId?: string): Promise<{ id: string; label: string } | null> {
   const name = normalize(s.name)
@@ -62,12 +70,13 @@ export async function findDuplicate(db: Db, s: SheetIdentity, excludeId?: string
     && (p.product_type ?? "storable") === s.product_type
     && normalize(p.brand) === normalize(s.brand)
     && packKey(p) === packKey(s)
-    // an unknown unit (older sheet) is not a difference: compared only when both sheets have one
-    && (!p.unit_id || !s.unit_id || p.unit_id === s.unit_id))
+    // one sheet = one packaging (GEG 29/12/2026): the unit no longer distinguishes two sheets that have the same packaging;
+    // an unknown unit (older sheet) is not a difference either
+    && ((p.packaging && s.packaging) || !p.unit_id || !s.unit_id || p.unit_id === s.unit_id))
   return hit ? { id: hit.id, label: `${hit.product_code ? hit.product_code + " " : ""}${hit.name}` } : null
 }
 
 export function duplicateMessage(d: { label: string }) {
-  return `Doublon refusé : la fiche « ${d.label} » a déjà la même désignation, la même marque, le même conditionnement, la même unité et le même type. ` +
-    "Utilisez cette fiche, ou modifiez ce qui distingue réellement le nouvel article (marque, conditionnement, unité ou type)."
+  return `Doublon refusé : la fiche « ${d.label} » a déjà la même désignation, la même marque, le même conditionnement et le même type. ` +
+    "Utilisez cette fiche, ou modifiez ce qui distingue réellement le nouvel article (marque, conditionnement ou type)."
 }

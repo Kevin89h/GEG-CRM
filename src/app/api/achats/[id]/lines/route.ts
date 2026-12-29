@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse } from "@/lib/access"
-import { draftOnly } from "@/lib/purchase-server"
+import { draftOnly, seesPurchasePrices } from "@/lib/purchase-server"
 
 // POST — adds a line to a DRAFT only ("achats.modifier"): a validated order is contractual.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -18,7 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .insert([{ order_id: id, product_id: body.product_id ?? null, description: body.description, quantity: Number(body.quantity), fob_unit_price: Number(body.fob_unit_price), position: body.position ?? 0 }])
       .select("id, product_id, description, quantity, fob_unit_price, position").single()
     if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-    return NextResponse.json(data)
+    return NextResponse.json(await seesPurchasePrices() ? data : { ...data, fob_unit_price: null })
   } catch (err) {
     return errorResponse(err)
   }

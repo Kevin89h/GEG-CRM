@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { getAccess, hasPermission, requireSchemaPage } from "@/lib/access"
 import { MANAGER_ROLES } from "@/lib/catalog-identity"
 import { fetchAll } from "@/lib/fetch-all"
-import { labelDepots } from "@/lib/depots"
+import { depotLabel, labelDepots } from "@/lib/depots"
 import { loadAvailability } from "@/lib/stock-availability"
 import { loadRegistry } from "@/lib/stock-registry"
 import { lastPurchases } from "@/lib/stock-prices"
@@ -21,23 +21,26 @@ export default async function ProductDetailPage({ params, searchParams }: { para
   if (!product) notFound()
 
   type H = { at: string; doc_type: string | null; doc_id: string | null; move_id: string | null; quantity: number; unit_cost: number | null; provisional: boolean | null; qty_after: number | null; cump_after: number | null; note: string | null }
-  const [availability, registry, warehouses, categories, units, { data: documents }, last, valuation, history, company] = await Promise.all([
+  const [availability, registry, warehouses, categories, units, { data: documents }, last, valuation, history, company, { data: usages, error: usagesError }, { data: running, error: runningError }] = await Promise.all([
     loadAvailability(db, id), loadRegistry(db, { locale, productId: id, seeValue }),
     fetchAll<{ id: string; name: string; kind: string; is_active: boolean }>(() => db.from("warehouses").select("id, name, kind, is_active").order("name").order("id")),
-    fetchAll<{ id: string; name: string }>(() => db.from("product_categories").select("id, name").order("name").order("id")),
+    fetchAll<{ id: string; name: string }>(() => db.from("product_categories").select("id, name").is("merged_into", null).order("name").order("id")),
     fetchAll<{ id: string; name: string }>(() => db.from("units").select("id, name").order("name").order("id")),
     db.from("product_documents").select("id, type, name, url, file_size, created_at").eq("product_id", id).order("created_at", { ascending: false }),
     seeBuy ? lastPurchases(db, id) : null,
     seeValue ? db.from("stock_valuation").select("quantity, quantity_valued, unit_cost").eq("product_id", id).maybeSingle() : { data: null },
     seeValue ? fetchAll<H>(() => db.from("stock_cost_history").select("id, at, doc_type, doc_id, move_id, quantity, unit_cost, provisional, qty_after, cump_after, note").eq("product_id", id).order("at").order("id")) : [],
     createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
+    db.rpc("produit_usages", { p_product: id }), db.rpc("produit_operations_en_cours", { p_product: id }),
   ])
+  if (usagesError || runningError) throw new Error((usagesError ?? runningError)!.message)
   const v = valuation.data as { quantity: number; quantity_valued: number; unit_cost: number | null } | null
   const move = new Map(registry.map(r => [r.id, r]))
   const props: ProductProps = {
     locale, currency: (company.data?.currency as string) ?? "GNF",
     product: (seeBuy ? product : { ...product, buy_price: null, buy_price_currency: null, sku: null, internal_notes: null }) as ProductSheet,
     availability, registry, categories, units, documents: documents ?? [], warehouses: labelDepots(warehouses),
+    neverUsed: !Object.keys(usages ?? {}).length, blockers: ((running ?? []) as { label: string; quantity: number }[]).map(b => `${b.label.replace(/« (.+) »/, (_, n) => `« ${depotLabel(n)} »`)} : ${Number(b.quantity).toLocaleString("fr")}`),
     canValidatePackaging: MANAGER_ROLES.includes(access?.role ?? ""),
     last: last?.get(id) ?? null,
     valuation: seeValue ? {

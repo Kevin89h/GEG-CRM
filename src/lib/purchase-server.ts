@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { currentPerms } from "@/lib/current-perms"
 import { allows } from "@/lib/permissions"
 import { fetchAll } from "@/lib/fetch-all"
-import { INCOTERMS, EMPTY_TERMS, readTerms, type PurchaseTerms } from "@/lib/purchase"
+import { INCOTERMS, EMPTY_TERMS, readTerms, type PurchaseTerms, type TaxParam, type TaxRegime } from "@/lib/purchase"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = { from: (t: string) => any }
@@ -16,8 +16,30 @@ export const refuse = (error: string, status = 409) => NextResponse.json({ error
 
 /** Terms in force: the last recorded ones. The older ones stay in the history of the order. */
 export async function loadTerms(db: Db, orderId: string): Promise<PurchaseTerms> {
-  const { data } = await db.from("purchase_order_events").select("payload").eq("order_id", orderId).eq("event_type", "terms").order("created_at", { ascending: false }).limit(1)
-  return data?.length ? readTerms(data[0].payload) : EMPTY_TERMS
+  const [{ data }, { data: o }] = await Promise.all([
+    db.from("purchase_order_events").select("payload").eq("order_id", orderId).eq("event_type", "terms").order("created_at", { ascending: false }).limit(1),
+    db.from("purchase_orders").select("tax_regime, tax_param_id, tax_rate, tax_in_cost, tax_justification").eq("id", orderId).maybeSingle(),
+  ])
+  const terms = data?.length ? readTerms(data[0].payload) : EMPTY_TERMS
+  // the tax regime lives on the order itself since 29/12/2026; an older order keeps showing what had been noted
+  return o?.tax_regime ? { ...terms, tax_regime: o.tax_regime as TaxRegime, tax_param_id: o.tax_param_id, tax_rate: o.tax_rate == null ? null : Number(o.tax_rate), tax_in_cost: o.tax_in_cost === true, tax_justification: o.tax_justification } : terms
+}
+
+/** Tax rates confirmed by the accountant and still in force. Empty until they are recorded: no rate is invented. */
+export async function loadTaxParams(db: Db): Promise<TaxParam[]> {
+  const { data } = await db.from("purchase_tax_params").select("id, label, nature, rate, in_stock_cost").eq("is_active", true).order("label")
+  return ((data ?? []) as TaxParam[]).map(p => ({ ...p, rate: Number(p.rate) }))
+}
+/** Columns of the tax regime for an order. The rate always comes from the confirmed parameter, never from the browser. */
+export async function taxColumns(db: Db, terms: PurchaseTerms): Promise<{ error: string } | { columns: Record<string, unknown>; terms: PurchaseTerms }> {
+  const regime = terms.tax_regime === "a_preciser" ? null : terms.tax_regime
+  let param: TaxParam | undefined
+  if (regime && regime !== "sans_taxe" && terms.tax_param_id) {
+    param = (await loadTaxParams(db)).find(p => p.id === terms.tax_param_id && p.nature === regime)
+    if (!param) return { error: "Ce taux n'est plus en vigueur ou ne correspond pas au régime choisi : choisissez-en un autre." }
+  }
+  const t = { tax_param_id: param?.id ?? null, tax_rate: regime === "sans_taxe" ? 0 : param?.rate ?? null, tax_in_cost: param?.in_stock_cost ?? false, tax_justification: regime === "sans_taxe" ? terms.tax_justification : null }
+  return { columns: { tax_regime: regime, ...t }, terms: { ...terms, ...t } }
 }
 
 /** The history table did not exist for Singapore before migration 20261223120000. */
@@ -102,7 +124,6 @@ export function cleanOrder(body: OrderBody): { error: string } | { header: Recor
     costs.push({ row: { type: c.type, label: txt(c.label, 120) ?? c.type, amount: Number(c.amount), currency: c.currency || o.currency }, supplier: c.billed_by_supplier === true })
   }
   const terms = readTerms(body.terms)
-  if (["recuperable", "non_recuperable"].includes(terms.tax_regime) && !(terms.tax_rate != null && terms.tax_rate > 0 && terms.tax_rate <= 100)) return { error: "Indiquez le taux de taxe de ce régime (ou choisissez « À préciser »)" }
   return {
     header: {
       supplier_id: o.supplier_id || null, supplier_name: txt(o.supplier_name, 200), currency: o.currency, incoterm: o.incoterm,

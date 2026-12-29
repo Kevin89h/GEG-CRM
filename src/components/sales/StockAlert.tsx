@@ -79,7 +79,7 @@ export default function StockAlert({ lines, onAvailability, className = "" }: St
           {goods.map(({ id, a }) => (
             <p key={id}>
               <span className="font-medium text-gray-800">{[a.product_code, a.name].filter(Boolean).join(" ")}</span>
-              {[a.brand, a.packaging, a.unit ? `unité : ${a.unit}` : null].filter(Boolean).length > 0 && <> ({[a.brand, a.packaging, a.unit ? `unité : ${a.unit}` : null].filter(Boolean).join(" · ")})</>}
+              {[a.brand, a.packaging, a.packaging ? null : a.unit ? `unité : ${a.unit}` : null].filter(Boolean).length > 0 && <> ({[a.brand, a.packaging, a.packaging ? null : a.unit ? `unité : ${a.unit}` : null].filter(Boolean).join(" · ")})</>}
               {" — "}total <strong>{formatNumber(a.total)}</strong>
               {a.warehouses.map(w => ` · ${w.name} : ${formatNumber(w.quantity)}`).join("")}
             </p>

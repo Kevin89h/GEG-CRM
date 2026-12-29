@@ -29,7 +29,7 @@ export default function StockNav({ locale }: { locale: string }) {
     { label: "Retour client", hint: "Depuis une facture livrée", href: "stock/operations?onglet=retours_client&nouveau=1", icon: Undo2, ok: can("stock.retour_saisir") },
     { label: "Retour fournisseur", hint: "Depuis une réception", href: "stock/operations?onglet=retours_fournisseur&nouveau=1", icon: Truck, ok: can("stock.retour_saisir") },
     { label: "Casse, perte ou rebut", hint: "Constat et photo, validation par un Admin", href: "stock/operations?onglet=rebut&nouveau=1", icon: Trash2, ok: can("stock.retour_saisir") },
-    { label: "Entrée ou sortie exceptionnelle", hint: "Motif obligatoire", href: "stock/mouvements/nouveau", icon: SlidersHorizontal, ok: can("stock.mouvement_manuel") },
+    { label: "Entrée ou sortie exceptionnelle", hint: "Motif et justificatif, validation par un Admin", href: "stock/operations?onglet=exceptionnels&nouveau=1", icon: SlidersHorizontal, ok: can("stock.mouvement_manuel") },
   ].filter(o => o.ok)
   return (
     <div className="flex items-end justify-between gap-3 border-b border-gray-200">

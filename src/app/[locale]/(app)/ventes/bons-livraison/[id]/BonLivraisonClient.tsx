@@ -343,7 +343,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
                   {l.split_of ? <span className="text-xs text-gray-500 font-normal">↳ suite de la ligne (autre dépôt)</span> : l.description}
                   {kind(l) === "product" && !l.split_of && (
                     <div className="mt-0.5 text-xs font-normal text-gray-500" data-testid="product-details">
-                      {[l.product_code, l.brand, l.packaging, l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "—"}
+                      {[l.product_code, l.brand, l.packaging, !l.packaging && l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "—"}
                     </div>
                   )}
                   {kind(l) === "product" && !l.split_of && isDraft && (

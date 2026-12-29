@@ -372,7 +372,7 @@ export default function NouveauDevisClient({
     const res = await fetch("/api/stock/produits", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: pForm.name.trim(), reference: pForm.reference || null, sell_price: pForm.sell_price ? parseFloat(pForm.sell_price) : null, currency: form.currency, unit_id: pForm.unit_id || null, is_active: true,
+      body: JSON.stringify({ name: pForm.name.trim(), reference: pForm.reference || null, sell_price: pForm.sell_price ? parseFloat(pForm.sell_price) : null, currency: form.currency, unit_id: pForm.product_type === "storable" ? null : pForm.unit_id || null, is_active: true,
         product_type: pForm.product_type, packaging: ["storable", "consumable"].includes(pForm.product_type) ? pForm.packaging || null : null, packaging_other: pForm.packaging === "Autre" ? pForm.packaging_other || null : null }),
     })
     const json = await res.json()
@@ -388,7 +388,7 @@ export default function NouveauDevisClient({
           product_id: json.id,
           description: json.name,
           unit_price: String(json.sell_price ?? 0),
-          unit_id: unitObj?.id ?? "",
+          unit_id: json.unit_id ?? "",
         })
       }
     }
@@ -940,7 +940,8 @@ export default function NouveauDevisClient({
             <LabeledInput label={t("nomDuProduitLabel")} value={pForm.name} onChange={v => setPForm(f => ({ ...f, name: v }))} placeholder={t("nomDuProduitPlaceholder")} autoFocus />
             <div className="grid grid-cols-2 gap-3">
               <LabeledInput label={t("referenceLabel")} value={pForm.reference} onChange={v => setPForm(f => ({ ...f, reference: v }))} placeholder="LUB-20L" />
-              <div>
+              {/* goods are counted in packagings: no unit to choose (GEG 29/12/2026) */}
+              {pForm.product_type !== "storable" && <div>
                 <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">{t("uniteDeMesureLabel")}</label>
                 <select
                   value={pForm.unit_id}
@@ -950,7 +951,7 @@ export default function NouveauDevisClient({
                   <option value="">—</option>
                   {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
-              </div>
+              </div>}
             </div>
             {/* type and packaging of the new sheet (M5, M6): one sheet = one packaging; a discount never holds stock */}
             <div className="grid grid-cols-2 gap-3">

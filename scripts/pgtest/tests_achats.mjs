@@ -12,7 +12,7 @@ const order = async (s, n, p, q, price, fees = []) => {
   return { po, l }
 }
 const rec = (s, o, n, q, wh) => [`select ${s}.achat_receptionner($1, $2, $3::jsonb, $4)`, [o.po, n, JSON.stringify([{ order_line_id: o.l, quantity: q, unit_price: 0, warehouse_id: wh }]), U.manager]]
-const st = (s, o, v) => db.query(`update ${s}.purchase_orders set status = $2 where id = $1`, [o.po, v])
+const st = (s, o, v) => db.query(`update ${s}.purchase_orders set status = $2${v === 'ordered' ? ", tax_regime = 'sans_taxe', tax_justification = 'Test'" : ''} where id = $1`, [o.po, v])
 
 for (const s of ['geg_guinee', 'geg_singapore']) {
   const g = ids[s], t = s === S ? 'Guinée' : 'Singapour'

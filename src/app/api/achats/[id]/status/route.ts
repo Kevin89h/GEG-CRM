@@ -3,27 +3,40 @@ import { currentPerms } from "@/lib/current-perms"
 import { allows } from "@/lib/permissions"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse, requireUser } from "@/lib/access"
-import { dependencyRefusal, logEvent, refuse } from "@/lib/purchase-server"
-import { OPEN_STATUSES } from "@/lib/purchase"
+import { dependencyRefusal, loadTerms, logEvent, refuse, taxColumns } from "@/lib/purchase-server"
+import { OPEN_STATUSES, readTerms } from "@/lib/purchase"
 
 // PATCH { action, reason, date } on a purchase order. The reception statuses are NEVER set here: only a reception gives them.
 //   valider    draft → commandée. A firm order recorded in the CRM; nothing is sent to the supplier.
 //   brouillon  back to draft, with a reason, when nothing depends on the order
 //   annuler    cancelled, with a reason, when nothing depends on the order
+//   regime     completes ONCE the tax regime of an order validated before it became compulsory (GEG 29/12/2026)
 //   expedition optional: the supplier announced the shipment on a date. An event, not a step: receiving never needs it.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
     const access = await requireUser()
-    const body = await req.json() as { action?: string; reason?: string; date?: string }
+    const body = await req.json() as { action?: string; reason?: string; date?: string; tax?: unknown }
     const { db } = await createCompanyClient()
     const perms = await currentPerms()
-    if (!["valider", "brouillon", "annuler", "expedition"].includes(String(body.action))) return refuse("Action inconnue", 400)
+    if (!["valider", "brouillon", "annuler", "expedition", "regime"].includes(String(body.action))) return refuse("Action inconnue", 400)
     if (!allows(perms, body.action === "annuler" ? "achats.annuler" : "achats.modifier")) return refuse("Vos permissions ne permettent pas cette action", 403)
 
     const { data: order } = await db.from("purchase_orders").select("status, number, order_date").eq("id", id).maybeSingle()
     if (!order) return refuse("Commande introuvable", 404)
     const reason = String(body.reason ?? "").trim().slice(0, 1000)
+
+    if (body.action === "regime") {
+      if (["draft", "sent", "cancelled"].includes(order.status)) return refuse("Le régime d'un brouillon se choisit dans « Modifier »")
+      const tax = await taxColumns(db, { ...await loadTerms(db, id), ...pickTax(body.tax) })
+      if ("error" in tax) return refuse(tax.error, 400)
+      if (!tax.columns.tax_regime) return refuse("Choisissez le régime fiscal", 400)
+      // the database refuses a second change, a missing justification and an unconfirmed rate
+      const { error } = await db.from("purchase_orders").update(tax.columns).eq("id", id)
+      if (error) return refuse(error.message)
+      await logEvent(db, id, "tax_set", { regime: tax.columns.tax_regime, rate: tax.columns.tax_rate, justification: tax.columns.tax_justification }, access.userId)
+      return NextResponse.json({ ok: true })
+    }
 
     if (body.action === "expedition") {
       if (!OPEN_STATUSES.includes(order.status)) return refuse("L'expédition se signale sur une commande validée non soldée")
@@ -57,4 +70,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   } catch (err) {
     return errorResponse(err)
   }
+}
+
+function pickTax(v: unknown) {
+  const { tax_regime, tax_param_id, tax_justification } = readTerms(v)
+  return { tax_regime, tax_param_id, tax_justification }
 }

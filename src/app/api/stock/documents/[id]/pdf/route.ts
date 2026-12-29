@@ -141,6 +141,20 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           signatures: ["Constaté par", "Témoin", "Validé par (Admin)"],
         }
       }
+    } else if (doc.doc_type === "MEX") {
+      const { data: r } = await db.from("stock_exceptional_moves").select("*, stock_exceptional_move_lines(product_id, quantity)").eq("id", src).maybeSingle()
+      if (r) {
+        const lines = (r.stock_exceptional_move_lines ?? []) as Row[]
+        const pn = await names(lines.map(l => l.product_id))
+        pdf = {
+          title: "Bon de mouvement exceptionnel",
+          meta: [{ label: "Sens", value: r.direction === "in" ? "Entrée en stock" : "Sortie de stock" }, { label: "Dépôt", value: wh.get(r.warehouse_id) ?? "" }, { label: "Demandé par", value: who.get(r.created_by) ?? "" }, { label: "Validé par", value: who.get(r.validated_by) ?? "" }],
+          columns: [{ label: "Produit" }, { label: "Quantité", width: 80, align: "right" }],
+          rows: lines.map(l => [pn.get(l.product_id as string) ?? "", q(l.quantity)]),
+          notes: `Motif : ${r.reason}\nJustificatif : ${((r.attachments ?? []) as { name?: string }[]).map(a => a.name).join(", ")}`,
+          signatures: ["Magasin", "Validé par (Admin)"],
+        }
+      }
     } else if (doc.doc_type === "BR") {
       const { data: r } = await db.from("purchase_receptions").select("*, purchase_reception_lines(product_id, description, quantity, warehouse_id)").eq("id", src).maybeSingle()
       if (r) {
