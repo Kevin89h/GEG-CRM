@@ -38,12 +38,20 @@ export default async function OperationsPage({ searchParams }: { searchParams: P
   const text = (...x: unknown[]) => x.filter(Boolean).join(" — ")
   const CREDIT: Record<string, string> = { attendu: "avoir fournisseur attendu", recu: "avoir fournisseur reçu", sans_objet: "sans avoir fournisseur" }
   const TYPE: Record<string, string> = { vehicule: "Véhicule", equipement: "Équipement", service: "Service" }
+  // what is already under way for the same products: shown to the Admin before the validation, to avoid a double move
+  const waiting = ex.filter(r => r.status === "brouillon").flatMap(r => ((r.stock_exceptional_move_lines ?? []) as Row[]).map(l => l.product_id as string))
+  const dispo = new Map((await fetchByIds<{ product_id: string; reserve: number; en_transit: number; achats_a_recevoir: number }>(waiting, p => db.from("stock_disponibilite").select("product_id, reserve, en_transit, achats_a_recevoir").in("product_id", p).order("product_id"))).map(d => [d.product_id, d]))
+  const pendingOf = (r: Row) => [...new Set(((r.stock_exceptional_move_lines ?? []) as Row[]).map(l => l.product_id as string))].flatMap(p => {
+    const d = dispo.get(p), name = pName.get(p) ?? "Produit"
+    return d ? (r.direction === "in" ? [Number(d.achats_a_recevoir) > 0 && `${name} : ${Number(d.achats_a_recevoir).toLocaleString("fr")} à recevoir sur des achats`] : [Number(d.reserve) > 0 && `${name} : ${Number(d.reserve).toLocaleString("fr")} réservé(s) pour des clients`])
+      .concat(Number(d.en_transit) > 0 && `${name} : ${Number(d.en_transit).toLocaleString("fr")} en transit entre dépôts`).filter(Boolean) as string[] : []
+  })
   const ops: Op[] = [
     ...tr.map(r => ({ ...base(r, "transfert"), toWarehouse: wh.get(r.to_warehouse_id as string) ?? "—", validatedBy: r.gap_validated_by ? who.get(r.gap_validated_by as string) ?? null : null,
       info: text(r.notes, r.gap_note && `Écart validé : ${r.gap_note}`), lines: ln(r.stock_transfer_lines, l => ({ sent: Number(l.qty_sent), received: Number(l.qty_received), gapReason: (l.gap_reason as string | null) ?? null })) })),
     ...co.map(r => ({ ...base(r, "consommation"), party: `${TYPE[r.beneficiary_type as string] ?? ""} : ${r.beneficiary}`, info: text(r.reason, `responsable ${who.get(r.responsible_user as string) ?? "—"}`), lines: ln(r.internal_consumption_lines) })),
     ...sc.map(r => ({ ...base(r, "rebut"), info: text(r.reason, r.justification), lines: ln(r.stock_scrap_lines), files: ((r.attachments ?? []) as { name?: string }[]).map(a => a.name ?? "Justificatif") })),
-    ...ex.map(r => ({ ...base(r, "exceptionnel"), party: r.direction === "in" ? "Entrée" : "Sortie", validatedBy: who.get((r.validated_by ?? r.refused_by) as string) ?? null, info: text(r.reason, r.refusal_note && `Refus : ${r.refusal_note}`), lines: ln(r.stock_exceptional_move_lines), files: ((r.attachments ?? []) as { name?: string }[]).map(a => a.name ?? "Justificatif") })),
+    ...ex.map(r => ({ ...base(r, "exceptionnel"), party: r.direction === "in" ? "Entrée" : "Sortie", noProcess: r.no_process === true, pending: r.status === "brouillon" ? pendingOf(r) : [], validatedBy: who.get((r.validated_by ?? r.refused_by) as string) ?? null, info: text(r.reason, r.refusal_note && `Refus : ${r.refusal_note}`), lines: ln(r.stock_exceptional_move_lines), files: ((r.attachments ?? []) as { name?: string }[]).map(a => a.name ?? "Justificatif") })),
     ...rc.map(r => { const i = joinOne(r.invoices as { number: string; account: unknown } | null); return { ...base(r, "retour_client"), party: joinOne(i?.account as { name: string } | null)?.name ?? null, info: text(i && `Facture ${i.number}`, r.reason, r.credit_note_id && "avoir lié"), lines: ln(r.customer_return_lines, l => ({ condition: l.condition as string })) } }),
     ...rf.map(r => { const o = joinOne(r.purchase_orders as { number: string; supplier_name: string | null } | null); return { ...base(r, "retour_fournisseur"), party: o?.supplier_name ?? null, info: text(o && `Commande ${o.number}`, r.reason, CREDIT[r.credit_status as string], r.supplier_credit_ref), lines: ln(r.supplier_return_lines) } }),
   ]

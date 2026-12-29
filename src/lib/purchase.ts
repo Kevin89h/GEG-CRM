@@ -92,11 +92,16 @@ export function readTerms(payload: unknown): PurchaseTerms {
 export const taxRateOf = (t: PurchaseTerms): number | null =>
   t.tax_regime === "sans_taxe" ? 0 : t.tax_regime === "a_preciser" ? null : t.tax_rate
 
-/** Amounts of an order, in its currency. Costs in another currency are listed but not mixed in. */
-export function purchaseAmounts(o: { discountPct: number; currency: string }, lines: { quantity: number; price: number }[],
+/** Does this line enter the stock? A sheet that is neither a service nor a discount (same rule as the database: est_marchandise). */
+export const entersStock = (productId: string | null | undefined, type: string | null | undefined) => !!productId && !["service", "discount"].includes(type ?? "")
+
+/** Amounts of an order, in its currency. Costs in another currency are listed but not mixed in.
+ *  "services" (services and lines without a sheet) are owed to the supplier but never enter the cost of the stock. */
+export function purchaseAmounts(o: { discountPct: number; currency: string }, lines: { quantity: number; price: number; stock: boolean }[],
   costs: { id: string; type: string; amount: number; currency: string | null }[], terms: PurchaseTerms) {
-  const goods = lines.reduce((s, l) => s + l.quantity * l.price, 0)
-  const discount = goods * (o.discountPct || 0) / 100
+  const sum = (stock: boolean) => lines.filter(l => l.stock === stock).reduce((s, l) => s + l.quantity * l.price, 0)
+  const goods = sum(true), services = sum(false), pct = (o.discountPct || 0) / 100
+  const discount = (goods + services) * pct, net = goods * (1 - pct), hasGoods = lines.some(l => l.stock)
   const all = costs.filter(c => (c.currency ?? o.currency) === o.currency)
   // the gap with the supplier's final invoice belongs to the stock cost, not to the amounts of the order itself
   const gap = all.filter(c => c.type === PRICE_GAP).reduce((s, c) => s + c.amount, 0), same = all.filter(c => c.type !== PRICE_GAP)
@@ -105,13 +110,18 @@ export function purchaseAmounts(o: { discountPct: number; currency: string }, li
   const inCost = same.filter(c => !EXCLUDED_COSTS.includes(c.type)).reduce((s, c) => s + c.amount, 0)
   const excluded = same.filter(c => EXCLUDED_COSTS.includes(c.type)).reduce((s, c) => s + c.amount, 0)
   const taxedFees = same.filter(c => terms.supplier_cost_ids.includes(c.id) && !EXCLUDED_COSTS.includes(c.type)).reduce((s, c) => s + c.amount, 0)
-  const ht = goods - discount + bySupplier
+  const ht = goods + services - discount + bySupplier
   const rate = taxRateOf(terms)
   const tax = rate == null ? null : ht * rate / 100
   // same rule as the database: a non-recoverable tax enters the stock cost only when the confirmed parameter says so
-  const costTax = terms.tax_regime === "non_recuperable" && terms.tax_in_cost && rate ? (goods - discount + taxedFees + gap) * rate / 100 : 0
-  return { goods, discount, net: goods - discount, bySupplier, byThird, inCost, gap, costTax, excluded, ht, rate, tax, ttc: tax == null ? null : ht + tax,
-    stockCost: goods - discount + inCost + gap + costTax, otherCurrency: costs.length - all.length }
+  const costTax = terms.tax_regime === "non_recuperable" && terms.tax_in_cost && rate && hasGoods ? (net + taxedFees + gap) * rate / 100 : 0
+  return { goods, services, discount, net, bySupplier, byThird, inCost, gap, costTax, excluded, ht, rate, tax, ttc: tax == null ? null : ht + tax,
+    stockCost: hasGoods ? net + inCost + gap + costTax : 0, otherCurrency: costs.length - all.length }
+}
+
+/** The same service entered twice, as an ordered line and as a landed cost: to be confirmed, never corrected alone. */
+export function doubleEntryWarnings(services: { label: string; amount: number }[], fees: { label: string; amount: number }[]): string[] {
+  return services.filter(s => s.amount > 0).flatMap(s => fees.filter(f => f.amount === s.amount).map(f => `La prestation « ${s.label} » et le frais « ${f.label} » ont le même montant. S'il s'agit de la même dépense, ne gardez que le frais annexe : sinon elle serait payée deux fois.`))
 }
 
 /** Fees added on top of the price although the Incoterm normally includes them: to be confirmed, never corrected alone. */

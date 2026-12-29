@@ -5,7 +5,7 @@ import { openSnapshot } from './q.mjs'
 import { MIGRATIONS, seed, expectRefus, expectOk, report, results, val, one, stockAt, U } from './lib.mjs'
 
 const NEW = MIGRATIONS.find(f => f.includes('20261229120000'))
-const db = await openSnapshot(MIGRATIONS.filter(f => f !== NEW))
+const db = await openSnapshot(MIGRATIONS.filter(f => f < NEW))
 const cat = {}
 for (const s of ['geg_guinee', 'geg_singapore']) {
   cat[s] = {}
@@ -15,7 +15,7 @@ const ids = await seed(db)
 for (const s of Object.keys(cat)) await db.query(`update ${s}.products set category_id = case product_code when 'PRD-T001' then $1::uuid when 'PRD-T002' then $2::uuid else $3::uuid end`, [cat[s].Graisse, cat[s].Lubrifiant, cat[s]['Lubrifiant moteur']])
 const before = {}
 for (const s of Object.keys(cat)) before[s] = Number(await val(db, `select count(*) from ${s}.products`))
-await db.exec(fs.readFileSync(NEW, 'utf8'))
+for (const f of MIGRATIONS.filter(f => f >= NEW)) await db.exec(fs.readFileSync(f, 'utf8'))
 await db.exec('begin')
 await db.query(`update public.companies set currency = 'GNF' where schema_name in ('geg_guinee', 'geg_singapore')`)
 const near = (a, b) => Math.abs(Number(a) - b) < 0.01
@@ -43,9 +43,9 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectRefus(db, `${t} : validation sans régime refusée`, ...valider(a, ''), 'Régime fiscal obligatoire')
   await expectRefus(db, `${t} : exonération sans justification refusée`, ...valider(a, `, tax_regime = 'sans_taxe'`), 'justification')
   await expectRefus(db, `${t} : régime taxé sans paramètre confirmé refusé`, ...valider(a, `, tax_regime = 'recuperable', tax_rate = 18`), 'confirmé par le comptable')
-  const pRec = await val(db, `insert into ${s}.purchase_tax_params (label, nature, rate, confirmed_by, confirmed_on, source) values ('TEST', 'recuperable', 18, 'TEST', current_date, 'TEST') returning id`)
-  const pNon = await val(db, `insert into ${s}.purchase_tax_params (label, nature, rate, in_stock_cost, confirmed_by, confirmed_on, source) values ('TEST', 'non_recuperable', 10, true, 'TEST', current_date, 'TEST') returning id`)
-  await expectRefus(db, `${t} : TVA récupérable jamais dans le coût du stock`, `insert into ${s}.purchase_tax_params (label, nature, rate, in_stock_cost, confirmed_by, confirmed_on, source) values ('x', 'recuperable', 18, true, 'x', current_date, 'x')`)
+  const pRec = await val(db, `insert into ${s}.purchase_tax_params (label, nature, rate, confirmed_by, confirmed_on, source, created_by) values ('TEST', 'recuperable', 18, 'TEST', current_date, 'TEST', '${U.admin}') returning id`)
+  const pNon = await val(db, `insert into ${s}.purchase_tax_params (label, nature, rate, in_stock_cost, confirmed_by, confirmed_on, source, created_by) values ('TEST', 'non_recuperable', 10, true, 'TEST', current_date, 'TEST', '${U.superadmin}') returning id`)
+  await expectRefus(db, `${t} : TVA récupérable jamais dans le coût du stock`, `insert into ${s}.purchase_tax_params (label, nature, rate, in_stock_cost, confirmed_by, confirmed_on, source, created_by) values ('x', 'recuperable', 18, true, 'x', current_date, 'x', '${U.admin}')`, [], 'check')
   await expectRefus(db, `${t} : taux d'un paramètre non modifiable`, `update ${s}.purchase_tax_params set rate = 5 where id = $1`, [pRec], 'ne se modifie pas')
   await expectRefus(db, `${t} : paramètre d'une autre nature refusé`, ...valider(a, `, tax_regime = 'recuperable', tax_param_id = '${pNon}'`), 'confirmé')
   await expectOk(db, `${t} : validation sans taxe justifiée`, ...valider(a))
@@ -59,7 +59,7 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectOk(db, `${t} : validation avec TVA récupérable`, ...valider(rcp, `, tax_regime = 'recuperable', tax_param_id = '${pRec}'`))
   await expectOk(db, `${t} : réception`, ...rec(rcp, 'BR/D3', 10, g.whA))
   report(`${t} : TVA récupérable hors du coût (reste 1 100)`, near(await val(db, `select unit_cost from ${s}.stock_valuation where product_id = $1`, [g.pB]), 1100))
-  await expectOk(db, `${t} : paramètre désactivable`, `update ${s}.purchase_tax_params set is_active = false where id = $1`, [pRec])
+  await expectOk(db, `${t} : paramètre désactivable`, `update ${s}.purchase_tax_params set is_active = false, closed_by = '${U.admin}' where id = $1`, [pRec])
   const old = await order('PO-D4', g.pB, 1, 1)
   await db.query(`alter table ${s}.purchase_orders disable trigger achats_verrou_commande`); await db.query(`update ${s}.purchase_orders set status = 'ordered' where id = $1`, [old.po]); await db.query(`alter table ${s}.purchase_orders enable trigger achats_verrou_commande`)
   await expectOk(db, `${t} : commande ancienne validée sans régime, complétée une fois`, `update ${s}.purchase_orders set tax_regime = 'sans_taxe', tax_justification = 'x' where id = $1`, [old.po])
@@ -73,7 +73,7 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectOk(db, `${t} : réception 2`, ...rec(a, 'BR/D1b', 4, g.whA))
   // sortie exceptionnelle de 7 (décision 4)
   const mex = async (dir, q, files = [{ path: 'x', name: 'constat.pdf' }], p = g.pA) => {
-    const m = await val(db, `insert into ${s}.stock_exceptional_moves (direction, warehouse_id, reason, attachments, created_by) values ($1, $2, 'Remise à un organisme', $3::jsonb, $4) returning id`, [dir, g.whA, J(files), U.manager])
+    const m = await val(db, `insert into ${s}.stock_exceptional_moves (direction, warehouse_id, reason, attachments, created_by, no_process) values ($1, $2, 'Remise à un organisme', $3::jsonb, $4, true) returning id`, [dir, g.whA, J(files), U.manager])
     await db.query(`insert into ${s}.stock_exceptional_move_lines (move_id, product_id, quantity) values ($1, $2, $3)`, [m, p, q]); return m
   }
   const sansPiece = await mex('out', 1, [])

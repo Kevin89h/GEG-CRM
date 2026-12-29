@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/access"
 import { depotLabel } from "@/lib/depots"
 import { fetchAll, fetchByIds, joinOne } from "@/lib/fetch-all"
 import { readEvents, loadTaxParams, loadTerms, seesPurchasePrices } from "@/lib/purchase-server"
-import { EXCLUDED_COSTS, PRICE_GAP, purchaseAmounts, purchaseStage } from "@/lib/purchase"
+import { EXCLUDED_COSTS, PRICE_GAP, entersStock, purchaseAmounts, purchaseStage } from "@/lib/purchase"
 import AchatDetailClient, { type OrderView } from "./AchatDetailClient"
 
 type Ev = { id: string; event_type: string; payload: Record<string, unknown> | null; created_at: string; user_id: string | null }
@@ -47,7 +47,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
   ])
   const discount = Number(o.global_discount_pct ?? 0)
   const costs = ((costRows ?? []) as { id: string; type: string; label: string; amount: number; currency: string | null; amount_provisional: number | null; invoice_ref: string | null }[]).map(c => ({ ...c, amount: Number(c.amount), currency: c.currency ?? o.currency }))
-  const amounts = purchaseAmounts({ discountPct: discount, currency: o.currency }, lines.map(l => ({ quantity: Number(l.quantity), price: Number(l.fob_unit_price) })), costs, terms)
+  const amounts = purchaseAmounts({ discountPct: discount, currency: o.currency }, lines.map(l => ({ quantity: Number(l.quantity), price: Number(l.fob_unit_price), stock: entersStock(l.product_id, joinOne<{ product_type: string | null }>(l.product as never)?.product_type) })), costs, terms)
 
   // direct supplier → customer delivery (M3): invoice lines of these products still to deliver
   const open = await fetchByIds<{ invoice_line_id: string; invoice_id: string; product_id: string; description: string; remaining: number }>(["confirmed", "ordered", "in_transit", "partial"].includes(o.status) ? lines.map(l => l.product_id) : [],
@@ -64,7 +64,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
     id, number: o.number, stage: purchaseStage(o.status), supplier: o.supplier_name ?? "—", currency: o.currency, companyCurrency,
     orderDate: o.order_date, expectedDate: o.expected_date, paymentDue: terms.payment_due, supplierReference: terms.supplier_reference, incoterm: o.incoterm, project: o.project_code,
     notes: o.notes, conditions: o.terms_conditions, discount, costsFinal: !!o.costs_final, prices, seeInvoices, taxSet: !!o.tax_regime, taxParams: prices ? taxParams : [],
-    closure: closure ? { at: closure.closed_at, by: who.get(closure.closed_by) ?? "—", note: closure.note, goodsOrdered: Number(closure.goods_ordered), goodsFinal: Number(closure.goods_final), goodsRef: closure.goods_invoice_ref, gapHeld: Number(closure.gap_held), gapOut: Number(closure.gap_out), toConfirm: closure.gap_out_status === "a_confirmer_comptable", lines: closure.lines } : null,
+    closure: closure ? { at: closure.closed_at, by: who.get(closure.closed_by) ?? "—", note: closure.note, goodsOrdered: Number(closure.goods_ordered), goodsFinal: Number(closure.goods_final), goodsRef: closure.goods_invoice_ref, gapHeld: Number(closure.gap_held), gapOut: Number(closure.gap_out), toConfirm: closure.gap_out_status === "a_confirmer_comptable", lines: closure.lines, physical: closure.physical ?? null } : null,
     terms: prices ? terms : null, amounts: prices ? amounts : null,
     history: prices ? [
       o.commission_client ? `Commission client : ${o.commission_client} %` : null,
@@ -78,7 +78,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
       const got = receptions.flatMap(r => r.purchase_reception_lines).filter(r => r.order_line_id === l.id)
       return {
         id: l.id, productId: l.product_id, code: (p?.product_code as string) ?? null, reference: (p?.reference as string) ?? null, name: (p?.name as string) ?? l.description, description: l.description,
-        packaging: ((p?.packaging === "Autre" ? p?.packaging_other : p?.packaging) as string) ?? null, unit: (joinOne(p?.unit as { name: string } | null)?.name) ?? null, service: ["service", "discount"].includes(String(p?.product_type ?? "")),
+        packaging: ((p?.packaging === "Autre" ? p?.packaging_other : p?.packaging) as string) ?? null, unit: (joinOne(p?.unit as { name: string } | null)?.name) ?? null, service: !entersStock(l.product_id, p?.product_type as string | null),
         ordered: Number(l.quantity), received: Math.max(Number(l.qty_received ?? 0), got.reduce((s, r) => s + Number(r.quantity), 0)),
         price: prices ? Number(l.fob_unit_price) : null, feePerUnit: prices && c?.company != null && goods != null ? Number(c.company) - goods : null, costPerUnit: prices && c?.company != null ? Number(c.company) : null,
       }

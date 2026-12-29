@@ -14,10 +14,23 @@ import { stockOp, shortageLines } from "@/lib/stock-ops-client"
 import { cn } from "@/lib/utils"
 
 export interface OpLine { id: string; product: string; quantity: number; sent?: number; received?: number; gapReason?: string | null; condition?: string }
+/** Whatever has its own procedure never goes through an exceptional move (GEG 29/12/2026; also refused by the database). */
+const PROCEDURES = [
+  { key: "livraison", label: "Livraison à un client", how: "Une livraison client passe par un bon de livraison.", go: "Ouvrir les livraisons", path: "ventes/bons-livraison" },
+  { key: "reception", label: "Réception d'un fournisseur", how: "Une réception passe par un bon de réception, depuis la commande fournisseur.", go: "Ouvrir les achats", path: "achats" },
+  { key: "correction", label: "Correction d'une quantité", how: "Une correction de quantité passe par un inventaire.", go: "Ouvrir un inventaire", path: "stock/inventaire?nouveau=1" },
+  { key: "transfert", label: "Déplacement entre deux dépôts", how: "Un déplacement passe par un transfert.", go: "Ouvrir un transfert", path: "stock/operations?onglet=transferts&nouveau=1" },
+  { key: "consommation", label: "Consommation interne", how: "Une consommation interne a son propre bon.", go: "Ouvrir une consommation interne", path: "stock/operations?onglet=consommations&nouveau=1" },
+  { key: "retour_client", label: "Retour d'un client", how: "Un retour client part de la facture livrée.", go: "Ouvrir un retour client", path: "stock/operations?onglet=retours_client&nouveau=1" },
+  { key: "retour_fournisseur", label: "Retour à un fournisseur", how: "Un retour fournisseur part de la commande reçue.", go: "Ouvrir un retour fournisseur", path: "stock/operations?onglet=retours_fournisseur&nouveau=1" },
+  { key: "rebut", label: "Casse, perte, vol ou rebut", how: "Une casse, une perte ou un rebut passe par une mise au rebut.", go: "Ouvrir une mise au rebut", path: "stock/operations?onglet=rebut&nouveau=1" },
+]
 type Kind = "transfert" | "consommation" | "rebut" | "retour_client" | "retour_fournisseur" | "exceptionnel"
 export interface Op {
   id: string; kind: Kind; number: string | null; status: string; warehouse: string; toWarehouse?: string; party: string | null
   createdBy: string; createdAt: string; validatedBy: string | null; info: string; lines: OpLine[]; files: string[]
+  /** exceptional move: "no dedicated procedure" declared; operations already under way for its products */
+  noProcess?: boolean; pending?: string[]
 }
 interface Props { tab: string; openNew: boolean; initialProduct: string; piece: string | null; warehouses: { id: string; name: string }[]; products: PickProduct[]; stock: Record<string, Record<string, number>>; ops: Op[] }
 
@@ -77,15 +90,16 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
     return true
   }
   const full = lines.filter(l => l.product_id && Number(l.quantity) > 0)
+  const proc = kind === "exceptionnel" ? PROCEDURES.find(p => p.key === f.situation) : undefined
   const incomplete = !wh || (kind === "transfert" && (!wh2 || wh2 === wh)) || (kind !== "transfert" && !f.reason?.trim()) || (kind === "consommation" && !f.beneficiary?.trim())
-    || (kind === "rebut" && (!f.justification?.trim() || !files.length)) || (kind === "exceptionnel" && (!f.direction || !files.length)) || !full.length
+    || (kind === "rebut" && (!f.justification?.trim() || !files.length)) || (kind === "exceptionnel" && (f.situation !== "aucun" || !f.direction || !files.length)) || !full.length
   async function create() {
     const reason = f.reason
     const [action, data] = ({
       transfert: ["transfert.creer", { from_warehouse_id: wh, to_warehouse_id: wh2, notes: f.notes, lines: full }],
       consommation: ["consommation.creer", { warehouse_id: wh, reason, beneficiary_type: f.beneficiary_type ?? "vehicule", beneficiary: f.beneficiary, lines: full }],
       rebut: ["rebut.creer", { warehouse_id: wh, reason, justification: f.justification, attachments: files, lines: full }],
-      exceptionnel: ["exceptionnel.creer", { direction: f.direction, warehouse_id: wh, reason, attachments: files, lines: full }],
+      exceptionnel: ["exceptionnel.creer", { direction: f.direction, no_process: f.situation === "aucun", warehouse_id: wh, reason, attachments: files, lines: full }],
       retour_client: ["retour_client.creer", { invoice_id: source?.id, warehouse_id: wh, reason, lines: full.map(l => { const [il, dl] = (l.ref ?? "").split("|"); return { invoice_line_id: il, delivery_note_line_id: dl, product_id: l.product_id, quantity: l.quantity, condition: l.condition } }) }],
       retour_fournisseur: ["retour_fournisseur.creer", { order_id: source?.id, warehouse_id: wh, reason, lines: full.map(l => ({ reception_line_id: l.ref, product_id: l.product_id, quantity: l.quantity })) }],
     } as Record<Kind, [string, Record<string, unknown>]>)[kind]
@@ -139,6 +153,8 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
             {o.kind === "retour_client" && <td className="pl-4">{l.condition === "endommage" ? "Endommagé (isolé)" : "Bon état"}</td>}</tr>)}</tbody></table>
         {o.files.length > 0 && <p className="flex flex-wrap gap-3">{o.files.map((n, i) => <a key={i} className="inline-flex items-center gap-1 text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`/api/stock/operations/piece?${o.kind === "exceptionnel" ? "exceptionnel" : "rebut"}=${o.id}&n=${i}`}><Paperclip className="w-3.5 h-3.5" /> {n}</a>)}</p>}
         <p className="text-xs text-gray-500">Saisi par {o.createdBy}{o.validatedBy ? `, ${o.status === "annule" ? "refusé" : "validé"} par ${o.validatedBy}` : ""}.</p>
+        {o.kind === "exceptionnel" && o.status === "brouillon" && !o.noProcess && <p className="text-amber-800">Demande faite avant la règle des procédures dédiées : refusez-la, puis refaites-la si elle reste justifiée.</p>}
+        {o.kind === "exceptionnel" && o.status === "brouillon" && !!o.pending?.length && <p role="alert" className="text-amber-900 bg-amber-50 rounded-lg px-3 py-2">À vérifier avant de valider, une procédure dédiée est peut-être en cours : {o.pending.join(" ; ")}.</p>}
         {o.kind === "rebut" && o.status === "brouillon" && !o.files.length && <p className="text-amber-800">Aucun justificatif : ce brouillon ne peut pas être validé. Créez une nouvelle mise au rebut avec une photo ou un constat.</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">
           {o.kind === "transfert" && o.status === "draft" && can("stock.transfert") && <>
@@ -189,7 +205,10 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
             <Button type="submit" variant="secondary" disabled={!f.source?.trim()}>Rechercher</Button></form>}
           {(!isReturn || source) && <>
             {source && <p className="text-sm font-medium text-gray-800">{source.label}</p>}
-            {kind === "exceptionnel" && <p className="text-sm text-gray-600">Réservé aux cas sans document. Pour corriger une quantité, faites un <Link className="text-blue-700 hover:underline" href={`/${locale}/stock/inventaire?nouveau=1`}>inventaire</Link>. La référence est attribuée par le CRM à la validation.</p>}
+            {kind === "exceptionnel" && <div className="space-y-2"><F label="De quoi s'agit-il ?"><select aria-label="De quoi s'agit-il ?" className={input} value={f.situation ?? ""} onChange={e => set("situation", e.target.value)}><option value="">Choisir…</option>{PROCEDURES.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}<option value="aucun">Aucun de ces cas : aucune procédure ne s&apos;applique</option></select></F>
+              {proc && <p role="alert" className="text-sm text-amber-900 bg-amber-50 rounded-lg px-3 py-2">{proc.how} <Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/${proc.path}`}>{proc.go}</Link></p>}
+              <p className="text-sm text-gray-600">Un Admin doit valider la demande. La référence est attribuée par le CRM à ce moment-là.</p></div>}
+            {!proc && <>
             <div className="grid sm:grid-cols-2 gap-4">
               {kind === "exceptionnel" && <F label="Sens du mouvement"><select aria-label="Sens du mouvement" className={input} value={f.direction ?? ""} onChange={e => set("direction", e.target.value)}><option value="">Choisir…</option><option value="in">Entrée en stock</option><option value="out">Sortie de stock</option></select></F>}
               {depotSelect(wh, setWh, kind === "transfert" ? "Dépôt de départ" : kind === "retour_client" ? "Dépôt de retour" : kind === "exceptionnel" ? "Dépôt concerné" : "Dépôt de sortie")}
@@ -218,6 +237,7 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
               {files.length ? <ul>{files.map(x => <li key={x.path} className="text-gray-700">{x.name}</li>)}</ul> : <p className="text-xs text-gray-500">Obligatoire pour la validation par un Admin.</p>}</div>}
             {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2 whitespace-pre-line">{error}</p>}
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={close}>Fermer</Button><Button disabled={busy || incomplete} onClick={create}>{busy ? "Enregistrement…" : kind === "exceptionnel" ? "Envoyer pour validation" : "Enregistrer le brouillon"}</Button></div>
+            </>}
           </>}
           {isReturn && !source && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </section>

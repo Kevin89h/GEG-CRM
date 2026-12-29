@@ -6,30 +6,40 @@ import { AlertTriangle, Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { formatCurrency } from "@/lib/utils"
+import { depotLabel } from "@/lib/depots"
 import { COST_TYPES, EXCLUDED_COSTS, costLabel } from "@/lib/purchase"
 import type { OrderView } from "@/app/[locale]/(app)/achats/[id]/AchatDetailClient"
 import { L } from "./PurchaseForm"
 
 const field = "w-full px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
 const n = (v: number) => v.toLocaleString("fr", { maximumFractionDigits: 3 })
-export interface CostLine { product: string; reception: string; quantity: number; cost_before: number | null; cost_after: number; held: number; returned: number; out: number; gap_held: number | null; gap_out: number | null; cump_before: number | null; cump_after: number | null }
-interface Result { lines: CostLine[]; gap_held: number; gap_out: number; remaining: number; unknown_cost: boolean }
+export interface CostLine { product: string; reception: string; quantity: number; cost_before: number | null; cost_after: number; held: number; returned: number; out: number; gap_held: number | null; gap_out: number | null; cump_before: number | null; cump_after: number | null; warehouse?: string | null; methode?: "cump" | "reception_non_suivie" }
+/** Real quantities by warehouse, when the costs were computed: never to be confused with the share used for the cost. */
+export interface PhysicalStock { product_id: string; product: string; total: number; depots: { name: string; quantity: number }[] }
+interface Result { lines: CostLine[]; physical: PhysicalStock[]; gap_held: number; gap_out: number; remaining: number; unknown_cost: boolean }
 interface Fee { key: string; id?: string; type: string; label: string; currency: string; before: number | null; amount: string; ref: string; by?: string }
 
 /** Table shared by the preview and by the record kept after the finalisation. */
-export function CostLines({ lines, currency }: { lines: CostLine[]; currency: string }) {
+export function CostLines({ lines, physical, currency }: { lines: CostLine[]; physical: PhysicalStock[] | null; currency: string }) {
   const m = (v: number | null) => (v == null ? "—" : formatCurrency(v, currency))
+  const old = lines.some(l => !l.methode), untracked = lines.some(l => l.methode === "reception_non_suivie")
   return (
+    <div className="space-y-3">
+    {physical && physical.length > 0 && <div className="rounded-lg border border-gray-200"><h4 className="px-3 py-2 text-sm font-semibold text-gray-900 bg-gray-50 rounded-t-lg">Stock physique, tous achats confondus</h4>
+      <ul className="px-3 py-2 text-sm space-y-1">{physical.map(p => <li key={p.product_id} className="flex flex-wrap justify-between gap-2"><span>{p.product}</span><span className="tabular-nums">{p.depots.length ? p.depots.map(d => `${depotLabel(d.name)} : ${n(d.quantity)}`).join(" · ") : "Aucun dépôt"} · <strong>total {n(p.total)}</strong></span></li>)}</ul></div>}
+    <h4 className="px-3 text-sm font-semibold text-gray-900">Répartition pour le calcul du coût moyen</h4>
+    <p className="px-3 text-xs text-gray-600">{old ? "Finalisation faite avec l'ancienne convention : les premières réceptions étaient supposées encore en stock. Ces quantités ne disent pas dans quel dépôt se trouve la marchandise ; l'enregistrement est conservé tel quel."
+      : "Une sortie se fait au coût moyen du produit, tous dépôts confondus. Elle prélève donc une part de chaque réception, selon son poids dans le stock. D'où des quantités à virgule : c'est une part de calcul, pas un comptage."}{untracked && " Réception antérieure au suivi des coûts : sa part restante est une hypothèse, plafonnée au stock sans coût."}</p>
     <div className="overflow-x-auto"><table className="w-full text-sm min-w-[860px]">
-      <thead><tr className="bg-gray-50 text-xs text-gray-600"><th className="text-left px-3 py-2">Produit reçu</th><th className="text-right px-3 py-2">Reçu</th><th className="text-right px-3 py-2">Coût unitaire</th><th className="text-right px-3 py-2">Encore en stock</th><th className="text-right px-3 py-2">Coût moyen (CUMP)</th><th className="text-right px-3 py-2">Déjà sorti</th></tr></thead>
+      <thead><tr className="bg-gray-50 text-xs text-gray-600"><th className="text-left px-3 py-2">Produit reçu</th><th className="text-right px-3 py-2">Reçu</th><th className="text-right px-3 py-2">Coût unitaire</th><th className="text-right px-3 py-2">Part restante (calcul)</th><th className="text-right px-3 py-2">Coût moyen (CUMP)</th><th className="text-right px-3 py-2">Part sortie (calcul)</th></tr></thead>
       <tbody className="divide-y divide-gray-100">{lines.map((l, i) => (
-        <tr key={i} className="align-top"><td className="px-3 py-2">{l.product}<span className="block text-xs text-gray-500">{l.reception}{l.returned > 0 && `, ${n(l.returned)} rendu(s) au fournisseur`}</span></td>
+        <tr key={i} className="align-top"><td className="px-3 py-2">{l.product}<span className="block text-xs text-gray-500">{l.reception}{l.warehouse && `, reçu à ${depotLabel(l.warehouse)}`}{l.returned > 0 && `, ${n(l.returned)} rendu(s) au fournisseur`}</span></td>
           <td className="px-3 py-2 text-right tabular-nums">{n(l.quantity)}</td>
           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap"><span className="text-gray-500">{m(l.cost_before)}</span><span className="block font-semibold">→ {m(l.cost_after)}</span></td>
           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{n(l.held)}<span className="block text-xs text-gray-500">écart {m(l.gap_held)}</span></td>
           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap"><span className="text-gray-500">{m(l.cump_before)}</span><span className="block font-semibold">→ {m(l.cump_after)}</span></td>
           <td className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${l.out > 0 ? "text-amber-800" : ""}`}>{n(l.out)}{l.out > 0 && <span className="block text-xs">écart {m(l.gap_out)}, non repris</span>}</td></tr>))}</tbody>
-    </table></div>
+    </table></div></div>
   )
 }
 
@@ -71,7 +81,7 @@ export function FinalCostsModal({ o, onClose, onDone }: { o: OrderView; onClose:
           <div className="overflow-x-auto"><table className="w-full min-w-[720px]">
             <thead><tr className="text-xs text-gray-500 text-left"><th className="pb-2 font-medium">Élément</th><th className="pb-2 pl-3 font-medium text-right">Montant provisoire</th><th className="pb-2 pl-3 font-medium w-44">Montant définitif HT *</th><th className="pb-2 pl-3 font-medium w-52">N° de la facture</th><th className="w-8" /></tr></thead>
             <tbody>
-              <tr><td className="py-1.5 font-medium text-gray-900">Marchandises, remise déduite</td><td className="py-1.5 pl-3 text-right tabular-nums">{formatCurrency(o.amounts!.net, o.currency)}</td>
+              <tr><td className="py-1.5 font-medium text-gray-900">Marchandises, remise déduite{o.amounts!.services > 0 && <span className="block text-xs font-normal text-gray-500">sans les prestations ({formatCurrency(o.amounts!.services, o.currency)}), hors stock</span>}</td><td className="py-1.5 pl-3 text-right tabular-nums">{formatCurrency(o.amounts!.net, o.currency)}</td>
                 <td className="py-1.5 pl-3"><input aria-label="Montant définitif des marchandises" type="number" min="0" step="any" className={field + " text-right"} value={goods.amount} onChange={e => setGoods({ ...goods, amount: e.target.value })} /></td>
                 <td className="py-1.5 pl-3"><input aria-label="Facture des marchandises" className={field} value={goods.ref} onChange={e => setGoods({ ...goods, ref: e.target.value })} /></td><td /></tr>
               {fees.map(f => <tr key={f.key}>
@@ -89,7 +99,7 @@ export function FinalCostsModal({ o, onClose, onDone }: { o: OrderView; onClose:
       ) : (
         <div className="space-y-4 text-sm">
           <p className="text-gray-600">Aperçu : rien n&apos;est encore enregistré.</p>
-          <CostLines lines={preview.lines} currency={o.companyCurrency} />
+          <CostLines lines={preview.lines} physical={preview.physical} currency={o.companyCurrency} />
           <div className="grid sm:grid-cols-2 gap-3">
             <p className="p-3 rounded-lg bg-blue-50 text-blue-900">Stock encore détenu : valeur ajustée de <strong>{m(preview.gap_held)}</strong>.</p>
             {preview.lines.some(l => l.out > 0) ? <p className="p-3 rounded-lg bg-amber-50 text-amber-900">Marchandises déjà sorties : écart de <strong>{m(preview.gap_out)}</strong>, noté mais non comptabilisé. Traitement à confirmer avec le comptable.</p> : <p className="p-3 rounded-lg bg-gray-50 text-gray-700">Aucune marchandise de cette commande n&apos;est déjà sortie.</p>}

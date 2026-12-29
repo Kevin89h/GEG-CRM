@@ -9,7 +9,7 @@ export interface TaxRow { id: string; label: string; nature: "recuperable" | "no
 const input = "w-full px-3 py-2 text-sm font-normal border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
 const EMPTY = { label: "", nature: "", rate: "", in_stock_cost: "", confirmed_by: "", confirmed_on: "", source: "" }
 
-export default function FiscaliteClient({ rows, company }: { rows: TaxRow[]; company: string }) {
+export default function FiscaliteClient({ rows, company, editable }: { rows: TaxRow[]; company: string; editable: boolean }) {
   const router = useRouter()
   const [f, setF] = useState(EMPTY), [error, setError] = useState<string | null>(null), [done, setDone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false), [closing, setClosing] = useState<TaxRow | null>(null)
@@ -27,7 +27,7 @@ export default function FiscaliteClient({ rows, company }: { rows: TaxRow[]; com
   return (
     <div className="space-y-5">
       <div><h2 className="text-lg font-semibold text-gray-900">Fiscalité des achats, {company}</h2>
-        <p className="text-sm text-gray-600">Seuls les taux confirmés par le comptable sont proposés dans les commandes fournisseurs.</p></div>
+        <p className="text-sm text-gray-600">Seuls les taux confirmés par le comptable sont proposés dans les commandes fournisseurs.{!editable && " Lecture seule : les taux sont enregistrés par un Admin ou un Super admin."}</p></div>
       {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-4 py-2.5">{error}</p>}
       {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-4 py-2.5">{done}</p>}
       <section className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
@@ -37,9 +37,9 @@ export default function FiscaliteClient({ rows, company }: { rows: TaxRow[]; com
               <td className="px-4 py-2.5 font-medium">{r.label}, {r.rate.toLocaleString("fr")} %</td>
               <td className="px-4 py-2.5">{r.nature === "recuperable" ? "TVA récupérable" : `TVA non récupérable, ${r.inCost ? "ajoutée au coût du stock" : "hors coût du stock"}`}</td>
               <td className="px-4 py-2.5">{r.confirmedBy}<span className="block text-xs text-gray-500">le {new Date(r.confirmedOn).toLocaleDateString("fr-FR")}, saisi par {r.by}</span></td><td className="px-4 py-2.5">{r.source}</td>
-              <td className="px-4 py-2.5">{r.active ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => setClosing(r)}>Ne plus proposer</Button> : "Plus proposé"}</td></tr>)}</tbody></table>}
+              <td className="px-4 py-2.5">{r.active && !editable ? "En vigueur" : r.active ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => setClosing(r)}>Ne plus proposer</Button> : "Plus proposé"}</td></tr>)}</tbody></table>}
       </section>
-      <form className="bg-white border border-gray-200 rounded-xl p-5 grid sm:grid-cols-2 gap-4" onSubmit={e => { e.preventDefault(); send("POST", f, "Taux enregistré. Il est proposé dans les commandes fournisseurs.") }}>
+      {editable && <form className="bg-white border border-gray-200 rounded-xl p-5 grid sm:grid-cols-2 gap-4" onSubmit={e => { e.preventDefault(); send("POST", f, "Taux enregistré. Il est proposé dans les commandes fournisseurs.") }}>
         <h3 className="sm:col-span-2 font-semibold text-gray-900">Enregistrer un taux confirmé</h3>
         <label className={label}><span>Libellé *</span><input required className={input} value={f.label} onChange={e => set({ label: e.target.value })} /></label>
         <label className={label}><span>Taux (%) *</span><input required type="number" min="0" max="100" step="any" className={input} value={f.rate} onChange={e => set({ rate: e.target.value })} /></label>
@@ -49,7 +49,7 @@ export default function FiscaliteClient({ rows, company }: { rows: TaxRow[]; com
         <label className={label}><span>Date de confirmation *</span><input required type="date" className={input} value={f.confirmed_on} onChange={e => set({ confirmed_on: e.target.value })} /></label>
         <label className={`${label} sm:col-span-2`}><span>Document ou texte de référence *</span><input required className={input} value={f.source} onChange={e => set({ source: e.target.value })} /></label>
         <div className="sm:col-span-2 flex justify-end"><Button type="submit" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le taux"}</Button></div>
-      </form>
+      </form>}
       <Modal open={!!closing} onClose={() => setClosing(null)} title="Ne plus proposer ce taux ?">
         <p className="text-sm text-gray-700">« {closing?.label} » ne sera plus proposé. Les commandes qui l&apos;utilisent le conservent.</p>
         <div className="flex justify-end gap-2 mt-5"><Button variant="secondary" onClick={() => setClosing(null)}>Revenir</Button><Button disabled={busy} onClick={() => send("PATCH", { id: closing!.id }, "Taux retiré des choix.")}>Ne plus proposer</Button></div>

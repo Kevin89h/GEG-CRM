@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createSchemaClient } from "@/lib/supabase/admin"
 import { getCompanySchema } from "@/lib/company"
-import { errorResponse, requirePermission, requireSchemaAccess } from "@/lib/access"
+import { AccessError, errorResponse, requirePermission, requireSchemaAccess } from "@/lib/access"
+import { isAdminRole } from "@/lib/roles"
 
-// Purchase tax rates confirmed by the accountant ("parametres.gerer"). A recorded rate is never changed: it is closed
+// Purchase tax rates confirmed by the accountant: Admin and Super admin only (GEG 29/12/2026, also enforced by the database). A recorded rate is never changed: it is closed
 // and another one is recorded (also enforced by the database), so past orders keep the rate they were validated with.
 const refuse = (error: string, status = 400) => NextResponse.json({ error }, { status })
 async function open() {
   const schema = await getCompanySchema()
   const access = await requireSchemaAccess(schema)
   await requirePermission("parametres.gerer", schema)
+  if (!isAdminRole(access.role)) throw new AccessError(403, "Seul un Admin ou un Super admin peut enregistrer ou retirer un taux")
   return { db: createSchemaClient(schema), user: access.userId }
 }
 

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { usePerms } from "@/components/PermissionsProvider"
 import { formatCurrency } from "@/lib/utils"
-import { COST_TYPES, EXCLUDED_COSTS, INCOTERMS, costLabel, incotermWarnings, purchaseAmounts, type PurchaseTerms, type TaxParam } from "@/lib/purchase"
+import { COST_TYPES, EXCLUDED_COSTS, INCOTERMS, costLabel, doubleEntryWarnings, incotermWarnings, purchaseAmounts, type PurchaseTerms, type TaxParam } from "@/lib/purchase"
 import { ProductSelect, type PickProduct } from "./ProductSelect"
 import { TaxFields, taxMissing, type TaxValue } from "./TaxFields"
 
@@ -65,11 +65,12 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
     included_costs: costs.filter(c => c.treatment === "included").map(c => ({ type: c.type, label: c.label || costLabel(c.type), amount: c.amount === "" ? null : num(c.amount) })),
     supplier_cost_ids: costs.filter(c => c.treatment === "supplier").map(c => String(c.key)),
   }), [f, costs, taxParam])
+  const isService = (l: LineRow) => products.find(p => p.id === l.product_id)?.service === true
   const added = costs.filter(c => c.treatment === "supplier" || c.treatment === "third")
   const a = purchaseAmounts({ discountPct: num(f.discount) || 0, currency: f.currency },
-    lines.map(l => ({ quantity: num(l.quantity) || 0, price: num(l.price) || 0 })),
+    lines.map(l => ({ quantity: num(l.quantity) || 0, price: num(l.price) || 0, stock: !!l.product_id && !isService(l) })),
     added.map(c => ({ id: String(c.key), type: c.type, amount: num(c.amount) || 0, currency: c.currency })), terms)
-  const warnings = incotermWarnings(f.incoterm, added.map(c => c.type))
+  const warnings = [...incotermWarnings(f.incoterm, added.map(c => c.type)), ...doubleEntryWarnings(lines.filter(isService).map(l => ({ label: l.description, amount: (num(l.quantity) || 0) * (num(l.price) || 0) })), added.filter(c => c.currency === f.currency).map(c => ({ label: c.label || costLabel(c.type), amount: num(c.amount) || 0 })))]
 
   function check(): string | null {
     if (!supplierName) return "Choisissez le fournisseur"
@@ -178,6 +179,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
 
         <Card title="Montants">
           <Row label="Marchandises HT" value={money(a.goods)} />
+          {a.services > 0 && <Row label="Prestations HT, hors stock" value={money(a.services)} />}
           {a.discount > 0 && <Row label={`Remise (${f.discount} %)`} value={`− ${money(a.discount)}`} />}
           {a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} />
@@ -196,13 +198,14 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
             <tr key={l.key}>
               <td className="py-1"><ProductSelect label={`Produit ligne ${i + 1}`} products={products} value={l.product_id} onPick={p => setLine(l.key, { product_id: p.id, description: p.name })} />
                 {!l.product_id && l.description && <span className="text-xs text-amber-700">Ligne libre « {l.description} » : choisissez sa fiche du catalogue</span>}</td>
-              <td className="py-1 pl-2 text-gray-600">{products.find(p => p.id === l.product_id)?.packaging ?? "—"}</td>
+              <td className="py-1 pl-2 text-gray-600">{isService(l) ? <span className="text-xs">Prestation, sans stock</span> : products.find(p => p.id === l.product_id)?.packaging ?? "—"}</td>
               <td className="py-1 pl-2"><input aria-label={`Quantité ligne ${i + 1}`} type="number" min="0" step="any" className={field + " text-right"} value={l.quantity} onChange={e => setLine(l.key, { quantity: e.target.value })} /></td>
               <td className="py-1 pl-2"><input aria-label={`Prix ligne ${i + 1}`} type="number" min="0" step="any" className={field + " text-right"} value={l.price} onChange={e => setLine(l.key, { price: e.target.value })} /></td>
               <td className="py-1 pl-2 text-right tabular-nums">{money((num(l.quantity) || 0) * (num(l.price) || 0))}</td>
               <td className="py-1 pl-2"><button type="button" title="Retirer cette ligne" aria-label={`Retirer la ligne ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter(x => x.key !== l.key))} className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-30"><Trash2 className="w-4 h-4" /></button></td>
             </tr>))}</tbody>
         </table></div>
+        {lines.some(isService) && <p className="mt-2 text-xs text-gray-600">Une prestation n&apos;entre ni en stock, ni dans le coût des marchandises. Un transport, une douane ou une manutention lié à ces marchandises se saisit dans « Frais annexes ».</p>}
         <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => setLines(ls => [...ls, newLine()])}><Plus className="w-3.5 h-3.5" /> Ajouter un produit</Button>
       </Card>
 

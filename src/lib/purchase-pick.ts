@@ -17,7 +17,7 @@ export async function purchaseLists(): Promise<{ products: PickProduct[]; suppli
   return {
     schema, taxParams, today: new Date().toISOString().slice(0, 10),
     products: p.filter(x => x.can_be_purchased !== false && x.product_type !== "discount" && x.packaging_status !== "a_valider")
-      .map(x => ({ id: x.id, name: x.name, code: x.product_code, reference: x.reference, brand: x.brand, packaging: x.packaging === "Autre" ? x.packaging_other : x.packaging })),
+      .map(x => ({ id: x.id, name: x.name, code: x.product_code, reference: x.reference, brand: x.brand, packaging: x.packaging === "Autre" ? x.packaging_other : x.packaging, service: x.product_type === "service" })),
     suppliers: s.map(x => ({ id: x.id, name: x.name, currency: x.currency ?? "GNF", payment_terms: x.payment_terms })),
   }
 }

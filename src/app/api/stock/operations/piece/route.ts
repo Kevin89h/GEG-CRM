@@ -32,8 +32,11 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const schema = await getCompanySchema()
+    await requireSchemaAccess(schema)
     await requirePermission("stock.voir", schema)
     const other = req.nextUrl.searchParams.get("exceptionnel")
+    // the proof of an exceptional move may be a supplier's document with prices (AR-16)
+    if (other) await requirePermission(["produits.prix_achat", "stock.mouvement_manuel", "stock.retour_valider"], schema)
     const id = other ?? req.nextUrl.searchParams.get("rebut") ?? "", n = Number(req.nextUrl.searchParams.get("n") ?? 0)
     if (!/^[0-9a-f-]{36}$/i.test(id)) return refuse("Pièce introuvable", 404)
     const { data } = await createSchemaClient(schema).from(other ? "stock_exceptional_moves" : "stock_scraps").select("attachments").eq("id", id).maybeSingle()

@@ -1,4 +1,6 @@
 import { createCompanyClient, getCompanyName } from "@/lib/company"
+import { getAccess } from "@/lib/access"
+import { isAdminRole } from "@/lib/roles"
 import FiscaliteClient, { type TaxRow } from "./FiscaliteClient"
 
 // Purchase tax rates confirmed by the accountant (GEG 29/12/2026). Empty until they are recorded: none is supposed.
@@ -10,5 +12,5 @@ export default async function FiscaliteAchatsPage() {
   ])
   const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || (p.email ?? "").split("@")[0]]))
   const rows: TaxRow[] = (data ?? []).map(r => ({ id: r.id, label: r.label, nature: r.nature, rate: Number(r.rate), inCost: r.in_stock_cost, confirmedBy: r.confirmed_by, confirmedOn: r.confirmed_on, source: r.source, active: r.is_active, by: who.get(r.created_by) ?? "—" }))
-  return <FiscaliteClient rows={rows} company={company} />
+  return <FiscaliteClient rows={rows} company={company} editable={isAdminRole((await getAccess())?.role)} />
 }
