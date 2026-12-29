@@ -22,7 +22,7 @@ export default async function FacturePdfPage({ params }: { params: Promise<{ loc
   const INVOICE_SELECT = `
     id, number, status, currency, issue_date, due_date, notes, order_id,
     account:accounts(id, name, address, city, country, phone, nif),
-    lines:invoice_lines(id, description, quantity, unit_price, discount, position, tva_rate, product:products(id, name, reference))
+    lines:invoice_lines(id, description, quantity, unit_price, discount, position, tva_rate, line_type, product:products(id, name, reference))
   `
 
   let { data: invoice, error: invoiceError } = await db
@@ -103,6 +103,7 @@ export default async function FacturePdfPage({ params }: { params: Promise<{ loc
     return {
       id: String(l.id ?? ""),
       description: String(l.description ?? ""),
+      line_type: (l.line_type as string | null) ?? null,
       quantity: Number(l.quantity) || 0,
       unit_price: Number(l.unit_price) || 0,
       discount: Number(l.discount) || 0,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
 import { logActivity } from "@/lib/activity-logger"
 import { errorResponse } from "@/lib/access"
+import { commentLine, createSalesDocument } from "@/lib/sales-docs"
 
 interface DevisLine {
   product_id: string | null
@@ -12,6 +13,7 @@ interface DevisLine {
   position: number
   tva_exempt: boolean
   unit_id?: string | null
+  line_type?: string | null
 }
 
 export async function POST(req: NextRequest)  {
@@ -23,39 +25,13 @@ export async function POST(req: NextRequest)  {
       user_id: string
     }
 
-    const { db, schema } = await createCompanyClient()
+    const { db } = await createCompanyClient()
 
-    const now = new Date()
-    const year = now.getFullYear()
-    const month = String(now.getMonth() + 1).padStart(2, "0")
-    const prefix = `DEV-${year}-${month}-`
-    // Cherche le max global sur tous les devis pour éviter tout conflit
-    const { data: allOrders } = await db
-      .from("sales_orders")
-      .select("number")
-      .ilike("number", "DEV-%")
-    const maxSeq = (allOrders ?? []).reduce((max, row) => {
-      const parts = (row.number as string).split("-")
-      const num = parseInt(parts[parts.length - 1], 10)
-      return isNaN(num) ? max : Math.max(max, num)
-    }, 0)
-    const seq = String(maxSeq + 1).padStart(4, "0")
-    const number = `${prefix}${seq}`
-
-    const { data: order, error: orderErr } = await db.from("sales_orders").insert([{
-      ...orderData,
-      number,
-      user_id,
-    }]).select("id").single()
-
-    if (orderErr || !order) return NextResponse.json({ error: orderErr?.message ?? "Erreur création devis" }, { status: 400 })
-
-    if (lines.length > 0) {
-      const { error: lineErr } = await db.from("sales_order_lines").insert(
-        lines.map(l => ({ ...l, order_id: order.id }))
-      )
-      if (lineErr) return NextResponse.json({ error: lineErr.message }, { status: 400 })
-    }
+    // a note is a comment line: text only (R1 refuses any line without a catalogue sheet)
+    const r = await createSalesDocument(db, "sales_orders", { ...orderData, user_id },
+      lines.map(l => l.line_type === "comment" ? commentLine(l.description, l.position) : l as unknown as Record<string, unknown>))
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+    const order = { id: r.id }, number = r.number
 
     logActivity({ action: "create", resource: "devis", resourceId: order.id, label: `Devis ${number} créé`, details: { number } })
     return NextResponse.json({ id: order.id })

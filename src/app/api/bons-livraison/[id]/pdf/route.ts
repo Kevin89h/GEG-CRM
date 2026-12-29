@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient, getCompanySchema } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
 import { renderBonLivraisonPdf } from "./renderBonLivraisonPdf"
+import { mergeDeliveryParts } from "@/lib/delivery-rules"
 
 export const maxDuration = 60
 export const runtime = "nodejs"
@@ -27,7 +28,7 @@ export async function GET(
 
   const { data: dn } = await db
     .from("delivery_notes")
-    .select("id, number, status, delivery_date, notes, created_at, account_id, invoice_id")
+    .select("id, number, status, delivery_date, notes, created_at, account_id, invoice_id, order_id")
     .eq("id", id)
     .single()
 
@@ -35,7 +36,7 @@ export async function GET(
 
   const { data: lines } = await db
     .from("delivery_note_lines")
-    .select("id, description, quantity, warehouse_id, position, line_type, print_on_delivery")
+    .select("id, description, quantity, warehouse_id, position, line_type, print_on_delivery, invoice_line_id, order_line_id")
     .eq("delivery_note_id", id)
     .order("position")
 
@@ -45,17 +46,17 @@ export async function GET(
   if (dnr.account_id) {
     const { data: acc } = await db.from("accounts").select("name").eq("id", dnr.account_id as string).single()
     accountName = (acc as Record<string, string> | null)?.name ?? null
-  } else if (dnr.invoice_id) {
-    const { data: inv } = await db.from("invoices").select("account_id").eq("id", dnr.invoice_id as string).single()
-    const invR = inv as Record<string, unknown> | null
-    if (invR?.account_id) {
-      const { data: acc } = await db.from("accounts").select("name").eq("id", invR.account_id as string).single()
-      accountName = (acc as Record<string, string> | null)?.name ?? null
-    }
+  } else if (dnr.invoice_id || dnr.order_id) {
+    const { data: src } = dnr.invoice_id
+      ? await db.from("invoices").select("account:accounts(name)").eq("id", dnr.invoice_id as string).maybeSingle()
+      : await db.from("sales_orders").select("account:accounts(name)").eq("id", dnr.order_id as string).maybeSingle()
+    const acc = (src as { account?: unknown } | null)?.account
+    accountName = ((Array.isArray(acc) ? acc[0] : acc) as { name?: string } | null)?.name ?? null
   }
 
   // The warehouse is internal information: it is never loaded nor printed on the customer PDF (A2, GEG 23/11/2026)
-  const rawLines = ((lines ?? []) as Record<string, unknown>[])
+  // and the parts of a line taken from several warehouses are printed as one line
+  const rawLines = mergeDeliveryParts((lines ?? []) as Parameters<typeof mergeDeliveryParts>[0]) as unknown as Record<string, unknown>[]
 
   // Comment lines are printed only when chosen for the delivery note (print_on_delivery)
   const pdfLines = rawLines

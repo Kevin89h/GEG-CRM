@@ -32,6 +32,7 @@ const DELIVERY_BADGE: Record<string, { label: string; color: string }> = {
   non_livree: { label: "Non livrée", color: "text-red-600" },
   partielle: { label: "Partiellement livrée", color: "text-amber-600" },
   livree: { label: "Livrée", color: "text-emerald-600" },
+  annulee_par_avoir: { label: "Annulée par avoir", color: "text-gray-500" },
 }
 const TO_DELIVER = (i: { status: string; delivery_state?: string | null }) =>
   ["sent", "partial", "paid"].includes(i.status) && (i.delivery_state === "non_livree" || i.delivery_state === "partielle")

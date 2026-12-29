@@ -80,3 +80,18 @@ export function derogationReason(body: { derogation?: { reason?: string; confirm
 export const canOverrideStock = (role: string | null | undefined) => role === "admin"
 import { labelDepots } from "@/lib/depots"
 
+
+/** One printed line per invoiced / quoted line: the parts taken from several warehouses are added up, since the warehouse is
+ *  internal information. Comment lines and lines without a source are kept as they are. */
+export function mergeDeliveryParts<L extends { description: string; quantity: number; line_type?: string | null; invoice_line_id?: string | null; order_line_id?: string | null; split_of?: string | null; id: string }>(lines: L[]): L[] {
+  const out: L[] = [], at = new Map<string, number>()
+  for (const l of lines) {
+    const source = l.line_type === "comment" ? null : l.invoice_line_id ?? l.order_line_id ?? l.split_of ?? l.id
+    const key = source && `${source}|${l.description}`
+    const i = key ? at.get(key) : undefined
+    if (i !== undefined) { out[i] = { ...out[i], quantity: Number(out[i].quantity) + Number(l.quantity) }; continue }
+    if (key) at.set(key, out.length)
+    out.push(l)
+  }
+  return out
+}

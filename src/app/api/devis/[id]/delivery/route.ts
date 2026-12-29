@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { warehouse_id, notes } = body as { warehouse_id?: string; notes?: string }
     const db = createSchemaClient(schema)
 
-    const { data: order } = await db.from("sales_orders").select("status").eq("id", id).maybeSingle()
+    const { data: order } = await db.from("sales_orders").select("status, account_id").eq("id", id).maybeSingle()
     if (!order) return NextResponse.json({ error: "Devis introuvable" }, { status: 404 })
     if (order.status !== "confirmed") return NextResponse.json({ error: "Seul un devis confirmé peut être livré directement" }, { status: 409 })
 
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const blNumber = await nextPartialDeliveryNoteNumber(db)
     const { data: dn, error: dnError } = await db.from("delivery_notes")
-      .insert([{ number: blNumber, order_id: id, status: "draft", user_id: access.userId, notes: notes ?? null }]).select("id, number").single()
+      .insert([{ number: blNumber, order_id: id, account_id: order.account_id, status: "draft", user_id: access.userId, notes: notes ?? null }]).select("id, number").single()
     if (dnError || !dn) return NextResponse.json({ error: dnError?.message ?? "Impossible de créer le bon de livraison" }, { status: 400 })
 
     const byLine = new Map(lines.map(l => [l.order_line_id, l]))

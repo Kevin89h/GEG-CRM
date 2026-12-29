@@ -282,6 +282,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
     const lineRows = lines
       .filter(l => l.kind === "note" ? l.description.trim() : l.description.trim() || l.product_id)
       .map((l, i) => ({
+        line_type: l.kind === "note" ? "comment" : "product",
         product_id: l.product_id || null,
         description: l.description || "",
         quantity: l.kind === "note" ? 0 : parseFloat(l.quantity) || 1,
@@ -298,7 +299,8 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
         invoice: {
           account_id: accountId,
           currency,
-          status,
+          // always saved as a draft; « Valider » emits it from its own page, where a refusal or a duplicate is handled
+          status: "draft",
           issue_date: issueDate,
           due_date: dueDate || null,
           notes: notes || null,
@@ -310,6 +312,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
     const json = await res.json()
     if (!res.ok) { setError(json.error ?? t("errorGeneric")); setSaving(false); return }
 
+    if (status === "sent") sessionStorage.setItem(`emettre:${json.id}`, "1")
     router.push(`/${locale}/ventes/factures/${json.id}`)
   }
 
@@ -439,7 +442,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
           </table>
 
           {/* A2: stock per warehouse (internal, never printed) */}
-          <StockAlert className="mt-3" lines={lines.filter(l => l.kind !== "note").map(l => ({ product_id: l.product_id || null, quantity: l.quantity }))} />
+          <StockAlert className="mt-3" action="Cette facture ne pourra pas être émise" lines={lines.filter(l => l.kind !== "note").map(l => ({ product_id: l.product_id || null, quantity: l.quantity }))} />
 
           <div className="flex gap-4 mt-3">
             <button onClick={addProductLine} className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-500 font-medium">

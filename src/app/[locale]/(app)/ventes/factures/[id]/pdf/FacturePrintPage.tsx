@@ -11,6 +11,8 @@ function fmt(value: number, decimals = 0): string {
 
 interface Line {
   id: string
+  /** "comment": a note, printed as text only */
+  line_type?: string | null
   description: string
   quantity: number
   unit_price: number
@@ -405,6 +407,7 @@ export default function FacturePrintPage({
               </thead>
               <tbody>
                 {lines.map(l => {
+                  if (l.line_type === "comment") return <tr key={l.id}><td colSpan={hasTva ? 5 : 4} style={{ fontStyle: "italic", color: "#555", whiteSpace: "pre-line" }}>{l.description}</td></tr>
                   const disc = 1 - (l.discount ?? 0) / 100
                   const sub = l.quantity * l.unit_price * disc
                   const rate = l.tva_rate != null ? l.tva_rate : defaultTva

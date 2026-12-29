@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
+import { dbErrorBody } from "@/lib/stock-engine"
 
 // PATCH: update a line
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string; lineId: string }> }) {
@@ -12,11 +13,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { data, error } = await db
     .from("sales_order_lines")
     .update(body)
-    .eq("id", lineId)
+    .eq("id", lineId).eq("order_id", id)
     .select("id, description, quantity, unit_price, discount, position, product_id, tva_exempt")
     .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
   return NextResponse.json(data)
 }
 
@@ -27,7 +28,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     { const { data: so } = await db.from("sales_orders").select("status").eq("id", id).single()
       if (so?.status === "invoiced" || so?.status === "cancelled") return NextResponse.json({ error: so.status === "cancelled" ? "Devis annulé : ses lignes ne sont plus modifiables" : "Devis facturé : ses lignes ne sont plus modifiables" }, { status: 409 }) }
 
-  const { error } = await db.from("sales_order_lines").delete().eq("id", lineId)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  const { error } = await db.from("sales_order_lines").delete().eq("id", lineId).eq("order_id", id)
+  if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
   return NextResponse.json({ ok: true })
 }

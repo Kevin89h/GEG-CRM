@@ -33,7 +33,7 @@ export async function GET(
   const [{ data: account }, { data: salesperson }, { data: rawLines }, { data: bankAccounts }] = await Promise.all([
     order.account_id ? db.from("accounts").select("id, name, country").eq("id", order.account_id).single() : Promise.resolve({ data: null }),
     order.salesperson_id ? db.from("employees").select("full_name").eq("id", order.salesperson_id).single() : Promise.resolve({ data: null }),
-    db.from("sales_order_lines").select("id, description, quantity, unit_price, discount, position, product_id, tva_exempt").eq("order_id", id).order("position"),
+    db.from("sales_order_lines").select("id, description, quantity, unit_price, discount, position, product_id, tva_exempt, line_type").eq("order_id", id).order("position"),
     db.from("treasury_accounts").select("institution, account_number, swift, iban, currency").eq("type", "bank").eq("is_active", true).order("name"),
   ])
 
@@ -53,6 +53,7 @@ export async function GET(
   const lines = ((rawLines ?? []) as Record<string, unknown>[]).map(l => ({
     id: String(l.id ?? ""),
     description: String(l.description ?? ""),
+    line_type: (l.line_type as string | null) ?? null,
     quantity: Number(l.quantity) || 0,
     unit_price: Number(l.unit_price) || 0,
     discount: Number(l.discount) || 0,

@@ -1,91 +1,56 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
+import { createSalesDocument, dueDate, isCommentLine } from "@/lib/sales-docs"
 
-interface OrderLine {
-  description: string
-  quantity: number
-  unit_price: number
-  discount: number
-  product_id?: string | null
-  tva_exempt?: boolean | null
-  order_line_id?: string | null
-}
-
+// POST — draft invoice of a CONFIRMED quote. The quote is read from the database (lines, client, currency, VAT, terms):
+// the invoice is exactly the quote as recorded. The quote moves to "invoiced" in one conditional update: on a double click or
+// with two users at once, only one invoice remains, the other request removes the draft it has just created.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const body = await req.json()
-  const { account_id, currency, tva, lines, user_id, payment_terms } = body as {
-    account_id: string | null
-    currency: string
-    tva: boolean
-    lines: OrderLine[]
-    user_id: string
-    payment_terms?: string | null
+  const { user_id } = await req.json().catch(() => ({})) as { user_id?: string }
+  const { db } = await createCompanyClient()
+
+  const { data: order } = await db.from("sales_orders").select("id, number, status, account_id, currency, tva, payment_terms").eq("id", id).maybeSingle()
+  if (!order) return NextResponse.json({ error: "Devis introuvable" }, { status: 404 })
+  const refused = async () => {
+    const { data: inv } = await db.from("invoices").select("id, number").eq("order_id", id).neq("status", "cancelled").order("created_at").limit(1).maybeSingle()
+    return NextResponse.json({
+      error: inv ? `Ce devis est déjà facturé (${inv.number}). Aucune seconde facture n'a été créée.` : "Seul un devis confirmé peut être facturé.",
+    }, { status: 409 })
   }
+  if (order.status !== "confirmed") return refused()
 
-  const { db, schema } = await createCompanyClient()
-
+  const { data: src, error: srcErr } = await db.from("sales_order_lines").select("*").eq("order_id", id).order("position")
+  type Src = { id: string; product_id: string | null; description: string; quantity: number; unit_price: number; discount: number; tva_exempt: boolean | null; line_type: string | null; print_on_delivery: boolean | null }
   const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, "0")
-  const { count } = await db.from("invoices").select("*", { count: "exact", head: true })
-  const seq = String((count ?? 0) + 1).padStart(4, "0")
-  const number = `FAC-${year}-${month}-${seq}`
-
-  const today = now.toISOString().split("T")[0]
-
-  function dueDateFromTerms(terms: string | null | undefined): string {
-    const days =
-      !terms || terms === "immediate" || terms === "immédiat" || terms === "Immédiat" ? 0
-      : terms === "30j" ? 30
-      : terms === "60j" ? 60
-      : terms === "90j" ? 90
-      : 30
-    const d = new Date(now)
-    d.setDate(d.getDate() + days)
-    return d.toISOString().split("T")[0]
-  }
-
-  const due = dueDateFromTerms(payment_terms)
-
-  const { data: invoice, error: invErr } = await db.from("invoices").insert([{
-    number,
+  if (srcErr) return NextResponse.json({ error: srcErr.message }, { status: 400 })
+  const r = await createSalesDocument(db, "invoices", {
     order_id: id,
-    account_id,
-    currency,
+    account_id: order.account_id,
+    currency: order.currency,
     status: "draft",
-    issue_date: today,
-    due_date: due,
+    issue_date: now.toISOString().split("T")[0],
+    due_date: dueDate(order.payment_terms, now),
     user_id,
-  }]).select("id").single()
-
-  if (invErr || !invoice) {
-    return NextResponse.json({ error: invErr?.message ?? "Erreur création facture" }, { status: 400 })
+  }, ((src ?? []) as Src[]).map((l, i) => ({
+    // AR-1 : chaque ligne de facture est rattachée à sa ligne de devis, pour que la facture reprenne la réservation
+    // du devis sans la compter deux fois
+    order_line_id: isCommentLine(l) ? null : l.id,
+    product_id: l.product_id,
+    description: l.description,
+    quantity: l.quantity,
+    unit_price: l.unit_price,
+    discount: l.discount ?? 0,
+    position: i,
+    tva_rate: order.tva && !l.tva_exempt && !isCommentLine(l) ? 18 : 0,
+    line_type: l.line_type ?? "product",
+    print_on_delivery: l.print_on_delivery ?? false,
+  })), now)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+  const { data: taken, error: takeErr } = await db.from("sales_orders").update({ status: "invoiced" }).eq("id", id).eq("status", "confirmed").select("id")
+  if (takeErr || !taken?.length) {
+    await db.from("invoices").delete().eq("id", r.id).eq("status", "draft")
+    return takeErr ? NextResponse.json({ error: takeErr.message }, { status: 409 }) : refused()
   }
-
-  if (lines.length > 0) {
-    // AR-1 : chaque ligne de facture est rattachée à sa ligne de devis (même fiche produit), pour que la facture
-    // reprenne la réservation du devis sans la compter deux fois. Un identifiant étranger au devis est ignoré.
-    const { data: quoteLines } = await db.from("sales_order_lines").select("id, product_id").eq("order_id", id)
-    const quoteLine = new Map((quoteLines ?? []).map(q => [q.id as string, q.product_id as string | null]))
-    const lineRows = lines.map((l, i) => ({
-      invoice_id: invoice.id,
-      order_line_id: l.order_line_id && quoteLine.has(l.order_line_id)
-        && quoteLine.get(l.order_line_id) === (l.product_id ?? null) ? l.order_line_id : null,
-      product_id: l.product_id ?? null,
-      description: l.description,
-      quantity: l.quantity,
-      unit_price: l.unit_price,
-      discount: l.discount,
-      position: i,
-      tva_rate: tva && !l.tva_exempt ? 18 : 0,
-    }))
-    const { error: lineErr } = await db.from("invoice_lines").insert(lineRows)
-    if (lineErr) return NextResponse.json({ error: lineErr.message }, { status: 400 })
-  }
-
-  const { error: orderErr } = await db.from("sales_orders").update({ status: "invoiced" }).eq("id", id)
-  if (orderErr) return NextResponse.json({ error: orderErr.message }, { status: 400 })
-
-  return NextResponse.json({ invoiceId: invoice.id })
+  return NextResponse.json({ invoiceId: r.id })
 }

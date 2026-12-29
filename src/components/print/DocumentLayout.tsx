@@ -22,6 +22,7 @@ interface Settings {
 }
 
 interface Line {
+  line_type?: string | null
   description: string
   quantity: number
   unit_price: number
@@ -156,7 +157,9 @@ export default function DocumentLayout({
           </tr>
         </thead>
         <tbody>
-          {lines.map((l, i) => (
+          {lines.map((l, i) => l.line_type === "comment" ? (
+            <tr key={i}><td colSpan={5} style={{ fontSize: 11, fontStyle: "italic", color: "#555", borderBottom: "1px solid #e5e7eb", whiteSpace: "pre-line" }}>{l.description}</td></tr>
+          ) : (
             <tr key={i} style={{ backgroundColor: i % 2 === 0 ? "#f9fafb" : "#ffffff" }}>
               <td style={{ fontSize: 11, borderBottom: "1px solid #e5e7eb" }}>
                 <span style={{ fontWeight: 500 }}>

@@ -39,7 +39,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (cur?.status === "cancelled") {
       return NextResponse.json({ error: "Devis annulé : il n'est plus modifiable" }, { status: 409 })
     }
-    if (cur?.status === "invoiced" && Object.keys(body).some(k => k !== "project_code")) {
+    // AR-1 / CH-07: a quote whose invoices are all cancelled may be cancelled (its reservation is released), nothing else.
+    // An active invoice is refused just below, and by the database.
+    const cancelsOnly = body.status === "cancelled" && Object.keys(body).length === 1
+    if (cur?.status === "invoiced" && !cancelsOnly && Object.keys(body).some(k => k !== "project_code")) {
       return NextResponse.json({ error: "Devis facturé : seul le projet reste modifiable" }, { status: 409 })
     }
   }

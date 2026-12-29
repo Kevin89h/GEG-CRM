@@ -28,6 +28,8 @@ function fmtDate(iso: string | null, locale = "fr"): string {
 
 interface Line {
   id: string
+  /** "comment": a note, printed as text only */
+  line_type?: string | null
   description: string
   quantity: number
   unit_price: number
@@ -229,6 +231,11 @@ export async function renderDevisPdf(props: Props): Promise<Buffer> {
           </View>
           {/* Rows */}
           {lines.map((l, i) => {
+            if (l.line_type === "comment") return (
+              <View key={l.id} style={[s.tableRow, i % 2 === 1 ? s.tableRowEven : {}]} wrap={false}>
+                <Text style={{ flex: 1, fontSize: 8.5, fontFamily: "Helvetica-Oblique", color: "#444", lineHeight: 1.4 }}>{l.description}</Text>
+              </View>
+            )
             const sub = l.quantity * l.unit_price * (1 - l.discount / 100)
             return (
               <View key={l.id} style={[s.tableRow, i % 2 === 1 ? s.tableRowEven : {}]} wrap={false}>

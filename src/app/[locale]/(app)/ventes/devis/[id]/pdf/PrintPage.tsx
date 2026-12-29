@@ -19,6 +19,8 @@ function fmtAmt(value: number, currency: string): string {
 
 interface Line {
   id: string
+  /** "comment": a note, printed as text only */
+  line_type?: string | null
   description: string
   quantity: number
   unit_price: number
@@ -325,6 +327,7 @@ export default function PrintPage({
                     </thead>
                     <tbody>
                       {lines.map(l => {
+                        if (l.line_type === "comment") return <tr key={l.id}><td colSpan={tvaRate > 0 ? 6 : 5} style={{ fontStyle: "italic", color: "#555", whiteSpace: "pre-line" }}>{l.description}</td></tr>
                         const sub = l.quantity * l.unit_price * (1 - (l.discount ?? 0) / 100)
                         const lineTva = l.tva_rate ?? tvaRate
                         return (
@@ -360,7 +363,7 @@ export default function PrintPage({
                       </tr>
                     </thead>
                     <tbody>
-                      {lines.map(l => (
+                      {lines.map(l => l.line_type === "comment" ? <tr key={l.id}><td colSpan={3} style={{ fontStyle: "italic", color: "#555", whiteSpace: "pre-line" }}>{l.description}</td></tr> : (
                         <tr key={l.id}>
                           <td><div className="td-desc">{l.description}</div></td>
                           <td className="td-r">{fmt(l.quantity, 2)} U</td>

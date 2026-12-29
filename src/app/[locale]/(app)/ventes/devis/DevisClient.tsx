@@ -30,7 +30,7 @@ interface Props {
   schema?: string
 }
 
-type Tab = "all" | "draft" | "confirmed"
+type Tab = "all" | "draft" | "confirmed" | "cancelled"
 
 export default function DevisClient({ orders, schema }: Props) {
   const params = useParams()
@@ -91,6 +91,7 @@ export default function DevisClient({ orders, schema }: Props) {
   const confirmed  = orders.filter(o => o.status === "confirmed")
   const invoiced   = orders.filter(o => o.status === "invoiced")
   const cancelled  = orders.filter(o => o.status === "cancelled")
+  const current    = orders.filter(o => o.status !== "cancelled")
   const toInvoice  = confirmed  // confirmed but not yet invoiced
 
   const stats = useMemo(() => ({
@@ -103,7 +104,7 @@ export default function DevisClient({ orders, schema }: Props) {
   }), [orders])
 
   const displayed = useMemo(() => {
-    let base = tab === "draft" ? drafts : tab === "confirmed" ? confirmed : orders
+    let base = tab === "draft" ? drafts : tab === "confirmed" ? confirmed : tab === "cancelled" ? cancelled : current
     if (search) {
       const q = search.toLowerCase()
       base = base.filter(o =>
@@ -119,9 +120,10 @@ export default function DevisClient({ orders, schema }: Props) {
   function goPage(n: number) { setPage(Math.min(Math.max(1, n), totalPages)) }
 
   const TABS: { key: Tab; label: string; count: number }[] = [
-    { key: "all",       label: t("tabAll"),       count: orders.length },
+    { key: "all",       label: t("tabAll"),       count: current.length },
     { key: "draft",     label: t("tabDraft"),     count: drafts.length },
     { key: "confirmed", label: t("tabConfirmed"), count: confirmed.length },
+    { key: "cancelled", label: t("statAnnule"),   count: cancelled.length },
   ]
 
   return (
@@ -170,18 +172,18 @@ export default function DevisClient({ orders, schema }: Props) {
 
         {/* Tabs */}
         <div className="flex items-center gap-1 ml-2">
-          {TABS.map(tab => (
+          {TABS.map(x => (
             <button
-              key={tab.key}
-              onClick={() => { setTab(tab.key); setPage(1) }}
+              key={x.key}
+              onClick={() => { setTab(x.key); setPage(1) }}
               className={`px-3 py-1.5 text-sm rounded transition font-medium ${
-                tab.key === tab.key
+                x.key === tab
                   ? "bg-gray-100 text-gray-900"
                   : "text-gray-500 hover:text-gray-700 hover:bg-gray-50"
               }`}
             >
-              {tab.label}
-              <span className="ml-1.5 text-xs text-gray-400">({tab.count})</span>
+              {x.label}
+              <span className="ml-1.5 text-xs text-gray-400">({x.count})</span>
             </button>
           ))}
         </div>

@@ -27,7 +27,7 @@ export async function GET(
     .select(`
       id, number, status, currency, issue_date, due_date, notes, order_id,
       account:accounts(id, name, city, country, phone, address, nif),
-      lines:invoice_lines(id, description, quantity, unit_price, discount, position, tva_rate, product_id)
+      lines:invoice_lines(id, description, quantity, unit_price, discount, position, tva_rate, product_id, line_type)
     `)
     .eq("id", id)
     .single()
@@ -57,6 +57,7 @@ export async function GET(
   const lines = rawLines.map(l => ({
     id: String(l.id ?? ""),
     description: String(l.description ?? ""),
+    line_type: (l.line_type as string | null) ?? null,
     quantity: Number(l.quantity) || 0,
     unit_price: Number(l.unit_price) || 0,
     discount: Number(l.discount) || 0,

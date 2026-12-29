@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Printer, Check, X, ChevronDown } from "lucide-react"
+import { ArrowLeft, Check, X, ChevronDown } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { getCompanyClientBrowser } from "@/lib/supabase/company-client-browser"
@@ -430,7 +430,9 @@ export default function NouveauDevisClient({
           conditions_generales: form.conditions_generales || null,
           terms_conditions: tc,
         },
-        lines: lines.map((l, i) => ({
+        // a note is stored as a comment line; an empty note is not kept
+        lines: lines.filter(l => l.kind !== "note" || l.description.trim()).map((l, i) => ({
+          line_type: l.kind === "note" ? "comment" : "product",
           product_id: l.product_id || null,
           description: l.description.trim() || (l.product_id ? (products.find(p => p.id === l.product_id)?.name ?? "") : ""),
           quantity: parseFloat(l.quantity) || 1,
@@ -472,9 +474,6 @@ export default function NouveauDevisClient({
         >
           <Check className="w-4 h-4" />
           {saving ? t("enregistrement") : t("confirmer")}
-        </button>
-        <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors">
-          <Printer className="w-4 h-4" /> {t("imprimer")}
         </button>
         <button onClick={() => router.back()} className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors">
           {t("annuler")}
@@ -786,7 +785,7 @@ export default function NouveauDevisClient({
 
             {/* Zone conditions + totaux */}
             {/* A2: stock per warehouse (internal, never printed) */}
-            <StockAlert className="px-8 pb-3" lines={lines.map(l => ({ product_id: (l as { product_id?: string | null }).product_id || null, quantity: (l as { quantity: number | string }).quantity }))} />
+            <StockAlert className="px-8 pb-3" action="Ce devis ne pourra pas être confirmé" lines={lines.map(l => ({ product_id: (l as { product_id?: string | null }).product_id || null, quantity: (l as { quantity: number | string }).quantity }))} />
 
             <div className="border-t border-gray-100 px-8 py-5 flex gap-8">
               <div className="flex-1 space-y-3">

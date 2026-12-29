@@ -1,7 +1,7 @@
 "use client"
 
 import { allows } from "@/lib/permissions"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Send, Printer, CheckCircle, ArrowLeft, Truck, RotateCcw, X, TrendingDown } from "lucide-react"
 import Link from "next/link"
@@ -26,6 +26,7 @@ interface Line {
   unit_price: number
   discount: number
   tva_rate?: number | null
+  line_type?: string | null
 }
 
 interface Payment {
@@ -69,7 +70,7 @@ interface Props { invoice: Invoice; locale: string; treasuryAccounts: TreasuryAc
 
 /** A1: delivery state of the invoice and, per goods line, quantities delivered / remaining (all confirmed notes) */
 export interface Delivery {
-  state: "non_livree" | "partielle" | "livree" | "sans_marchandise" | "avoir" | "annulee" | "brouillon"
+  state: "non_livree" | "partielle" | "livree" | "sans_marchandise" | "avoir" | "annulee" | "annulee_par_avoir" | "brouillon"
   remaining: number
   draftNotes: number
   lines: Record<string, { delivered: number; remaining: number }>
@@ -82,6 +83,7 @@ const DELIVERY_LABEL: Record<Delivery["state"], { label: string; color: string }
   sans_marchandise: { label: "Sans marchandise à livrer", color: "bg-gray-100 text-gray-500" },
   avoir: { label: "Avoir", color: "bg-gray-100 text-gray-500" },
   annulee: { label: "Annulée", color: "bg-gray-100 text-gray-500" },
+  annulee_par_avoir: { label: "Annulée par avoir", color: "bg-gray-100 text-gray-600" },
   brouillon: { label: "Brouillon", color: "bg-gray-100 text-gray-500" },
 }
 
@@ -108,6 +110,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
   const [saving, setSaving] = useState(false)
   const [dup, setDup] = useState<{ status: string; message: string; similaires: Similar[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [rev, setRev] = useState(0)
   const [notes, setNotes] = useState(initial.notes ?? "")
   const [notesSaving, setNotesSaving] = useState(false)
   const [notesMessage, setNotesMessage] = useState<{ ok: boolean; text: string } | null>(null)
@@ -302,11 +305,19 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
       ? (typeof value === "number" ? value : parseFloat(value as string) || 0)
       : undefined
     const payload = numVal !== undefined ? { [field]: numVal } : { [field]: value }
-    await fetch(`/api/invoices/${invoice.id}/lines/${lineId}`, {
+    setError(null)
+    const res = await fetch(`/api/invoices/${invoice.id}/lines/${lineId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     })
+    if (!res.ok) {
+      // the value refused is put back as recorded
+      const json = await res.json().catch(() => ({}))
+      setError(json.error ?? "Modification non enregistrée")
+      setRev(r => r + 1)
+      return
+    }
     setInvoice(prev => ({
       ...prev,
       lines: prev.lines.map(l => l.id === lineId ? { ...l, ...payload } : l),
@@ -335,20 +346,22 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
     const pct = parseFloat(globalDiscount)
     if (isNaN(pct) || pct < 0 || pct > 100) return
     setApplyingDiscount(true)
-    await Promise.all(invoice.lines.map(l =>
+    await Promise.all(invoice.lines.filter(l => l.line_type !== "comment").map(l =>
       fetch(`/api/invoices/${invoice.id}/lines/${l.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ discount: pct }),
       })
     ))
-    setInvoice(prev => ({ ...prev, lines: prev.lines.map(l => ({ ...l, discount: pct })) }))
+    setInvoice(prev => ({ ...prev, lines: prev.lines.map(l => l.line_type === "comment" ? l : { ...l, discount: pct }) }))
     setApplyingDiscount(false)
     setGlobalDiscount("")
   }
 
   async function deleteLine(lineId: string) {
-    await fetch(`/api/invoices/${invoice.id}/lines/${lineId}`, { method: "DELETE" })
+    setError(null)
+    const res = await fetch(`/api/invoices/${invoice.id}/lines/${lineId}`, { method: "DELETE" })
+    if (!res.ok) { const json = await res.json().catch(() => ({})); setError(json.error ?? "Ligne non supprimée"); return }
     setInvoice(prev => ({ ...prev, lines: prev.lines.filter(l => l.id !== lineId) }))
   }
 
@@ -385,9 +398,24 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
     setInvoice(prev => ({ ...prev, status }))
     setConfirmModalOpen(false)
     setSaving(false)
+    // delivery state, quantities to deliver and notes are computed by the server
+    router.refresh()
   }
 
   async function confirmAndSend() { await updateStatus("sent") }
+
+  // « Valider » on a new invoice: the draft is saved, then emitted HERE. A refusal or a possible duplicate is therefore
+  // handled on this one draft, and trying again never creates a second one. The request comes from this browser tab only.
+  const emitted = useRef(false)
+  useEffect(() => {
+    const key = `emettre:${initial.id}`
+    if (emitted.current || sessionStorage.getItem(key) !== "1") return
+    emitted.current = true
+    sessionStorage.removeItem(key)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (initial.status === "draft") updateStatus("sent")
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   async function resetToDraft() {
     setResetToDraftModalOpen(false)
     await updateStatus("draft")
@@ -669,8 +697,8 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 font-mono mb-0.5">{invoice.number}</h1>
           {invoice.status !== "draft" && !isCancelled && delivery && (
-            <span className={`inline-block mb-1 text-xs px-2 py-0.5 rounded-full font-medium ${DELIVERY_LABEL[delivery.state].color}`} data-testid="delivery-state">
-              {DELIVERY_LABEL[delivery.state].label}{delivery.state === "partielle" ? ` — reste ${formatNumber(delivery.remaining)}` : ""}
+            <span className={`inline-block mb-1 text-xs px-2 py-0.5 rounded-full font-medium ${DELIVERY_LABEL[delivery.state]?.color ?? "bg-gray-100 text-gray-500"}`} data-testid="delivery-state">
+              {DELIVERY_LABEL[delivery.state]?.label ?? delivery.state}{delivery.state === "partielle" ? ` — reste ${formatNumber(delivery.remaining)}` : ""}
             </span>
           )}
           {editingAccount ? (
@@ -835,23 +863,23 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
           ) : (
             <>
               <div
-                className={`group ${!isCancelled ? "cursor-pointer" : ""}`}
+                className={`group ${canEdit ? "cursor-pointer" : ""}`}
                 onClick={() => { if (canEdit) { setDateForm({ issue_date: invoice.issue_date?.split("T")[0] ?? "", due_date: invoice.due_date?.split("T")[0] ?? "" }); setEditingDates(true) } }}
               >
                 <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">{t("issueDate")}</p>
-                <p className={`font-semibold text-gray-900 ${!isCancelled ? "group-hover:text-blue-600 transition" : ""}`}>
+                <p className={`font-semibold text-gray-900 ${canEdit ? "group-hover:text-blue-600 transition" : ""}`}>
                   {formatDate(invoice.issue_date, locale)}
-                  {!isCancelled && <span className="ml-1 text-xs text-gray-300 group-hover:text-blue-400">✎</span>}
+                  {canEdit && <span className="ml-1 text-xs text-gray-300 group-hover:text-blue-400">✎</span>}
                 </p>
               </div>
               <div
-                className={`group ${!isCancelled ? "cursor-pointer" : ""}`}
+                className={`group ${canEdit ? "cursor-pointer" : ""}`}
                 onClick={() => { if (canEdit) { setDateForm({ issue_date: invoice.issue_date?.split("T")[0] ?? "", due_date: invoice.due_date?.split("T")[0] ?? "" }); setEditingDates(true) } }}
               >
                 <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">{t("dueDate")}</p>
-                <p className={`font-semibold ${invoice.due_date && new Date(invoice.due_date) < new Date() && !isPaid ? "text-red-600" : "text-gray-900"} ${!isCancelled ? "group-hover:text-blue-600 transition" : ""}`}>
+                <p className={`font-semibold ${invoice.due_date && new Date(invoice.due_date) < new Date() && !isPaid ? "text-red-600" : "text-gray-900"} ${canEdit ? "group-hover:text-blue-600 transition" : ""}`}>
                   {invoice.due_date ? formatDate(invoice.due_date, locale) : "—"}
-                  {!isCancelled && <span className="ml-1 text-xs text-gray-300 group-hover:text-blue-400">✎</span>}
+                  {canEdit && <span className="ml-1 text-xs text-gray-300 group-hover:text-blue-400">✎</span>}
                 </p>
               </div>
               <div>
@@ -880,7 +908,22 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
           </thead>
           <tbody className="divide-y divide-gray-50">
             {invoice.lines.map(l => (
-              <tr key={l.id} className="group">
+              l.line_type === "comment" ? (
+              <tr key={`${l.id}-${rev}`} className="group" data-testid="ligne-note">
+                <td colSpan={canEdit ? 6 : 5} className="px-4 py-2">
+                  {canEdit ? (
+                    <input defaultValue={l.description} aria-label="Note" onBlur={e => { if (e.target.value.trim()) updateLine(l.id, "description", e.target.value.trim()); else setRev(r => r + 1) }}
+                      className="w-full italic text-gray-600 outline-none border-b border-transparent focus:border-blue-400 bg-transparent py-0.5" />
+                  ) : <span className="italic text-gray-600 whitespace-pre-line">{l.description}</span>}
+                </td>
+                {canEdit && (
+                  <td className="pr-2 py-2">
+                    <button onClick={() => deleteLine(l.id)} className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-400 transition"><X className="w-3.5 h-3.5" /></button>
+                  </td>
+                )}
+              </tr>
+              ) : (
+              <tr key={`${l.id}-${rev}`} className="group">
                 <td className="px-4 py-2">
                   {canEdit ? (
                     <input
@@ -966,6 +1009,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
                   </td>
                 )}
               </tr>
+              )
             ))}
           </tbody>
         </table>
@@ -1007,7 +1051,8 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
           </div>
         )}
         {/* A2: stock per warehouse (internal, never printed) and non-blocking alerts; services and discounts never checked */}
-        {!isCancelled && <StockAlert className="mx-4 my-3" lines={invoice.lines.map(l => ({ product_id: l.product_id, quantity: l.quantity }))} />}
+        {!isCancelled && <StockAlert className="mx-4 my-3" facture={invoice.id} action={isDraft ? "Cette facture ne pourra pas être émise" : undefined}
+          lines={invoice.lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id, quantity: delivery?.lines[l.id]?.remaining ?? (isDraft ? l.quantity : 0) }))} />}
 
         <div className="border-t border-gray-100 px-4 py-3 flex flex-col items-end gap-1 text-sm">
           <div className="flex gap-8 text-gray-600">

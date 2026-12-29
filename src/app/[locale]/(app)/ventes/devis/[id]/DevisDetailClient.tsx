@@ -13,7 +13,7 @@ import DocumentLayout from "@/components/print/DocumentLayout"
 import ActivityLog from "@/components/ActivityLog"
 import ShareButton from "@/components/ShareButton"
 import { PROJECT_OPTIONS } from "@/lib/projects"
-import StockAlert from "@/components/sales/StockAlert"
+import StockAlert, { type Availability } from "@/components/sales/StockAlert"
 import { TC_FIELDS, effectiveTerms, type QuoteTerms } from "@/lib/quote-terms"
 import { usePerms } from "@/components/PermissionsProvider"
 import DoublonDialog, { type Similar } from "@/components/stock/DoublonDialog"
@@ -25,6 +25,8 @@ interface Line {
   unit_price: number
   discount: number
   tva_exempt?: boolean | null
+  line_type?: string | null
+  qty_delivered?: number | null
   product_id?: string | null
   product: { name: string; reference: string | null } | null
   unit?: { name: string } | null
@@ -64,7 +66,7 @@ interface ProductOption {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface Props { order: Order; locale: string; docSettings?: Record<string, any>; stockByProduct: Record<string, number>; firstWarehouse: { id: string; name: string } | null; invoiceCount?: number; firstInvoiceId?: string | null; deliveryCount?: number; allProducts?: ProductOption[] }
+interface Props { order: Order; locale: string; docSettings?: Record<string, any>; invoiceCount?: number; activeInvoiceCount?: number; firstInvoiceId?: string | null; deliveryCount?: number; allProducts?: ProductOption[] }
 
 function getStepIndex(status: string) {
   if (status === "draft") return 0
@@ -73,11 +75,20 @@ function getStepIndex(status: string) {
   return -1 // cancelled
 }
 
-export default function DevisDetailClient({ order, locale, docSettings = {}, stockByProduct, firstWarehouse, invoiceCount = 0, firstInvoiceId = null, deliveryCount = 0, allProducts = [] }: Props) {
+export default function DevisDetailClient({ order, locale, docSettings = {}, invoiceCount = 0, activeInvoiceCount = 0, firstInvoiceId = null, deliveryCount = 0, allProducts = [] }: Props) {
   const t = useTranslations("devis")
   const router = useRouter()
   const { can } = usePerms()
   const [loading, setLoading] = useState(false)
+  // Refusals are shown on the page, next to the actions; a refused value is put back as recorded
+  const [error, setError] = useState<string | null>(null)
+  const [rev, setRev] = useState(0)
+  const errorRef = useRef<HTMLDivElement>(null)
+  function showError(message: string) {
+    setError(message)
+    setTimeout(() => errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 50)
+  }
+  const [avail, setAvail] = useState<Record<string, Availability>>({})
   const [dup, setDup] = useState<{ message: string; similaires: Similar[] } | null>(null)
   const [addingLine, setAddingLine] = useState(false)
   const selectingProductRef = useRef(false)
@@ -118,12 +129,12 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
       })
       if (!res.ok) {
         const json = await res.json().catch(() => ({}))
-        alert(json.error ?? `Erreur lors de l'enregistrement (${res.status})`)
+        showError(json.error ?? `Erreur lors de l'enregistrement (${res.status})`)
         return false
       }
       return true
     } catch {
-      alert("Erreur réseau lors de l'enregistrement")
+      showError("Erreur réseau lors de l'enregistrement")
       return false
     }
   }
@@ -216,10 +227,10 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
 
   function getStockStatus(productId: string | null | undefined, qty: number): "ok" | "low" | "none" {
     if (!productId) return "ok"
-    const avail = stockByProduct[productId] ?? 0
-    if (avail >= qty) return "ok"
-    if (avail > 0) return "low"
-    return "none"
+    // same figures as the availability panel (AR-1), the reservation of this quote excluded
+    const a = avail[productId]
+    if (!a || a.immediat >= qty) return "ok"
+    return a.commercial >= qty ? "low" : "none"
   }
 
 
@@ -258,18 +269,24 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
   }
 
   async function updateLine(lineId: string, field: "description" | "quantity" | "unit_price" | "discount", value: string) {
-    const numVal = field !== "description" ? parseFloat(value) || 0 : 0
-    setLines(prev => prev.map(l => l.id === lineId ? { ...l, [field]: field === "description" ? value : numVal } : l))
-    await patchOrder({ [field]: field === "description" ? value : numVal }, `/api/devis/${order.id}/lines/${lineId}`)
+    const next = field === "description" ? value : parseFloat(value) || 0
+    const before = lines.find(l => l.id === lineId)
+    if (!before || before[field] === next) return
+    setError(null)
+    setLines(prev => prev.map(l => l.id === lineId ? { ...l, [field]: next } : l))
+    const ok = await patchOrder({ [field]: next }, `/api/devis/${order.id}/lines/${lineId}`)
+    if (!ok) { setLines(prev => prev.map(l => l.id === lineId ? { ...l, [field]: before[field] } : l)); setRev(r => r + 1) }
   }
 
   async function deleteLine(lineId: string) {
-    setLines(prev => prev.filter(l => l.id !== lineId))
+    setError(null)
     const res = await fetch(`/api/devis/${order.id}/lines/${lineId}`, { method: "DELETE" })
     if (!res.ok) {
-      const json = await res.json()
-      alert(`Erreur: ${json.error}`)
+      const json = await res.json().catch(() => ({}))
+      showError(json.error ?? "Ligne non supprimée")
+      return
     }
+    setLines(prev => prev.filter(l => l.id !== lineId))
   }
 
   // R1: a new line is created from its catalogue sheet (designation and price of the sheet), never as a free line
@@ -287,7 +304,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
       })
       const data = await res.json()
       if (!res.ok) {
-        alert(`Erreur: ${data.error ?? res.status}`)
+        showError(data.error ?? `Ligne non ajoutée (${res.status})`)
         return
       }
       setLines(prev => [...prev, { ...data, product: { name: p.name, reference: p.reference }, unit: p.unit, tva_exempt: false }])
@@ -306,18 +323,21 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
     const current = lines.find(l => l.id === lineId) as { product_id?: string | null } | undefined
     if (current && !current.product_id) {
       const res = await fetch(`/api/devis/${order.id}/lines/${lineId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product_id: productId }) })
-      if (!res.ok) { const j = await res.json().catch(() => ({})); window.alert(j.error ?? "Rattachement impossible"); return }
+      if (!res.ok) { const j = await res.json().catch(() => ({})); showError(j.error ?? "Rattachement impossible"); return }
       setLines(prev => prev.map(l => l.id === lineId ? { ...l, product_id: productId, product: { name: p.name, reference: p.reference }, unit: p.unit } : l))
       return
     }
+    const ok = await patchOrder({ product_id: productId, description: p.name, unit_price: p.sale_price ?? 0 }, `/api/devis/${order.id}/lines/${lineId}`)
+    if (!ok) { setRev(r => r + 1); return }
+    setRev(r => r + 1)
     setLines(prev => prev.map(l => l.id === lineId ? {
       ...l,
+      product_id: productId,
       description: p.name,
       unit_price: p.sale_price ?? l.unit_price,
       product: { name: p.name, reference: p.reference },
       unit: p.unit,
     } : l))
-    await patchOrder({ product_id: productId, description: p.name, unit_price: p.sale_price ?? 0 }, `/api/devis/${order.id}/lines/${lineId}`)
   }
 
   // REG-09: the conditions printed on the quote, editable while it is neither invoiced nor cancelled
@@ -339,6 +359,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
 
   async function confirm() {
     setDup(null)
+    setError(null)
     setLoading(true)
     const res = await fetch(`/api/devis/${order.id}`, {
       method: "PATCH",
@@ -349,7 +370,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
       const json = await res.json()
       // AR-11 : doublon possible → seconde validation par un Admin
       if (json.code === "doublon") { setDup({ message: json.error, similaires: json.similaires ?? [] }); setLoading(false); return }
-      alert(json.error ?? "Erreur lors de la confirmation")
+      showError(json.error ?? "Erreur lors de la confirmation")
       setLoading(false)
       return
     }
@@ -367,7 +388,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
     })
     if (!res.ok) {
       const json = await res.json()
-      alert(json.error ?? "Erreur lors de l'annulation")
+      showError(json.error ?? "Erreur lors de l'annulation")
       setLoading(false)
       return
     }
@@ -385,7 +406,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
     })
     if (!res.ok) {
       const json = await res.json()
-      alert(json.error ?? "Erreur lors de la remise en brouillon")
+      showError(json.error ?? "Erreur lors de la remise en brouillon")
       setLoading(false)
       return
     }
@@ -402,28 +423,12 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
     const res = await fetch(`/api/devis/${order.id}/create-invoice`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        account_id: order.account?.id ?? null,
-        currency: orderFields.currency,
-        tva,
-        payment_terms: order.payment_terms ?? null,
-        lines: lines.map(l => ({
-          description: l.description,
-          quantity: l.quantity,
-          unit_price: l.unit_price,
-          discount: l.discount,
-          product_id: (l as unknown as { product_id?: string }).product_id ?? null,
-          tva_exempt: l.tva_exempt ?? false,
-          unit_id: (l as unknown as { unit_id?: string }).unit_id ?? null,
-          // AR-1 : lien vers la ligne du devis (la facture reprend sa réservation sans double comptage)
-          order_line_id: (l as unknown as { id?: string }).id ?? null,
-        })),
-        user_id: user.id,
-      }),
+      // the server reads the quote itself: the invoice is the quote as recorded
+      body: JSON.stringify({ user_id: user.id }),
     })
     const json = await res.json()
     if (!res.ok) {
-      alert(json.error ?? "Erreur lors de la création de la facture")
+      showError(json.error ?? "Erreur lors de la création de la facture")
       setLoading(false)
       return
     }
@@ -431,6 +436,8 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
   }
 
   const stepIndex = getStepIndex(order.status)
+  // CH-07 / AR-1: every invoice of this invoiced quote is cancelled: it may be cancelled, which releases its reservation
+  const orphanInvoiced = isInvoiced && activeInvoiceCount === 0
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -520,7 +527,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
             </Button>
           )}
           {/* Cancel: from draft or confirmed, never for an invoiced quote */}
-          {["draft", "confirmed"].includes(order.status) && can("devis.annuler") && (
+          {(["draft", "confirmed"].includes(order.status) || orphanInvoiced) && can("devis.annuler") && (
             <Button variant="danger" onClick={() => setCancelModalOpen(true)} disabled={loading}>
               <X className="w-4 h-4" /> {t("cancel")}
             </Button>
@@ -537,6 +544,18 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
           )}
         </div>
       </div>
+
+      {error && (
+        <div ref={errorRef} role="alert" data-testid="devis-erreur" className="mb-4 flex items-start justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} aria-label="Fermer" className="text-red-400 hover:text-red-600">✕</button>
+        </div>
+      )}
+      {orphanInvoiced && (
+        <div data-testid="devis-sans-facture" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Toutes les factures de ce devis sont annulées. Ses marchandises restent réservées tant qu&apos;il n&apos;est pas annulé. Pour vendre à nouveau, dupliquez le devis puis annulez celui-ci.
+        </div>
+      )}
 
       {/* Stepper Odoo style */}
       {!isCancelled && (
@@ -809,7 +828,22 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {lines.map(l => (
-                  <tr key={l.id} className={l.tva_exempt ? "bg-gray-50/50" : ""}>
+                  l.line_type === "comment" ? (
+                  <tr key={`${l.id}-${rev}`} data-testid="ligne-note">
+                    <td colSpan={tva ? 7 : 6} className="px-4 py-2">
+                      {canEdit ? (
+                        <input defaultValue={l.description} aria-label="Note" onBlur={e => { if (e.target.value.trim()) updateLine(l.id, "description", e.target.value.trim()); else setRev(r => r + 1) }}
+                          className="w-full text-sm italic text-gray-600 bg-transparent border-b border-transparent hover:border-gray-300 focus:border-blue-500 focus:outline-none py-0.5" />
+                      ) : <p className="text-sm italic text-gray-600 whitespace-pre-line">{l.description}</p>}
+                    </td>
+                    {canEdit && (
+                      <td className="px-2 py-2">
+                        <button onClick={() => deleteLine(l.id)} className="text-gray-300 hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                      </td>
+                    )}
+                  </tr>
+                  ) : (
+                  <tr key={`${l.id}-${rev}`} className={l.tva_exempt ? "bg-gray-50/50" : ""}>
                     <td className="px-4 py-2">
                       {canEdit ? (
                         <div className="relative flex items-start gap-2">
@@ -914,11 +948,11 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
                     <td className="px-4 py-2 text-right">
                       {(() => {
                         const pid = (l as unknown as { product_id: string }).product_id
-                        const status = getStockStatus(pid, l.quantity)
-                        if (!pid) return <span className="text-gray-300 text-xs">—</span>
+                        const status = getStockStatus(pid, Math.max(Number(l.quantity) - Number(l.qty_delivered ?? 0), 0))
+                        if (!pid || !isDraft || !avail[pid]) return <span className="text-gray-300 text-xs">—</span>
                         if (status === "ok") return <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">✓ {t("stockOk")}</span>
-                        if (status === "low") return <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">⚠ {t("stockLow")}</span>
-                        return <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">✗ {t("stockNone")}</span>
+                        if (status === "low") return <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">⚠ {t("stockAwaited")}</span>
+                        return <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">✗ {t("stockShort")}</span>
                       })()}
                     </td>
                     {tva && (
@@ -947,6 +981,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
                       </td>
                     )}
                   </tr>
+                  )
                 ))}
               </tbody>
             </table>
@@ -987,7 +1022,8 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
             )}
 
             {/* A2: stock per warehouse (internal, never printed) */}
-            <StockAlert className="mx-4 my-3" lines={lines.map(l => ({ product_id: (l as { product_id?: string | null }).product_id ?? null, quantity: (l as { quantity: number | string }).quantity }))} />
+            {isDraft && <StockAlert className="mx-4 my-3" devis={order.id} onAvailability={setAvail} action={order.status === "draft" ? "Ce devis ne pourra pas être confirmé" : undefined}
+              lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id ?? null, quantity: Math.max(Number(l.quantity) - Number(l.qty_delivered ?? 0), 0) }))} />}
 
             <div className="border-t border-gray-100 px-6 py-4 flex items-start justify-between gap-4">
               {/* Toggle TVA global */}
@@ -1078,7 +1114,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, sto
       <Modal open={cancelModalOpen} onClose={() => setCancelModalOpen(false)} title="Annuler le devis ?">
         <div className="space-y-4">
           <p className="text-sm text-gray-600">
-            Le devis <strong>{order.number}</strong> passera au statut <strong>Annulé</strong>. Cette action peut être défaite en remettant le devis en brouillon.
+            Le devis <strong>{order.number}</strong> passera au statut <strong>Annulé</strong>. La marchandise réservée par ce devis redevient disponible. Un devis annulé reste consultable mais ne peut plus être modifié.
           </p>
           <div className="flex justify-end gap-3 pt-2">
             <Button variant="secondary" onClick={() => setCancelModalOpen(false)}>Retour</Button>
