@@ -61,10 +61,10 @@ export default async function AchatDetailPage({ params, searchParams }: { params
 
   const productOf = (lineId: string | null) => { const l = lines.find(x => x.id === lineId); return { productId: l?.product_id ?? null, code: joinOne(l?.product as { product_code: string | null } | null)?.product_code ?? null } }
   const view: OrderView = {
-    id, number: o.number, stage: purchaseStage(o.status), supplier: o.supplier_name ?? "—", currency: o.currency, companyCurrency,
+    id, number: o.number, stage: purchaseStage(o.status), supplier: o.supplier_name ?? "-", currency: o.currency, companyCurrency,
     orderDate: o.order_date, expectedDate: o.expected_date, paymentDue: terms.payment_due, supplierReference: terms.supplier_reference, incoterm: o.incoterm, project: o.project_code,
     notes: o.notes, conditions: o.terms_conditions, discount, costsFinal: !!o.costs_final, prices, seeInvoices, taxSet: !!o.tax_regime, taxParams: prices ? taxParams : [],
-    closure: closure ? { at: closure.closed_at, by: who.get(closure.closed_by) ?? "—", note: closure.note, goodsOrdered: Number(closure.goods_ordered), goodsFinal: Number(closure.goods_final), goodsRef: closure.goods_invoice_ref, gapHeld: Number(closure.gap_held), gapOut: Number(closure.gap_out), toConfirm: closure.gap_out_status === "a_confirmer_comptable", lines: closure.lines, physical: closure.physical ?? null } : null,
+    closure: closure ? { at: closure.closed_at, by: who.get(closure.closed_by) ?? "-", note: closure.note, goodsOrdered: Number(closure.goods_ordered), goodsFinal: Number(closure.goods_final), goodsRef: closure.goods_invoice_ref, gapHeld: Number(closure.gap_held), gapOut: Number(closure.gap_out), toConfirm: closure.gap_out_status === "a_confirmer_comptable", lines: closure.lines, physical: closure.physical ?? null } : null,
     terms: prices ? terms : null, amounts: prices ? amounts : null,
     history: prices ? [
       o.commission_client ? `Commission client : ${o.commission_client} %` : null,
@@ -87,10 +87,10 @@ export default async function AchatDetailPage({ params, searchParams }: { params
     receptions: receptions.map(r => {
       const q = requestOf.get(r.id), d = docs.find(x => x.source_id === r.id)
       return {
-        id: r.id, number: r.number, date: (q?.date as string) ?? r.received_at.slice(0, 10), recordedAt: r.received_at, by: who.get(r.user_id ?? "") ?? "—",
+        id: r.id, number: r.number, date: (q?.date as string) ?? r.received_at.slice(0, 10), recordedAt: r.received_at, by: who.get(r.user_id ?? "") ?? "-",
         supplierBl: (q?.supplier_bl as string) ?? null, supplierBlDate: (q?.supplier_bl_date as string) ?? null, reserves: (q?.reserves as string) ?? r.notes, supplierFile: supplierFile.get(r.id) ?? null,
         documentId: d?.id ?? null, signed: d?.status === "cloture", proofName: d?.proof_name ?? null, provisional: r.purchase_reception_lines.some(l => l.cost_provisional),
-        lines: r.purchase_reception_lines.map(l => ({ description: l.description, ...productOf(l.order_line_id), quantity: Number(l.quantity), warehouse: l.warehouse_id ? wh.get(l.warehouse_id) ?? "—" : "Sans stock (service)", cost: prices && l.cost_unit != null ? Number(l.cost_unit) : null, costInitial: prices && l.cost_unit_initial != null ? Number(l.cost_unit_initial) : null })),
+        lines: r.purchase_reception_lines.map(l => ({ description: l.description, ...productOf(l.order_line_id), quantity: Number(l.quantity), warehouse: l.warehouse_id ? wh.get(l.warehouse_id) ?? "-" : "Sans stock (service)", cost: prices && l.cost_unit != null ? Number(l.cost_unit) : null, costInitial: prices && l.cost_unit_initial != null ? Number(l.cost_unit_initial) : null })),
       }
     }),
     invoices: invoices.map(i => ({
@@ -101,12 +101,12 @@ export default async function AchatDetailPage({ params, searchParams }: { params
       ...events.filter(e => e.event_type === "attachment").map(e => ({ name: String(e.payload?.name ?? "Pièce"), href: `/api/achats/${id}/pieces?piece=${e.id}`, info: `${who.get(e.user_id ?? "") ?? ""}, ${new Date(e.created_at).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" })}` })),
       ...(legacy ?? []).filter(f => f.name !== ".emptyFolderPlaceholder").map(f => ({ name: f.name, href: `/api/achats/${id}/pieces?ancien=${encodeURIComponent(f.name)}`, info: "" })),
     ] : [],
-    internalNotes: events.filter(e => e.event_type === "note").map(e => ({ id: e.id, text: String(e.payload?.text ?? ""), by: who.get(e.user_id ?? "") ?? "—", at: e.created_at })),
-    activity: events.filter(e => !["note", "terms"].includes(e.event_type) && !(e.event_type === "reception_request")).map(e => ({ id: e.id, type: e.event_type, payload: prices || !["cost_change", "costs_final", "tax_set"].includes(e.event_type) ? e.payload ?? {} : {}, by: who.get(e.user_id ?? "") ?? "—", at: e.created_at })),
+    internalNotes: events.filter(e => e.event_type === "note").map(e => ({ id: e.id, text: String(e.payload?.text ?? ""), by: who.get(e.user_id ?? "") ?? "-", at: e.created_at })),
+    activity: events.filter(e => !["note", "terms"].includes(e.event_type) && !(e.event_type === "reception_request")).map(e => ({ id: e.id, type: e.event_type, payload: prices || !["cost_change", "costs_final", "tax_set"].includes(e.event_type) ? e.payload ?? {} : {}, by: who.get(e.user_id ?? "") ?? "-", at: e.created_at })),
     shipment: (events.find(e => e.event_type === "shipment")?.payload?.date as string) ?? null,
     warehouses: ((whs ?? []) as { id: string; name: string; kind: string; is_active: boolean }[]).filter(w => w.is_active && w.kind === "physical").map(w => ({ id: w.id, name: depotLabel(w.name) })),
     directId: ((whs ?? []) as { id: string; kind: string; is_active: boolean }[]).find(w => w.is_active && w.kind === "direct")?.id ?? null,
-    directTargets: open.filter(l => invOf.has(l.invoice_id)).map(l => { const i = invOf.get(l.invoice_id)!; return { id: l.invoice_line_id, productId: l.product_id, remaining: Number(l.remaining), label: [i.number, joinOne(i.account as { name: string } | null)?.name, l.description].filter(Boolean).join(" — ") } }),
+    directTargets: open.filter(l => invOf.has(l.invoice_id)).map(l => { const i = invOf.get(l.invoice_id)!; return { id: l.invoice_line_id, productId: l.product_id, remaining: Number(l.remaining), label: [i.number, joinOne(i.account as { name: string } | null)?.name, l.description].filter(Boolean).join(" - ") } }),
   }
   return <AchatDetailClient locale={locale} o={view} today={today} message={sp.message ?? null} initialTab={sp.onglet === "receptions" ? "receptions" : sp.onglet === "frais" ? "frais" : "produits"} />
 }

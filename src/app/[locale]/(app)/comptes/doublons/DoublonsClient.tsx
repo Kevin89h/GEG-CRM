@@ -1,8 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { ArrowLeft, GitMerge, Loader2, CheckCircle2, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react"
-import { useRouter } from "next/navigation"
+import { GitMerge, Loader2, CheckCircle2, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react"
 import { usePerms } from "@/components/PermissionsProvider"
 
 interface AccountEntry {
@@ -29,7 +28,6 @@ interface Props {
 }
 
 export default function DoublonsClient({ locale }: Props) {
-  const router = useRouter()
   // Display only (D2): merging needs "doublons.fusionner" (the page itself is already reserved to it)
   const { can } = usePerms()
   const canMerge = can("doublons.fusionner")
@@ -108,9 +106,6 @@ export default function DoublonsClient({ locale }: Props) {
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.push(`/${locale}/comptes`)} className="text-gray-400 hover:text-gray-600">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
         <h1 className="text-xl font-semibold text-gray-900">Fusion des doublons</h1>
       </div>
 
@@ -133,7 +128,7 @@ export default function DoublonsClient({ locale }: Props) {
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <h2 className="font-medium text-gray-900">
-                    Fusion automatique possible — {safeGroups.length} groupe{safeGroups.length > 1 ? "s" : ""}
+                    Fusion automatique possible - {safeGroups.length} groupe{safeGroups.length > 1 ? "s" : ""}
                   </h2>
                   <p className="text-sm text-gray-500">Ces doublons n&apos;ont pas de documents conflictuels. Le compte avec le plus de données sera conservé.</p>
                 </div>
@@ -220,7 +215,7 @@ export default function DoublonsClient({ locale }: Props) {
             <section>
               <div className="mb-3">
                 <h2 className="font-medium text-gray-900">
-                  Fusion manuelle requise — {manualGroups.length} groupe{manualGroups.length > 1 ? "s" : ""}
+                  Fusion manuelle requise - {manualGroups.length} groupe{manualGroups.length > 1 ? "s" : ""}
                 </h2>
                 <p className="text-sm text-gray-500">Plusieurs comptes ont des factures. Choisis lequel conserver.</p>
               </div>

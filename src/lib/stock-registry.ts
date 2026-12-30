@@ -47,11 +47,12 @@ const LOSS: Record<string, string> = { damaged: "Casse", lost: "Perte", destroye
 /** Free text of a move without the cost that older receptions wrote in it (AR-16: never sent with the quantities). */
 export function cleanMoveNote(note: string | null): string | null {
   if (!note) return null
+  note = note.replace(/[\u2014\u2013]/g, "-")   // older texts: short dash on screen, the record is untouched
   try {
     const j = JSON.parse(note)
-    if (j && typeof j === "object") return [j.motif, j.commentaire].filter(Boolean).join(" — ") || null
+    if (j && typeof j === "object") return [j.motif, j.commentaire].filter(Boolean).join(" - ") || null
   } catch { /* plain text */ }
-  return note.replace(/\s*[—–-]?\s*PR\s*:\s*[\d\s\u00a0\u202f.,]+\s*[A-Z]{3}(\s*\/\s*u)?/gi, "").replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "").trim() || null
+  return note.replace(/\s*[\u2014\u2013-]?\s*PR\s*:\s*[\d\s\u00a0\u202f.,]+\s*[A-Z]{3}(\s*\/\s*u)?/gi, "").replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "").trim() || null
 }
 
 export async function loadRegistry(db: Db, opt: { locale: string; productId?: string; types?: string[]; seeValue: boolean }): Promise<RegistryRow[]> {
@@ -116,7 +117,7 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
     switch (m.doc_type) {
       case "reception": { const o = O.get(R.get(m.doc_id ?? "")?.order_id ?? ""); fromPo(o); if (o) href = `${L}/achats/${o.id}?onglet=receptions`; break }
       case "delivery_note": fromBl(B.get(m.doc_id ?? "")); break
-      case "inventory": href = m.doc_id && m.reference ? `${L}/stock/inventaire?session=${m.doc_id}` : null; break
+      case "inventory": if (m.reason === "ajustement") d = { doc: "PV d'ajustement", type: "Ajustement de stock" }; href = m.doc_id && m.reference ? `${L}/stock/inventaire?session=${m.doc_id}` : null; break
       case "transfer_out": case "transfer_in": href = `${L}/stock/operations?onglet=transferts&piece=${m.doc_id}`; break
       case "internal_consumption": href = `${L}/stock/operations?onglet=consommations&piece=${m.doc_id}`; tiers = C.get(m.doc_id ?? "")?.beneficiary ?? null; break
       case "exceptional": href = `${L}/stock/operations?onglet=exceptionnels&piece=${m.doc_id}`; break
@@ -145,11 +146,11 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
         id: `${m.id}${sides.length > 1 ? (s.sign > 0 ? "+" : "-") : ""}`, at: m.created_at, reference: ref, docType, docHref: href,
         type: sides.length > 1 ? (s.sign > 0 ? "Transfert, arrivée" : "Transfert, départ") : s.sign === 0 ? `${type}, sens inconnu` : type,
         sens: s.sign > 0 ? "Entrée" : s.sign < 0 ? "Sortie" : "Sens inconnu",
-        productId: m.product_id, code: p?.product_code ?? null, product: p?.name ?? "—", packaging: (p?.packaging === "Autre" ? p.packaging_other : p?.packaging) ?? null,
-        depotId: s.wid, depot: w?.name ?? "—", depotKind: w?.kind ?? "physical",
+        productId: m.product_id, code: p?.product_code ?? null, product: p?.name ?? "-", packaging: (p?.packaging === "Autre" ? p.packaging_other : p?.packaging) ?? null,
+        depotId: s.wid, depot: w?.name ?? "-", depotKind: w?.kind ?? "physical",
         entree: s.sign > 0 ? q : null, sortie: s.sign < 0 ? q : null, inconnu: s.sign === 0 ? q : null, solde: balance.get(key)!,
-        linked, linkedHref, tiers, user: who.get(m.user_id ?? "") ?? "—",
-        detail: [cleanMoveNote(m.notes), m.reason && m.reason !== m.notes ? m.reason : null].filter(Boolean).join(" — ") || null,
+        linked, linkedHref, tiers, user: who.get(m.user_id ?? "") ?? "-",
+        detail: [cleanMoveNote(m.notes), m.reason && m.reason !== m.notes ? m.reason : null].filter(Boolean).join(" - ") || null,
         ...(opt.seeValue ? { unitCost: cost, amount: cost == null || s.sign === 0 ? null : s.sign * q * cost } : {}),
       })
     }

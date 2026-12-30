@@ -153,7 +153,7 @@ export default async function FacturePdfPage({ params }: { params: Promise<{ loc
       dueDate={invoice.due_date ?? null}
       notes={invoice.notes ?? null}
       sourceRef={(invoice.order_id as string | null) ?? null}
-      accountName={acc?.name ?? "—"}
+      accountName={acc?.name ?? "-"}
       accountAddress={acc?.address ?? null}
       accountCity={acc?.city ?? null}
       accountCountry={acc?.country ?? null}

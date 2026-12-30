@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, FileText, Lock, Paperclip, Plus, Trash2, Upload } from "lucide-react"
+import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Lock, Paperclip, Plus, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { dateFr } from "@/components/ui/DataTable"
@@ -54,8 +54,8 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
   const [showActivity, setShowActivity] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const money = (v: number | null | undefined) => (v == null ? "—" : formatCurrency(v, o.currency))
-  const local = (v: number | null | undefined) => (v == null ? "—" : formatCurrency(v, o.companyCurrency))
+  const money = (v: number | null | undefined) => (v == null ? "-" : formatCurrency(v, o.currency))
+  const local = (v: number | null | undefined) => (v == null ? "-" : formatCurrency(v, o.companyCurrency))
   const draft = o.stage === "draft", open = o.stage === "ordered" || o.stage === "partial"
   const remaining = o.lines.reduce((s, l) => s + Math.max(0, l.ordered - l.received), 0)
   const canReceive = can("achats.receptionner")
@@ -81,7 +81,6 @@ export default function AchatDetailClient({ locale, o, today, message, initialTa
 
   return (
     <div className="space-y-4">
-      <Link href={`/${locale}/achats`} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800"><ArrowLeft className="w-4 h-4" /> Commandes fournisseurs</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Bon de commande {o.number}</h1>
@@ -178,19 +177,19 @@ function Products({ o, locale, money, local, toFees }: { o: OrderView; locale: s
             <td className="px-3 py-2.5 text-right tabular-nums">{q(l.ordered)}</td>
             <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{q(l.received)}/{q(l.ordered)}<span className="block text-xs text-gray-400">{receivedIn(l.packaging, !l.service)}</span></td>
             <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{q(Math.max(0, l.ordered - l.received))}</td>
-            {o.prices && <><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{money(l.price)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{l.service ? "—" : local(l.feePerUnit)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">{l.service ? "—" : local(l.costPerUnit)}</td></>}
+            {o.prices && <><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{money(l.price)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{l.service ? "-" : local(l.feePerUnit)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">{l.service ? "-" : local(l.costPerUnit)}</td></>}
           </tr>))}</tbody>
       </table></div>
       {o.stage === "draft" ? <p className="text-sm text-gray-500">Brouillon : sans effet sur le stock ni sur les prévisions. « Modifier » permet de changer tout son contenu.</p>
         : o.stage !== "cancelled" && <p className="flex gap-2 p-3 rounded-lg bg-blue-50 text-blue-800 text-sm"><Lock className="w-4 h-4 mt-0.5 shrink-0" />Commande validée : fournisseur, devise, produits, quantités, prix et conditions ne sont plus modifiables.</p>}
       {a && <div className="grid md:grid-cols-2 gap-4">
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold text-gray-900 mb-1">Montants fournisseur</h3>
-          <Row label="Marchandises HT" value={money(a.goods)} />{a.services > 0 && <Row label="Prestations HT, hors stock" value={money(a.services)} />}{a.discount > 0 && <Row label={`Remise (${o.discount} %)`} value={`− ${money(a.discount)}`} />}{a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
+          <Row label="Marchandises HT" value={money(a.goods)} />{a.services > 0 && <Row label="Prestations HT, hors stock" value={money(a.services)} />}{a.discount > 0 && <Row label={`Remise (${o.discount} %)`} value={`- ${money(a.discount)}`} />}{a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} /><Row strong label="Total fournisseur TTC" value={a.ttc == null ? "Régime fiscal à compléter" : money(a.ttc)} /></div>
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold text-gray-900 mb-1">Coût d&apos;entrée en stock</h3>
           <Row label="Marchandises, remise déduite" value={money(a.net)} />
           {o.costs.map(c => <Row key={c.id} label={`${c.label || costLabel(c.type)}${c.excluded ? " (exclu du coût)" : ""}`} value={formatCurrency(c.amount, c.currency)} />)}
-          {o.terms?.included_costs.map((c, i) => <Row key={i} label={`${c.label} (déjà compris dans le prix)`} value={c.amount == null ? "—" : money(c.amount)} />)}
+          {o.terms?.included_costs.map((c, i) => <Row key={i} label={`${c.label} (déjà compris dans le prix)`} value={c.amount == null ? "-" : money(c.amount)} />)}
           {a.costTax > 0 && <Row label="TVA non récupérable ajoutée au coût" value={money(a.costTax)} />}
           <Row strong label={o.costsFinal ? "Coût de revient définitif" : "Coût de revient prévu"} value={money(a.stockCost)} />
           {a.services > 0 && <p className="text-xs text-gray-500 pt-1">Les prestations ({money(a.services)}) sont dues au fournisseur mais n&apos;entrent ni en stock, ni dans ce coût.</p>}
@@ -262,7 +261,7 @@ function Fees({ o, money, local, editable, needsTax, onError, onFinalise }: { ne
           {!o.costs.length && !o.terms?.included_costs.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-400">Aucun frais annexe</td></tr>}
           {o.costs.map(c => <tr key={c.id}><td className="px-3 py-2.5">{c.label || costLabel(c.type)}<span className="block text-xs text-gray-400">{costLabel(c.type)}{c.invoiceRef && `, facture ${c.invoiceRef}`}</span></td><td className="px-3 py-2.5">{c.bySupplier ? "Le fournisseur" : "Un tiers"}</td><td className="px-3 py-2.5">{c.excluded ? <span className="text-gray-500">Exclu</span> : <span className="text-emerald-700">Imputé</span>}</td><td className="px-3 py-2.5 text-right tabular-nums">{formatCurrency(c.amount, c.currency)}{c.provisional != null && c.provisional !== c.amount && <span className="block text-xs text-gray-500">provisoire : {formatCurrency(c.provisional, c.currency)}</span>}</td>
             {editable && <td><button aria-label={`Retirer ${c.label}`} title="Retirer ce frais" disabled={busy} onClick={() => call(`/api/achats/costs/${c.id}`, { method: "DELETE" })} className="p-1.5 text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button></td>}</tr>)}
-          {o.terms?.included_costs.map((c, i) => <tr key={`i${i}`} className="text-gray-500"><td className="px-3 py-2.5">{c.label}</td><td className="px-3 py-2.5">Le fournisseur, dans le prix</td><td className="px-3 py-2.5">Déjà dans le prix</td><td className="px-3 py-2.5 text-right tabular-nums">{c.amount == null ? "—" : money(c.amount)}</td>{editable && <td />}</tr>)}
+          {o.terms?.included_costs.map((c, i) => <tr key={`i${i}`} className="text-gray-500"><td className="px-3 py-2.5">{c.label}</td><td className="px-3 py-2.5">Le fournisseur, dans le prix</td><td className="px-3 py-2.5">Déjà dans le prix</td><td className="px-3 py-2.5 text-right tabular-nums">{c.amount == null ? "-" : money(c.amount)}</td>{editable && <td />}</tr>)}
         </tbody>
       </table></div>
       {editable && (form ? (

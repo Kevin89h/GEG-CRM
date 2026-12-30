@@ -1,5 +1,6 @@
 "use client"
 
+import { shortDash } from "@/lib/utils"
 import { useState, useRef, useEffect } from "react"
 import { useTranslations } from "next-intl"
 import { Plus, Phone, Video, Mail, FileText, CalendarCheck, Check, MoreVertical, Pencil, Trash2 } from "lucide-react"
@@ -148,7 +149,7 @@ export default function ActivitiesClient({ activities: initial, accounts, deals,
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t("title")}</h1>
           <p className="text-gray-500 text-sm mt-0.5">{activities.length} activité{activities.length !== 1 ? "s" : ""}</p>
@@ -210,13 +211,13 @@ export default function ActivitiesClient({ activities: initial, accounts, deals,
             label={t("account")}
             value={form.account_id}
             onChange={e => setForm(f => ({ ...f, account_id: e.target.value }))}
-            options={[{ value: "", label: "— Aucun —" }, ...accounts.map(a => ({ value: a.id, label: a.name }))]}
+            options={[{ value: "", label: "- Aucun -" }, ...accounts.map(a => ({ value: a.id, label: a.name }))]}
           />
           <Select
             label={t("deal")}
             value={form.deal_id}
             onChange={e => setForm(f => ({ ...f, deal_id: e.target.value }))}
-            options={[{ value: "", label: "— Aucune —" }, ...deals.map(d => ({ value: d.id, label: d.title }))]}
+            options={[{ value: "", label: "- Aucune -" }, ...deals.map(d => ({ value: d.id, label: shortDash(d.title) }))]}
           />
           <Input
             label={t("followUp")}
@@ -290,7 +291,7 @@ function ActivityRow({
         <div className="flex gap-3 mt-1 text-xs text-gray-500 flex-wrap">
           <span>{new Date(a.date).toLocaleString("fr", { dateStyle: "medium", timeStyle: "short" })}</span>
           {a.account && <span>• {a.account.name}</span>}
-          {a.deal && <span>• {a.deal.title}</span>}
+          {a.deal && <span>• {shortDash(a.deal.title)}</span>}
           {a.follow_up_date && (
             <span className="text-amber-600">• Suivi: {new Date(a.follow_up_date).toLocaleDateString("fr")}</span>
           )}

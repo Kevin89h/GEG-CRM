@@ -19,7 +19,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const { data: people } = ids.length
       ? await createAdminClient().from("profiles").select("id, full_name, email").in("id", ids)
       : { data: [] }
-    const name = (uid: string | null) => people?.find(p => p.id === uid)?.full_name || people?.find(p => p.id === uid)?.email || "—"
+    const name = (uid: string | null) => people?.find(p => p.id === uid)?.full_name || people?.find(p => p.id === uid)?.email || "-"
     return NextResponse.json({
       notes: (data ?? []).map(n => ({ id: n.id, text: (n.payload as { text?: string } | null)?.text ?? "", created_at: n.created_at, author: name(n.user_id) })),
     })

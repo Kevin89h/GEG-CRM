@@ -1,8 +1,9 @@
 "use client"
 
 import { Fragment, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Filter, RotateCcw, Search } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, Filter, RotateCcw, Search } from "lucide-react"
 import { exportToXls } from "@/lib/exportXls"
+import { useSticky } from "@/lib/use-sticky"
 import { cn } from "@/lib/utils"
 
 /**
@@ -23,6 +24,8 @@ export interface Column<T> {
   /** Sum shown under the table, on the filtered rows */
   total?: boolean
   className?: string
+  /** Useful but not essential: hidden until "Toutes les colonnes" so that the main ones fit without being cut. Always searched and exported. */
+  secondary?: boolean
   /** Column without filter, sort nor export (buttons) */
   action?: boolean
 }
@@ -33,7 +36,7 @@ const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\
 const active = (f?: FilterValue) => !!f && !!(f.text || f.min || f.max || f.list?.length)
 const noop = () => () => {}
 
-export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, initialFilters = {}, pageSize = 50, empty = "Aucune ligne", expand, initialExpanded, rowClass, toolbar, summary, searchPlaceholder = "Rechercher dans la liste…" }: {
+export function DataTable<T>({ columns: every, rows, rowKey, name, initialSort = null, initialFilters = {}, pageSize = 50, empty = "Aucune ligne", expand, initialExpanded, rowClass, toolbar, summary, searchPlaceholder = "Rechercher dans la liste…" }: {
   columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string
   /** Name of the export, also used to find the filters again when coming back to the list */
   name: string
@@ -63,7 +66,10 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
   }
   const setFilter = (k: string, f: FilterValue) => set({ filters: { ...state.filters, [k]: f } })
 
-  const data = columns.filter(c => !c.action)
+  const [wide, setWide] = useSticky(`${name}/colonnes`, false), extra = every.filter(c => c.secondary).length
+  // a filtered or sorted column is always visible
+  const columns = every.filter(c => !c.secondary || wide || active(state.filters[c.key]) || state.sort?.key === c.key)
+  const data = every.filter(c => !c.action)
   const filtered = useMemo(() => {
     const q = norm(state.search).split(/\s+/).filter(Boolean)
     const out = rows.filter(r => {
@@ -75,7 +81,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
         const f = state.filters[c.key]
         if (!active(f)) return true
         const v = c.value(r)
-        if (f!.list?.length && !f!.list.includes(String(v ?? "—"))) return false
+        if (f!.list?.length && !f!.list.includes(String(v ?? "-"))) return false
         if (f!.text && !norm(v).includes(norm(f!.text))) return false
         if (c.type === "number") {
           if (f!.min && !(v != null && Number(v) >= Number(f!.min))) return false
@@ -100,7 +106,7 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, state, columns])
+  }, [rows, state, every])
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const page = Math.min(state.page, pages)
@@ -113,10 +119,10 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
     {summary?.(filtered)}
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-gray-100">
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input aria-label="Rechercher" value={state.search} onChange={e => set({ search: e.target.value })} placeholder={searchPlaceholder}
-            className="w-64 pl-8 pr-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            className="w-full sm:w-64 pl-8 pr-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         {toolbar}
         {any && (
@@ -127,6 +133,9 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
         <span className="ml-auto text-xs text-gray-500" data-testid="list-count">
           {any ? `${filtered.length.toLocaleString("fr")} sur ${rows.length.toLocaleString("fr")}` : `${rows.length.toLocaleString("fr")} ligne${rows.length > 1 ? "s" : ""}`}
         </span>
+        {extra > 0 && <button type="button" aria-pressed={wide} onClick={() => setWide(!wide)} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
+          <Columns3 className="w-3.5 h-3.5" /> {wide ? "Colonnes principales" : `Toutes les colonnes (+${extra})`}
+        </button>}
         <button type="button" disabled={!filtered.length} onClick={() => exportToXls(filtered.map(r => Object.fromEntries(data.map(c => {
           const v = c.value(r)
           return [c.label, c.type === "date" && v ? String(v).slice(0, 10) : c.type === "number" && v != null ? String(v).replace(".", ",") : v ?? ""]
@@ -135,14 +144,16 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
         </button>
       </div>
 
-      <div className="overflow-x-auto min-h-[180px]">
+      <p className="sm:hidden px-4 pt-2 text-xs text-gray-500">Faites glisser le tableau vers la gauche pour voir les autres colonnes.</p>
+      {/* the header and the first column stay in view, and the horizontal bar stays reachable without going down the whole list */}
+      <div className="overflow-auto min-h-[220px] lg:max-h-[72vh]">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200 text-xs text-gray-600">
               {columns.map((c, i) => {
                 const f = state.filters[c.key], sorted = state.sort?.key === c.key ? state.sort.dir : null
                 return (
-                  <th key={c.key} className={cn("relative px-2 py-2.5 font-semibold align-bottom", c.align === "right" || c.type === "number" ? "text-right" : "text-left", c.className)}>
+                  <th key={c.key} className={cn("sticky top-0 bg-gray-50 px-2 py-2.5 font-semibold align-bottom shadow-[inset_0_-1px_0_#e5e7eb]", i === 0 ? "left-0 z-20" : "z-10", open === c.key && "z-30", c.align === "right" || c.type === "number" ? "text-right" : "text-left", c.className)}>
                     {c.action ? c.label : (
                       <span className={cn("inline-flex flex-col gap-0.5", c.align === "right" || c.type === "number" ? "items-end" : "items-start")}>
                         <span>{c.label}</span>
@@ -181,12 +192,12 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
               const id = rowKey(r)
               return (
                 <Fragment key={id}>
-                  <tr className={cn("hover:bg-blue-50/30", expand && "cursor-pointer", rowClass?.(r))}
+                  <tr className={cn("group hover:bg-blue-50/30", expand && "cursor-pointer", rowClass?.(r))}
                     onClick={expand ? e => { if (!(e.target as HTMLElement).closest("a,button,input,select,label")) setExpanded(expanded === id ? null : id) } : undefined}>
-                    {columns.map(c => {
+                    {columns.map((c, i) => {
                       const v = c.value(r)
-                      return <td key={c.key} className={cn("px-2 py-2.5", c.align === "right" || c.type === "number" ? "text-right tabular-nums" : "", c.className)}>
-                        {c.render ? c.render(r) : v == null || v === "" ? <span className="text-gray-300">—</span> : c.type === "number" ? Number(v).toLocaleString("fr") : c.type === "date" ? dateFr(String(v)) : v}
+                      return <td key={c.key} className={cn("px-2 py-2.5", i === 0 && "sticky left-0 z-[5] bg-white group-hover:bg-blue-50 max-w-[45vw]", c.align === "right" || c.type === "number" ? "text-right tabular-nums" : "", c.className)}>
+                        {c.render ? c.render(r) : v == null || v === "" ? <span className="text-gray-300">-</span> : c.type === "number" ? Number(v).toLocaleString("fr") : c.type === "date" ? dateFr(String(v)) : v}
                       </td>
                     })}
                   </tr>
@@ -216,11 +227,11 @@ export function DataTable<T>({ columns, rows, rowKey, name, initialSort = null, 
   )
 }
 
-export const dateFr = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? `${s}T12:00:00Z` : s).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" }) : "—")
+export const dateFr = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? `${s}T12:00:00Z` : s).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" }) : "-")
 
 function FilterBody<T>({ column, rows, value, onChange }: { column: Column<T>; rows: T[]; value: FilterValue; onChange: (v: FilterValue) => void }) {
   const cls = "w-full px-2 py-1.5 text-sm border border-gray-200 rounded"
-  const values = useMemo(() => column.type === "list" ? [...new Set(rows.map(r => String(column.value(r) ?? "—")))].sort((a, b) => a.localeCompare(b, "fr")) : [], [column, rows])
+  const values = useMemo(() => column.type === "list" ? [...new Set(rows.map(r => String(column.value(r) ?? "-")))].sort((a, b) => a.localeCompare(b, "fr")) : [], [column, rows])
   if (column.type === "list") return (
     <div className="max-h-56 overflow-y-auto space-y-1">
       {values.map(v => (

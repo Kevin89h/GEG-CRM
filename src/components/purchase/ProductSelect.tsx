@@ -6,7 +6,7 @@ import { Search } from "lucide-react"
 
 export interface PickProduct { id: string; name: string; code: string | null; reference: string | null; brand: string | null; packaging: string | null; service?: boolean }
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-export const productText = (p: PickProduct) => [p.code, p.name].filter(Boolean).join(" — ")
+export const productText = (p: PickProduct) => [p.code, p.name].filter(Boolean).join(" - ")
 
 /** Product search by code, name, brand, commercial reference and packaging. */
 export function ProductSelect({ products, value, onPick, label }: { products: PickProduct[]; value: string | null; onPick: (p: PickProduct) => void; label: string }) {
@@ -20,7 +20,7 @@ export function ProductSelect({ products, value, onPick, label }: { products: Pi
   }, [products, text])
   useEffect(() => {
     if (text === null) return
-    const place = () => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 4, left: r.left, width: Math.max(r.width, 380) }) }
+    const place = () => { const r = ref.current?.getBoundingClientRect(); if (r) { const width = Math.min(Math.max(r.width, 380), innerWidth - 16); setPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, innerWidth - width - 8)), width }) } }
     place()
     window.addEventListener("scroll", place, true); window.addEventListener("resize", place)
     return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place) }
@@ -38,7 +38,7 @@ export function ProductSelect({ products, value, onPick, label }: { products: Pi
           {!found.length && <li className="px-3 py-2 text-gray-400">Aucun produit : vérifiez le catalogue avant de créer une fiche</li>}
           {found.slice(0, 50).map(p => (
             <li key={p.id} onMouseDown={e => { e.preventDefault(); onPick(p); setText(null); ref.current?.blur() }} className="px-3 py-1.5 cursor-pointer hover:bg-blue-50">
-              <span className="font-mono text-xs text-blue-700 mr-2">{p.code ?? "—"}</span>{p.name}
+              <span className="font-mono text-xs text-blue-700 mr-2">{p.code ?? "-"}</span>{p.name}
               <span className="ml-2 text-xs text-gray-400">{[p.brand, p.packaging].filter(Boolean).join(" · ")}</span>
             </li>
           ))}

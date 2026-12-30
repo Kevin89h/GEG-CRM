@@ -1,3 +1,4 @@
+import { shortDash } from "@/lib/utils"
 import React from "react"
 import {
   Document, Page, View, Text, Image, StyleSheet, Font, renderToBuffer,
@@ -18,7 +19,7 @@ function fmt(value: number, decimals = 0): string {
 }
 
 function fmtDate(iso: string | null): string {
-  if (!iso) return "—"
+  if (!iso) return "-"
   try {
     return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
   } catch { return iso }
@@ -221,13 +222,13 @@ export async function renderFactureFournisseurPdf(props: Props): Promise<Buffer>
               return (
                 <View key={l.id} style={[s.tableRow, i % 2 === 1 ? s.tableRowEven : {}]} wrap={false}>
                   <View style={{ flex: 4 }}>
-                    <Text style={s.tdDesc}>{l.description}</Text>
+                    <Text style={s.tdDesc}>{shortDash(l.description)}</Text>
                   </View>
                   <Text style={[{ width: 50, fontSize: 8.5, color: "#333" }, s.tdR]}>{fmt(l.quantity, 2)}</Text>
                   <Text style={[{ width: 80, fontSize: 8.5, color: "#333" }, s.tdR]}>{fmt(l.unit_price, dec)} {cur}</Text>
                   {hasTva && (
                     <Text style={[{ width: 40, fontSize: 8, color: "#aaa" }, s.tdR]}>
-                      {l.tax_rate > 0 ? `${l.tax_rate}%` : "—"}
+                      {l.tax_rate > 0 ? `${l.tax_rate}%` : "-"}
                     </Text>
                   )}
                   <Text style={[{ width: 80 }, s.tdAmt]}>{fmt(dec === 0 ? Math.round(total) : total, dec)} {cur}</Text>
@@ -265,7 +266,7 @@ export async function renderFactureFournisseurPdf(props: Props): Promise<Buffer>
               {payments.map((p, i) => (
                 <View key={i} style={s.totPaid}>
                   <Text style={s.totPaidLabel}>Paiement {fmtDate(p.paid_at.slice(0, 10))}</Text>
-                  <Text style={s.totPaidValue}>− {fmt(["GNF","XOF"].includes(p.currency) ? Math.round(p.amount) : p.amount, ["GNF","XOF"].includes(p.currency) ? 0 : 2)} {p.currency === "GNF" ? "FG" : p.currency}</Text>
+                  <Text style={s.totPaidValue}>- {fmt(["GNF","XOF"].includes(p.currency) ? Math.round(p.amount) : p.amount, ["GNF","XOF"].includes(p.currency) ? 0 : 2)} {p.currency === "GNF" ? "FG" : p.currency}</Text>
                 </View>
               ))}
               {payments.length > 0 && (

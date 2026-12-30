@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" })
 
 export const metadata: Metadata = {
   title: "GEG CRM",
-  description: "Customer Relationship Management — Global Energy Group",
+  description: "Customer Relationship Management - Global Energy Group",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "GEG CRM",
-    description: "Customer Relationship Management — Global Energy Group",
+    description: "Customer Relationship Management - Global Energy Group",
     url: "https://crm.gegoil.com",
     siteName: "GEG CRM",
     images: [
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "GEG CRM",
-    description: "Customer Relationship Management — Global Energy Group",
+    description: "Customer Relationship Management - Global Energy Group",
     images: ["https://crm.gegoil.com/og-image.png"],
   },
 }

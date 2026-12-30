@@ -1,3 +1,4 @@
+import { shortDash } from "@/lib/utils"
 import React from "react"
 import {
   Document, Page, View, Text, Image, StyleSheet, Font, renderToBuffer,
@@ -18,7 +19,7 @@ function fmt(value: number, decimals = 0): string {
 }
 
 function fmtDate(iso: string | null): string {
-  if (!iso) return "—"
+  if (!iso) return "-"
   try {
     return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
   } catch { return iso }
@@ -306,7 +307,7 @@ export async function renderFacturePdf(props: Props): Promise<Buffer> {
           {printedLines.map((l, i) => {
             if (isComment(l)) return (
               <View key={l.id} style={[s.tableRow, i % 2 === 1 ? s.tableRowEven : {}]} wrap={false}>
-                <Text style={{ flex: 1, fontSize: 8.5, fontFamily: "Helvetica-Oblique", color: "#444", lineHeight: 1.4 }}>{l.description}</Text>
+                <Text style={{ flex: 1, fontSize: 8.5, fontFamily: "Helvetica-Oblique", color: "#444", lineHeight: 1.4 }}>{shortDash(l.description)}</Text>
               </View>
             )
             const disc = 1 - (l.discount ?? 0) / 100
@@ -319,7 +320,7 @@ export async function renderFacturePdf(props: Props): Promise<Buffer> {
                     <Image src={l.image_url} style={{ width: 32, height: 32, borderRadius: 4, objectFit: "cover" }} />
                   )}
                   <View style={{ flex: 1 }}>
-                    <Text style={s.tdDesc}>{l.description}</Text>
+                    <Text style={s.tdDesc}>{shortDash(l.description)}</Text>
                     {l.discount > 0 && <Text style={s.tdMuted}>Remise {l.discount}%</Text>}
                   </View>
                 </View>
@@ -327,7 +328,7 @@ export async function renderFacturePdf(props: Props): Promise<Buffer> {
                 <Text style={[{ width: 80, fontSize: 8.5, color: "#333" }, s.tdR]}>{fmt(l.unit_price, dec)} {cur}</Text>
                 {hasTva && (
                   <Text style={[{ width: 40, fontSize: 8, color: "#aaa" }, s.tdR]}>
-                    {rate > 0 ? `TVA ${rate}%` : "—"}
+                    {rate > 0 ? `TVA ${rate}%` : "-"}
                   </Text>
                 )}
                 <Text style={[{ width: 80 }, s.tdAmt]}>{fmt(sub, dec)} {cur}</Text>
@@ -375,7 +376,7 @@ export async function renderFacturePdf(props: Props): Promise<Buffer> {
             {payments.map((p, i) => (
               <View key={i} style={s.totPaid}>
                 <Text style={s.totPaidLabel}>Versement {fmtDate(p.paid_at.slice(0, 10))}</Text>
-                <Text style={s.totPaidValue}>− {fmtAmt(p.amount)}</Text>
+                <Text style={s.totPaidValue}>- {fmtAmt(p.amount)}</Text>
               </View>
             ))}
             {payments.length > 0 && (
@@ -404,10 +405,10 @@ export async function renderFacturePdf(props: Props): Promise<Buffer> {
                 </View>
                 {relevantAccounts.filter(a => a.currency === c).map((acc, i) => (
                   <View key={i} style={s.bankRow}>
-                    <Text style={s.bankInst}>{acc.institution}</Text>
+                    <Text style={s.bankInst}>{shortDash(acc.institution)}</Text>
                     <Text style={s.bankNum}>{acc.account_number}</Text>
-                    <Text style={s.bankSwift}>{acc.swift ?? "—"}</Text>
-                    <Text style={s.bankIban}>{acc.iban ?? "—"}</Text>
+                    <Text style={s.bankSwift}>{acc.swift ?? "-"}</Text>
+                    <Text style={s.bankIban}>{acc.iban ?? "-"}</Text>
                   </View>
                 ))}
               </View>

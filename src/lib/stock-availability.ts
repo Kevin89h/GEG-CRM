@@ -41,13 +41,13 @@ export async function loadAvailability(db: Db, productId: string): Promise<Avail
     totals: availabilityOf(view.data),
     depots: whs.map(w => ({ id: w.id, name: wh.get(w.id)!, kind: w.kind, active: w.is_active, quantity: levels.filter(l => l.warehouse_id === w.id).reduce((s, l) => s + Number(l.quantity), 0) }))
       .filter(w => w.quantity !== 0 || (w.kind === "physical" && w.active)),
-    transit: transit.map(l => { const t = joinOne(l.t as T)!; return { id: t.id, number: t.number, from: wh.get(t.from_warehouse_id) ?? "—", to: wh.get(t.to_warehouse_id) ?? "—", quantity: Number(l.qty_sent) - Number(l.qty_received) } }).filter(t => t.quantity > 0),
+    transit: transit.map(l => { const t = joinOne(l.t as T)!; return { id: t.id, number: t.number, from: wh.get(t.from_warehouse_id) ?? "-", to: wh.get(t.to_warehouse_id) ?? "-", quantity: Number(l.qty_sent) - Number(l.qty_received) } }).filter(t => t.quantity > 0),
     purchases: lines.map(l => {
       const o = joinOne(l.o as O)!
       const got = Math.max(Number(l.qty_received ?? 0), received.filter(r => r.order_line_id === l.id).reduce((s, r) => s + Number(r.quantity), 0))
       const counted = OPEN_STATUSES.includes(o.status)
-      return { id: o.id, number: o.number, supplier: o.supplier_name ?? "—", ordered: Number(l.quantity), received: got, remaining: counted ? Math.max(Number(l.quantity) - got, 0) : 0, expected: o.expected_date, stage: STAGE_LABEL[purchaseStage(o.status)], counted, date: o.order_date ?? "" }
+      return { id: o.id, number: o.number, supplier: o.supplier_name ?? "-", ordered: Number(l.quantity), received: got, remaining: counted ? Math.max(Number(l.quantity) - got, 0) : 0, expected: o.expected_date, stage: STAGE_LABEL[purchaseStage(o.status)], counted, date: o.order_date ?? "" }
     }).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || b.date.localeCompare(a.date)),
-    commitments: commitments.filter(c => Number(c.quantite) > 0).map(c => ({ id: c.document_id, kind: c.source === "devis" ? "devis" as const : "facture" as const, number: c.document, client: client.get(c.account_id ?? "") ?? "—", quantity: Number(c.quantite) })),
+    commitments: commitments.filter(c => Number(c.quantite) > 0).map(c => ({ id: c.document_id, kind: c.source === "devis" ? "devis" as const : "facture" as const, number: c.document, client: client.get(c.account_id ?? "") ?? "-", quantity: Number(c.quantite) })),
   }
 }

@@ -78,7 +78,7 @@ export async function GET(
     termsConditions: (order as Record<string, unknown>).terms_conditions as Record<string, string> | null ?? null,
     generalConditions: (order as Record<string, unknown>).conditions_generales as string | null ?? null,
     paymentTerms: (order as Record<string, unknown>).payment_terms as string | null ?? null,
-    accountName: (account as Record<string, string> | null)?.name ?? "—",
+    accountName: (account as Record<string, string> | null)?.name ?? "-",
     accountCountry: (account as Record<string, string> | null)?.country ?? null,
     salespersonName: (salesperson as Record<string, string> | null)?.full_name ?? null,
     lines,

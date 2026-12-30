@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useMemo } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import Link from "next/link"
 import { Search, CreditCard, Building2, Smartphone, Banknote, ChevronLeft, ChevronRight, Download } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
@@ -47,17 +48,17 @@ const journalIcon = {
 }
 
 function fmtDate(iso: string) {
-  if (!iso) return "—"
+  if (!iso) return "-"
   const d = new Date(iso)
   return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: undefined })
 }
 
 export default function PaiementsClient({ payments, locale, fx }: Props) {
   const { can } = usePerms()
-  const [search, setSearch] = useState("")
-  const [filterJournal, setFilterJournal] = useState("all")
-  const [filterStatus, setFilterStatus] = useState("all")
-  const [page, setPage] = useState(1)
+  const [search, setSearch] = useSticky("comptabilite/paiements/search", "")
+  const [filterJournal, setFilterJournal] = useSticky("comptabilite/paiements/filterJournal", "all")
+  const [filterStatus, setFilterStatus] = useSticky("comptabilite/paiements/filterStatus", "all")
+  const [page, setPage] = useSticky("comptabilite/paiements/page", 1)
 
   const journals = useMemo(() => {
     const seen = new Map<string, string>()
@@ -92,7 +93,7 @@ export default function PaiementsClient({ payments, locale, fx }: Props) {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Paiements</h1>
           <p className="text-sm text-gray-500 mt-0.5">
@@ -104,7 +105,7 @@ export default function PaiementsClient({ payments, locale, fx }: Props) {
             </div>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {/* Exporting the treasury journal needs "tresorerie.saisir" (saisir, modifier, exporter) */}
           {can("tresorerie.saisir") && <button
             onClick={() => exportToXls(payments.map(p => ({
@@ -172,10 +173,10 @@ export default function PaiementsClient({ payments, locale, fx }: Props) {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
         {/* Count + pagination header */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-gray-50 text-xs text-gray-500">
-          <span>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} sur {filtered.length}</span>
+          <span>{(currentPage - 1) * PAGE_SIZE + 1}-{Math.min(currentPage * PAGE_SIZE, filtered.length)} sur {filtered.length}</span>
           <div className="flex items-center gap-1">
             <button
               onClick={() => setPage(p => Math.max(1, p - 1))}
@@ -216,7 +217,7 @@ export default function PaiementsClient({ payments, locale, fx }: Props) {
               </tr>
             ) : slice.map(p => {
               const Icon = journalIcon[(p.journal_type ?? "bank") as keyof typeof journalIcon] ?? Building2
-              const status = statusConfig[p.invoice_status ?? ""] ?? { label: "—", className: "bg-gray-100 text-gray-500 border border-gray-200" }
+              const status = statusConfig[p.invoice_status ?? ""] ?? { label: "-", className: "bg-gray-100 text-gray-500 border border-gray-200" }
               return (
                 <tr
                   key={p.id}
@@ -231,10 +232,10 @@ export default function PaiementsClient({ payments, locale, fx }: Props) {
                         <Icon className="w-3.5 h-3.5 text-gray-400 shrink-0" />
                         {p.journal_name}
                       </span>
-                    ) : "—"}
+                    ) : "-"}
                   </td>
                   <td className="px-4 py-3 text-gray-500">{p.method}</td>
-                  <td className="px-4 py-3 font-medium text-gray-900 max-w-[220px] truncate">{p.client_name ?? "—"}</td>
+                  <td className="px-4 py-3 font-medium text-gray-900 max-w-[220px] truncate">{p.client_name ?? "-"}</td>
                   <td className="px-4 py-3 text-right font-semibold text-gray-900 whitespace-nowrap">
                     {formatCurrency(p.amount, p.currency)}
                   </td>

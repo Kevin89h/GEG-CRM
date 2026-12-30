@@ -4,9 +4,9 @@
 // linked to catalogue fiches in a separate table. The documents are never modified (amounts, VAT, PDF, stock).
 // Actions (link, validate, correct, cancel) only with "produits.gerer"; the server checks everything again.
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import { useSticky } from "@/lib/use-sticky"
 import { useParams } from "next/navigation"
-import { ArrowLeft, Search, Link2, Check, RefreshCw, X, ChevronDown, ChevronRight, Info, ExternalLink } from "lucide-react"
+import { Search, Link2, Check, RefreshCw, X, ChevronDown, ChevronRight, Info, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { ProductPickerDialog, type CatalogProduct } from "@/components/sales/ProductPicker"
@@ -103,8 +103,8 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  const [filter, setFilter] = useState<Filter>("all")
-  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useSticky<Filter>("stock/produits/rattachements/filter", "all")
+  const [search, setSearch] = useSticky("stock/produits/rattachements/search", "")
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
@@ -275,15 +275,12 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
   return (
     <div>
       <div className="flex items-start gap-3 mb-4">
-        <Link href={`/${locale}/stock/produits`} className="mt-1.5 text-gray-400 hover:text-gray-600 transition" title="Retour au catalogue">
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
         <div className="flex-1 min-w-0">
           <h1 className="text-2xl font-bold text-gray-900">Correspondance des lignes historiques</h1>
           <p className="text-gray-500 text-sm mt-0.5">
             Anciennes lignes libres des devis et factures, à relier aux fiches du catalogue
             <span className="mx-1.5 text-gray-300">·</span>
-            <span className="text-gray-400">Catalogue — {companyName}</span>
+            <span className="text-gray-400">Catalogue - {companyName}</span>
           </p>
         </div>
         <button
@@ -413,7 +410,7 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
                         </div>
                         {r.document_date && <div className="text-xs text-gray-400">{fmtDate(r.document_date, locale)}</div>}
                       </td>
-                      <td className="px-4 py-3 text-gray-700">{r.account ?? "—"}</td>
+                      <td className="px-4 py-3 text-gray-700">{r.account ?? "-"}</td>
                       <td className="px-4 py-3 text-gray-900 max-w-xs">
                         <span className="whitespace-pre-line">{r.description}</span>
                       </td>
@@ -439,13 +436,13 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
                             </div>
                             <div className="text-xs text-gray-500 mt-0.5">
                               {l.status === "validated" && l.validated_by_name && l.validated_by_name !== l.created_by_name
-                                ? <>Proposé par {l.created_by_name ?? "—"} le {fmtDateTime(l.created_at, locale)} · validé par {l.validated_by_name} le {fmtDateTime(l.validated_at, locale)}</>
-                                : <>Par {l.created_by_name ?? "—"} le {fmtDateTime(l.created_at, locale)}</>}
+                                ? <>Proposé par {l.created_by_name ?? "-"} le {fmtDateTime(l.created_at, locale)} · validé par {l.validated_by_name} le {fmtDateTime(l.validated_at, locale)}</>
+                                : <>Par {l.created_by_name ?? "-"} le {fmtDateTime(l.created_at, locale)}</>}
                             </div>
                             {l.note && <div className="text-xs text-gray-500 italic mt-0.5">{l.note}</div>}
                             {l.blocked_reason && (
                               <div className="mt-1 inline-flex items-start gap-1 px-2 py-1 rounded-md text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                                ⚠ {l.blocked_reason} — validation impossible tant que ce point n'est pas confirmé
+                                ⚠ {l.blocked_reason} - validation impossible tant que ce point n'est pas confirmé
                               </div>
                             )}
                           </div>
@@ -506,12 +503,12 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
                                   {h.product?.to_complete && <ToCompleteBadge />}
                                   {h.source === "auto_h4" && <span className="text-[11px] text-gray-400">(proposition automatique)</span>}
                                 </div>
-                                <div className="mt-0.5">Créé par {h.created_by_name ?? "—"} le {fmtDateTime(h.created_at, locale)}</div>
-                                {h.validated_at && <div>Validé par {h.validated_by_name ?? "—"} le {fmtDateTime(h.validated_at, locale)}</div>}
+                                <div className="mt-0.5">Créé par {h.created_by_name ?? "-"} le {fmtDateTime(h.created_at, locale)}</div>
+                                {h.validated_at && <div>Validé par {h.validated_by_name ?? "-"} le {fmtDateTime(h.validated_at, locale)}</div>}
                                 {h.cancelled_at && (
                                   <div className="text-red-700">
-                                    Annulé par {h.cancelled_by_name ?? "—"} le {fmtDateTime(h.cancelled_at, locale)}
-                                    {h.cancel_reason ? ` — motif : ${h.cancel_reason}` : ""}
+                                    Annulé par {h.cancelled_by_name ?? "-"} le {fmtDateTime(h.cancelled_at, locale)}
+                                    {h.cancel_reason ? ` - motif : ${h.cancel_reason}` : ""}
                                   </div>
                                 )}
                                 {h.note && <div className="italic">Note : {h.note}</div>}
@@ -546,7 +543,7 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
           <div className="p-6 space-y-4">
             <div className="text-sm text-gray-700 space-y-1">
               <p>Ligne : <strong>{reasonFor.row.description}</strong></p>
-              <p>Fiche actuelle : <strong>{reasonFor.row.link?.product?.name ?? "—"}</strong></p>
+              <p>Fiche actuelle : <strong>{reasonFor.row.link?.product?.name ?? "-"}</strong></p>
               <p className="text-gray-500 text-xs">
                 {reasonFor.mode === "correct"
                   ? "Vous choisirez ensuite la bonne fiche. L'ancienne correspondance sera annulée et gardée dans l'historique avec ce motif."

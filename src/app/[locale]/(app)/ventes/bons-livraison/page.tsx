@@ -51,12 +51,12 @@ export default async function BonsLivraisonPage({ searchParams }: { searchParams
 
   const list = bons.map(b => {
     const account = b.account_id ?? source.get(b.invoice_id ?? b.order_id ?? "")?.account_id
-    return { ...b, client_name: account ? (accountMap[account] ?? "—") : "—" }
+    return { ...b, client_name: account ? (accountMap[account] ?? "-") : "-" }
   })
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-2xl font-bold">Bons de livraison{quote ? ` du devis ${quote.number}` : ""}</h1>
         {quote && (
           <div className="flex gap-4 text-sm">
@@ -71,7 +71,7 @@ export default async function BonsLivraisonPage({ searchParams }: { searchParams
           Aucun bon de livraison
         </div>
       ) : (
-        <div className="bg-white rounded-xl border overflow-hidden">
+        <div className="bg-white rounded-xl border overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b">
               <tr>
@@ -95,7 +95,7 @@ export default async function BonsLivraisonPage({ searchParams }: { searchParams
                   </td>
                   <td className="px-4 py-3 text-gray-700">{b.client_name}</td>
                   <td className="px-4 py-3 text-gray-500">
-                    {b.delivery_date ? formatDate(b.delivery_date) : "—"}
+                    {b.delivery_date ? formatDate(b.delivery_date) : "-"}
                   </td>
                   <td className="px-4 py-3 text-gray-500">{formatDate(b.created_at)}</td>
                   <td className="px-4 py-3">

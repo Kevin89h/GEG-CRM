@@ -194,6 +194,7 @@ export const PAGE_RULES: Record<string, string[]> = {
   "stock/produits": ["produits.voir"],
   "stock/produits/rattachements": ["produits.voir"],
   "stock/inventaire": ["stock.inventaire", "stock.inventaire_valider"],
+  "stock/inventaire/ajustement": ["stock.inventaire_valider"],
   "stock/operations": ["stock.voir"],
   "stock/documents": ["stock.voir", "livraisons.confirmer", "achats.receptionner"],
   "stock/mouvements/nouveau": ["stock.mouvement_manuel"],

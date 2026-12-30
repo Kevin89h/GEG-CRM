@@ -2,8 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Truck, ArrowLeft, Package, AlertTriangle } from "lucide-react"
-import Link from "next/link"
+import { Truck, Package, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { usePerms } from "@/components/PermissionsProvider"
@@ -143,12 +142,6 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
     <div className="max-w-4xl mx-auto px-4 py-8">
       {/* Header */}
       <div className="flex items-center gap-3 mb-8">
-        <Link
-          href={`/${locale}/ventes/devis/${orderId}`}
-          className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Nouveau bon de livraison</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Commande {orderNumber}</p>
@@ -171,7 +164,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
       </div>
 
       {/* Lines table */}
-      <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden mb-6">
+      <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-x-auto mb-6">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700">
@@ -215,7 +208,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
                   </td>
                   <td className="px-4 py-3 text-right">
                     {isFullyDelivered ? (
-                      <span className="text-gray-300 dark:text-gray-600 text-xs">—</span>
+                      <span className="text-gray-300 dark:text-gray-600 text-xs">-</span>
                     ) : (
                       <input
                         type="number"
@@ -253,7 +246,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
           <div className="flex items-start gap-3 mb-3">
             <AlertTriangle className="w-5 h-5 shrink-0 text-red-600" />
             <div>
-              <p className="font-semibold">Stock insuffisant — livraison bloquée</p>
+              <p className="font-semibold">Stock insuffisant - livraison bloquée</p>
               {error && <p className="mt-0.5">{error}</p>}
             </div>
           </div>

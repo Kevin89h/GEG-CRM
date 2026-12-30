@@ -92,7 +92,7 @@ export default function StockAlert({ lines, onAvailability, className = "", devi
             <p key={id}>
               <span className="font-medium text-gray-800">{[a.product_code, a.name].filter(Boolean).join(" ")}</span>
               {[a.brand, a.packaging, a.packaging ? null : a.unit ? `unité : ${a.unit}` : null].filter(Boolean).length > 0 && <> ({[a.brand, a.packaging, a.packaging ? null : a.unit ? `unité : ${a.unit}` : null].filter(Boolean).join(" · ")})</>}
-              {" — "}en stock <strong>{formatNumber(a.total)}</strong>
+              {" - "}en stock <strong>{formatNumber(a.total)}</strong>
               {a.total !== 0 && ` (${a.warehouses.filter(w => w.quantity !== 0).map(w => `${w.name} : ${formatNumber(w.quantity)}`).join(" · ")})`}
               {a.attendu !== 0 && ` · attendu ${formatNumber(a.attendu)}`}
               {a.autres !== 0 && ` · réservé pour d'autres clients ou documents ${formatNumber(a.autres)}`}
@@ -106,7 +106,7 @@ export default function StockAlert({ lines, onAvailability, className = "", devi
           <AlertTriangle className={`w-4 h-4 mt-0.5 shrink-0 ${level === "short" ? "text-red-600" : "text-amber-600"}`} />
           <div className="space-y-0.5">
             <p className="font-semibold">
-              {level === "short" ? "Disponibilité insuffisante" : level === "wait" ? "À livrer après réception" : "Aucun dépôt ne couvre seul la quantité"} — {a.name}
+              {level === "short" ? "Disponibilité insuffisante" : level === "wait" ? "À livrer après réception" : "Aucun dépôt ne couvre seul la quantité"} - {a.name}
             </p>
             {level === "short" && <p>Demandé : <strong>{formatNumber(qty)}</strong> · disponible : <strong>{formatNumber(Math.max(a.commercial, 0))}</strong> · manque : <strong>{formatNumber(qty - a.commercial)}</strong>.{action ? ` ${action} tant que ce manque n'est pas couvert par un stock ou un achat validé.` : ""}</p>}
             {level === "wait" && <p>{formatNumber(Math.max(a.immediat, 0))} livrable(s) tout de suite sur {formatNumber(qty)}. Le reste est couvert par la marchandise attendue ({formatNumber(a.attendu)}).</p>}

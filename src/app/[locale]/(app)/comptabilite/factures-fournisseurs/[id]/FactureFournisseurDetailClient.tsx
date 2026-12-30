@@ -1,10 +1,9 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import Link from "next/link"
-import { ArrowLeft, Plus, X, ChevronDown, Ban, Trash2, Printer, FileMinus, Copy, Download } from "lucide-react"
+import { Plus, X, ChevronDown, Ban, Trash2, Printer, FileMinus, Copy, Download } from "lucide-react"
 import ActivityLog from "@/components/ActivityLog"
-import { formatDate } from "@/lib/utils"
+import { formatDate, shortDash } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { usePerms } from "@/components/PermissionsProvider"
 import { bestDocRate, rateToInput, roundAmount, formatRate, ageInDays, rateOrigin, DOC_RATES_STALE_DAYS, type DocRate } from "@/lib/document-rates-shared"
@@ -214,14 +213,8 @@ export default function FactureFournisseurDetailClient({
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
-      <Link
-        href={`/${locale}/comptabilite/factures-fournisseurs`}
-        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" /> Retour
-      </Link>
 
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{invoice.number}</h1>
           <p className="text-gray-500 mt-0.5">{invoice.supplier_name}</p>
@@ -332,7 +325,7 @@ export default function FactureFournisseurDetailClient({
                   {Object.entries(byCurrency).map(([cur, amt]) => (
                     <div key={cur} className="flex justify-between text-emerald-700">
                       <span>Payé</span>
-                      <span className="font-medium">−{amt.toLocaleString("fr")} {cur}</span>
+                      <span className="font-medium">-{amt.toLocaleString("fr")} {cur}</span>
                     </div>
                   ))}
                   <div className="flex justify-between pt-2 border-t border-gray-100 font-semibold">
@@ -346,7 +339,7 @@ export default function FactureFournisseurDetailClient({
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden mb-6">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto mb-6">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 border-b border-gray-100">
             <tr>
@@ -362,7 +355,7 @@ export default function FactureFournisseurDetailClient({
               const total = Number(l.quantity) * Number(l.unit_price) * (1 + Number(l.tax_rate) / 100)
               return (
                 <tr key={l.id}>
-                  <td className="px-4 py-3 text-gray-800">{l.description}</td>
+                  <td className="px-4 py-3 text-gray-800">{shortDash(l.description)}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{Number(l.quantity).toLocaleString("fr")}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{Number(l.unit_price).toLocaleString("fr")}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{Number(l.tax_rate)}%</td>
@@ -375,7 +368,7 @@ export default function FactureFournisseurDetailClient({
       </div>
 
       {payments.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden mb-6">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto mb-6">
           <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
             <h2 className="font-semibold text-gray-700 text-sm">Paiements enregistrés</h2>
           </div>
@@ -394,7 +387,7 @@ export default function FactureFournisseurDetailClient({
                 <tr key={p.id}>
                   <td className="px-4 py-3 text-gray-600">{formatDate(p.paid_at)}</td>
                   <td className="px-4 py-3 text-gray-600">{METHOD_LABEL[p.method] ?? p.method}</td>
-                  <td className="px-4 py-3 text-gray-500">{p.reference ?? "—"}</td>
+                  <td className="px-4 py-3 text-gray-500">{p.reference ?? "-"}</td>
                   <td className="px-4 py-3 text-right font-medium text-emerald-700">{Number(p.amount).toLocaleString("fr")} {p.currency}</td>
                   <td className="px-4 py-3 text-right">
                     {canDeletePayment && (
@@ -431,7 +424,7 @@ export default function FactureFournisseurDetailClient({
       {canPay && modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h2 className="text-lg font-semibold text-gray-900">Enregistrer un paiement</h2>
               <button onClick={() => setModalOpen(false)} className="text-gray-400 hover:text-gray-700">
                 <X className="w-5 h-5" />
@@ -484,7 +477,7 @@ export default function FactureFournisseurDetailClient({
                     const age = ageInDays(ref.date)
                     return (
                       <p className={`text-xs mt-1 ${age > DOC_RATES_STALE_DAYS ? "text-amber-700" : "text-gray-500"}`} data-testid="ref-rate">
-                        {age > DOC_RATES_STALE_DAYS ? "⚠ Taux ancien — " : ""}Taux de référence du {new Date(ref.date + "T00:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC" })} ({rateOrigin(ref.notes)}{ref.inverse ? ", inverse du taux enregistré" : ""}) : 1 {invoice.currency} = {formatRate(ref.rate)} {form.currency}. Modifiable si un taux bancaire ou contractuel s&apos;applique.
+                        {age > DOC_RATES_STALE_DAYS ? "⚠ Taux ancien - " : ""}Taux de référence du {new Date(ref.date + "T00:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC" })} ({rateOrigin(ref.notes)}{ref.inverse ? ", inverse du taux enregistré" : ""}) : 1 {invoice.currency} = {formatRate(ref.rate)} {form.currency}. Modifiable si un taux bancaire ou contractuel s&apos;applique.
                       </p>
                     )
                   })()}
@@ -529,7 +522,7 @@ export default function FactureFournisseurDetailClient({
                     onChange={e => setF("treasury_account_id", e.target.value)}
                     className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="">— Aucun —</option>
+                    <option value="">- Aucun -</option>
                     {treasuryAccounts.map(a => (
                       <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
                     ))}

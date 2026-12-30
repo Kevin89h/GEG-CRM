@@ -93,7 +93,7 @@ export async function GET(req: NextRequest)  {
 
       const html = `<!DOCTYPE html>
   <html><head><meta charset="utf-8">
-  <title>Mouvements — ${accountName}</title>
+  <title>Mouvements - ${accountName}</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 0; padding: 32px; color: #111; }
     h1 { font-size: 22px; margin: 0 0 4px; }
@@ -110,11 +110,11 @@ export async function GET(req: NextRequest)  {
   </style>
   </head>
   <body>
-    <h1>Mouvements — ${accountName}</h1>
+    <h1>Mouvements - ${accountName}</h1>
     <p class="sub">Exporté le ${new Date().toLocaleDateString("fr")}</p>
     <div class="summary">
       <div class="card"><div class="card-label">Total entrées</div><div class="card-value" style="color:#059669">+${totalIn.toLocaleString("fr")} ${currency}</div></div>
-      <div class="card"><div class="card-label">Total sorties</div><div class="card-value" style="color:#dc2626">−${totalOut.toLocaleString("fr")} ${currency}</div></div>
+      <div class="card"><div class="card-label">Total sorties</div><div class="card-value" style="color:#dc2626">-${totalOut.toLocaleString("fr")} ${currency}</div></div>
       <div class="card"><div class="card-label">Solde net</div><div class="card-value">${(totalIn - totalOut).toLocaleString("fr")} ${currency}</div></div>
     </div>
     <table>

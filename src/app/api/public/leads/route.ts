@@ -59,7 +59,7 @@ export async function POST(req: NextRequest)  {
     }
 
     const formLabel = form_type === "distributor" ? "Demande distributeur" : form_type === "email" ? "Demande via email" : "Demande site web"
-    const dealTitle = `${formLabel} — ${resolvedName}`
+    const dealTitle = `${formLabel} - ${resolvedName}`
     const notes = [
       message ? `Message : ${message}` : null,
       source_url ? `Source : ${source_url}` : null,

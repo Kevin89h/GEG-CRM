@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Check, X, ChevronDown } from "lucide-react"
+import { Check, X, ChevronDown } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { getCompanyClientBrowser } from "@/lib/supabase/company-client-browser"
@@ -78,10 +78,10 @@ function AccountPicker({ accounts, value, onSelect, onCreateNew }: {
   }, [])
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative flex-1 min-w-0">
       <div
         onClick={() => { setOpen(true); setQuery("") }}
-        className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg bg-white cursor-text min-h-[36px] min-w-[280px]"
+        className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg bg-white cursor-text min-h-[36px] min-w-0 flex-1 sm:flex-none sm:min-w-[280px]"
       >
         {selected && !open ? (
           <span className="text-sm text-blue-700 font-medium flex-1">{selected.name}</span>
@@ -103,7 +103,7 @@ function AccountPicker({ accounts, value, onSelect, onCreateNew }: {
       </div>
 
       {open && (
-        <div className="absolute z-50 top-full left-0 mt-1 w-full min-w-[320px] bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
+        <div className="absolute z-50 top-full left-0 mt-1 w-full min-w-[min(320px,80vw)] bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
           <div className="max-h-56 overflow-y-auto">
             {filtered.length === 0 && query && (
               <p className="px-4 py-2 text-sm text-gray-400">{t("aucunResultatPour", { query })}</p>
@@ -140,7 +140,7 @@ function Modal({ title, onClose, children, wide = false }: { title: string; onCl
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-2xl shadow-2xl w-full ${wide ? "max-w-2xl" : "max-w-md"} max-h-[90vh] overflow-y-auto p-6 z-10`}>
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <h2 className="text-lg font-bold text-gray-900">{title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
         </div>
@@ -165,7 +165,7 @@ export default function NouveauDevisClient({
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState<string | null>(null)
 
-  const DEFAULT_TC = { prices: "USD", payment_terms: "100% before delivery", validity: "7 days", lead_time: "5–7 days", delivery_location: "To be discussed" }
+  const DEFAULT_TC = { prices: "USD", payment_terms: "100% before delivery", validity: "7 days", lead_time: "5-7 days", delivery_location: "To be discussed" }
   const [tc, setTc] = useState(DEFAULT_TC)
   const setTcField = (key: keyof typeof DEFAULT_TC, val: string) => setTc(prev => ({ ...prev, [key]: val }))
 
@@ -370,7 +370,7 @@ export default function NouveauDevisClient({
       {/* Barre du haut style Odoo */}
       <div className="flex items-center gap-2 mb-0 py-3 border-b border-gray-100 bg-gray-50 px-0 -mx-4 px-4 mb-4">
         <Link href={`/${locale}/ventes/devis`} className="text-sm text-gray-500 hover:text-gray-800 flex items-center gap-1">
-          <ArrowLeft className="w-3.5 h-3.5" /> {t("devis")}
+          {t("devis")}
         </Link>
         <span className="text-gray-300">/</span>
         <span className="text-sm text-gray-700 font-medium">{t("nouveau")}</span>
@@ -412,13 +412,13 @@ export default function NouveauDevisClient({
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
 
         {/* Zone en-tête du document */}
-        <div className="px-8 pt-8 pb-6 border-b border-gray-100">
+        <div className="px-4 sm:px-8 pt-8 pb-6 border-b border-gray-100">
           <h1 className="text-3xl font-light text-gray-800 mb-6">{t("nouveau")}</h1>
-          <div className="grid grid-cols-2 gap-x-16 gap-y-4 text-sm">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-4 text-sm">
             {/* Col gauche */}
             <div className="space-y-3">
               <div className="flex items-start gap-4">
-                <label className="w-36 shrink-0 text-gray-600 pt-1.5">{t("client")}</label>
+                <label className="w-28 sm:w-36 shrink-0 text-gray-600 pt-1.5">{t("client")}</label>
                 <AccountPicker
                   accounts={accounts}
                   value={form.account_id}
@@ -429,13 +429,13 @@ export default function NouveauDevisClient({
 
               {form.account_id && filteredContacts.length > 0 && (
                 <div className="flex items-center gap-4">
-                  <label className="w-36 shrink-0 text-gray-600">{t("contact")}</label>
+                  <label className="w-28 sm:w-36 shrink-0 text-gray-600">{t("contact")}</label>
                   <select
                     value={form.contact_id}
                     onChange={e => setF("contact_id", e.target.value)}
-                    className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px]"
+                    className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-0 flex-1 sm:flex-none sm:min-w-[200px]"
                   >
-                    <option value="">—</option>
+                    <option value="">-</option>
                     {filteredContacts.map(c => (
                       <option key={c.id} value={c.id}>{c.first_name} {c.last_name}</option>
                     ))}
@@ -444,14 +444,14 @@ export default function NouveauDevisClient({
               )}
 
               <div className="flex items-center gap-4">
-                <label className="w-36 shrink-0 text-gray-600">{t("vendeur")}</label>
+                <label className="w-28 sm:w-36 shrink-0 text-gray-600">{t("vendeur")}</label>
                 <select
                   value={form.salesperson_id}
                   onChange={e => {
                     const emp = employees.find(em => em.id === e.target.value)
                     setForm(f => ({ ...f, salesperson_id: e.target.value, commission_rate: emp ? String(emp.commission_rate) : "0" }))
                   }}
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px]"
+                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-0 flex-1 sm:flex-none sm:min-w-[200px]"
                 >
                   <option value="">{t("aucun")}</option>
                   {employees.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
@@ -459,22 +459,22 @@ export default function NouveauDevisClient({
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="w-36 shrink-0 text-gray-600">{t("refClient")}</label>
+                <label className="w-28 sm:w-36 shrink-0 text-gray-600">{t("refClient")}</label>
                 <input
                   value={form.client_order_ref}
                   onChange={e => setF("client_order_ref", e.target.value)}
                   placeholder="Ex: PO-2026-001"
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px]"
+                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-0 flex-1 sm:flex-none sm:min-w-[200px]"
                 />
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="w-36 shrink-0 text-gray-600">Sujet</label>
+                <label className="w-28 sm:w-36 shrink-0 text-gray-600">Sujet</label>
                 <input
                   value={form.title}
                   onChange={e => setF("title", e.target.value)}
                   placeholder="Ex: Fourniture 15W90"
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[280px]"
+                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-0 flex-1 sm:flex-none sm:min-w-[280px]"
                 />
               </div>
             </div>
@@ -492,7 +492,7 @@ export default function NouveauDevisClient({
 
               <div className="flex items-start gap-4">
                 <label className="w-40 shrink-0 text-gray-600 pt-1.5">{t("conditionsDePaiement")}</label>
-                <div className="flex flex-col gap-2 min-w-[200px]">
+                <div className="flex flex-col gap-2 min-w-0 flex-1 sm:flex-none sm:min-w-[200px]">
                   <select
                     value={PAYMENT_TERMS.some(pt => pt.value === form.payment_terms) ? form.payment_terms : "__custom__"}
                     onChange={e => {
@@ -534,9 +534,9 @@ export default function NouveauDevisClient({
                 <select
                   value={form.project_code}
                   onChange={e => setF("project_code", e.target.value)}
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px]"
+                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-0 flex-1 sm:flex-none sm:min-w-[200px]"
                 >
-                  <option value="">—</option>
+                  <option value="">-</option>
                   {PROJECT_OPTIONS.map(p => (
                     <option key={p.value} value={p.value}>{p.label}</option>
                   ))}
@@ -561,7 +561,7 @@ export default function NouveauDevisClient({
         </div>
 
         {/* Onglets */}
-        <div className="flex border-b border-gray-100 px-8">
+        <div className="flex border-b border-gray-100 px-4 sm:px-8 overflow-x-auto">
           {(["lines", "other"] as const).map(tab => {
             const labels = { lines: t("lignesDeLaCommande"), other: t("autresInformations") }
             return (
@@ -582,15 +582,15 @@ export default function NouveauDevisClient({
         {activeTab === "lines" && (
           <div>
             {lines.length > 0 && (
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs font-semibold text-gray-500 border-b border-gray-100">
-                    <th className="text-left px-8 py-2.5 font-medium">{t("produit")}</th>
+                    <th className="text-left px-4 sm:px-8 py-2.5 font-medium">{t("produit")}</th>
                     <th className="text-right px-3 py-2.5 font-medium w-20">{t("quantite")}</th>
                     <th className="text-left px-3 py-2.5 font-medium w-24">{t("unite")}</th>
                     <th className="text-right px-3 py-2.5 font-medium w-32">{t("prixUnitaire")}</th>
                     <th className="text-right px-3 py-2.5 font-medium w-20">{t("remise")}</th>
-                    <th className="text-right px-8 py-2.5 font-medium w-32">{t("montant")}</th>
+                    <th className="text-right px-4 sm:px-8 py-2.5 font-medium w-32">{t("montant")}</th>
                     {form.tva && <th className="text-center px-3 py-2.5 font-medium w-20">Sans TVA</th>}
                     <th className="w-8 pr-2"></th>
                   </tr>
@@ -598,7 +598,7 @@ export default function NouveauDevisClient({
                 <tbody className="divide-y divide-gray-50">
                   {lines.map(l => l.line_type === "comment" ? (
                     <tr key={l.id} className="group bg-gray-50">
-                      <td colSpan={form.tva ? 7 : 6} className="px-8 py-2">
+                      <td colSpan={form.tva ? 7 : 6} className="px-4 sm:px-8 py-2">
                         <div className="flex items-start gap-3">
                           <span className="mt-1 shrink-0 text-[11px] px-1.5 py-0.5 rounded font-medium bg-gray-200 text-gray-600">Commentaire</span>
                           <textarea
@@ -636,7 +636,7 @@ export default function NouveauDevisClient({
                     </tr>
                   ) : (
                     <tr key={l.id} className="group hover:bg-gray-50/50">
-                      <td className="px-8 py-2">
+                      <td className="px-4 sm:px-8 py-2">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm text-blue-700 font-medium">{l.product_name}</span>
                           {l.product_reference && <span className="text-xs text-gray-400 font-mono">[{l.product_reference}]</span>}
@@ -663,7 +663,7 @@ export default function NouveauDevisClient({
                       </td>
                       <td className="px-3 py-2">
                         {/* M5: the unit of the sheet, never another one (choose the sheet of the other packaging instead) */}
-                        <span className="text-sm text-gray-600" title="Conditionnement de la fiche produit">{l.unit_name ?? "—"}</span>
+                        <span className="text-sm text-gray-600" title="Conditionnement de la fiche produit">{l.unit_name ?? "-"}</span>
                       </td>
                       <td className="px-3 py-2">
                         <input
@@ -679,7 +679,7 @@ export default function NouveauDevisClient({
                           className="w-full text-right text-sm outline-none bg-transparent border-b border-transparent hover:border-gray-200 focus:border-blue-400 py-0.5"
                         />
                       </td>
-                      <td className="px-8 py-2 text-right text-sm font-medium text-gray-800 whitespace-nowrap">
+                      <td className="px-4 sm:px-8 py-2 text-right text-sm font-medium text-gray-800 whitespace-nowrap">
                         {formatNumber(lineTotal(l))}
                       </td>
                       {form.tva && (
@@ -700,11 +700,11 @@ export default function NouveauDevisClient({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
 
             {/* Liens Ajouter — style Odoo. Every sales line comes from the catalogue (R1); comments carry text only */}
-            <div className="px-8 py-3 flex items-center gap-5 border-t border-gray-50">
+            <div className="px-4 sm:px-8 py-3 flex flex-wrap items-center gap-5 border-t border-gray-50">
               <button onClick={() => setPickerTarget("new")} className="text-sm text-blue-600 hover:text-blue-500 font-medium transition-colors">
                 {t("ajouterUnProduit")}
               </button>
@@ -718,8 +718,8 @@ export default function NouveauDevisClient({
             <StockAlert className="px-8 pb-3" action="Ce devis ne pourra pas être confirmé" lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id, quantity: l.quantity }))} />
 
             {/* Zone conditions + totaux */}
-            <div className="border-t border-gray-100 px-8 py-5 flex gap-8">
-              <div className="flex-1 space-y-3">
+            <div className="border-t border-gray-100 px-4 sm:px-8 py-5 flex flex-col sm:flex-row gap-8">
+              <div className="flex-1 min-w-0 space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">Conditions générales</label>
                   <textarea
@@ -741,12 +741,12 @@ export default function NouveauDevisClient({
                       { key: "delivery_location" as const, label: "Delivery Location" },
                     ]).map(({ key, label }, i) => (
                       <div key={key} className={`flex items-center gap-2 px-3 py-1.5 ${i > 0 ? "border-t border-gray-50" : ""}`}>
-                        <span className="text-xs font-semibold text-gray-500 w-36 shrink-0">{label}</span>
+                        <span className="text-xs font-semibold text-gray-500 w-28 sm:w-36 shrink-0">{label}</span>
                         <input
                           type="text"
                           value={tc[key]}
                           onChange={e => setTcField(key, e.target.value)}
-                          className="flex-1 text-xs text-gray-600 bg-transparent outline-none py-0.5 border-b border-transparent focus:border-gray-300"
+                          className="flex-1 min-w-0 text-xs text-gray-600 bg-transparent outline-none py-0.5 border-b border-transparent focus:border-gray-300"
                         />
                       </div>
                     ))}
@@ -774,7 +774,7 @@ export default function NouveauDevisClient({
                   />
                 </div>
               </div>
-              <div className="w-64 space-y-2 text-sm">
+              <div className="w-full sm:w-64 space-y-2 text-sm">
                 <div className="flex justify-between text-gray-500">
                   <span>{t("montantHt")}</span>
                   <span className="font-medium">{formatNumber(total)} {form.currency}</span>
@@ -811,7 +811,7 @@ export default function NouveauDevisClient({
 
         {/* Onglet autres infos */}
         {activeTab === "other" && (
-          <div className="px-8 py-6 grid grid-cols-2 gap-x-16 gap-y-4 text-sm">
+          <div className="px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-2 gap-x-16 gap-y-4 text-sm">
             <div className="space-y-3">
               <div className="flex items-center gap-4">
                 <label className="w-44 shrink-0 text-gray-600">{t("tauxDeCommission")}</label>

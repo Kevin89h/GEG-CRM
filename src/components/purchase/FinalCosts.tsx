@@ -21,7 +21,7 @@ interface Fee { key: string; id?: string; type: string; label: string; currency:
 
 /** Table shared by the preview and by the record kept after the finalisation. */
 export function CostLines({ lines, physical, currency }: { lines: CostLine[]; physical: PhysicalStock[] | null; currency: string }) {
-  const m = (v: number | null) => (v == null ? "—" : formatCurrency(v, currency))
+  const m = (v: number | null) => (v == null ? "-" : formatCurrency(v, currency))
   const old = lines.some(l => !l.methode), untracked = lines.some(l => l.methode === "reception_non_suivie")
   return (
     <div className="space-y-3">

@@ -1,4 +1,5 @@
 @AGENTS.md
+@STANDARDS_INTERFACE.md
 
 # Analyse des données existantes : historique complet obligatoire (règle GEG du 10/11/2026)
 

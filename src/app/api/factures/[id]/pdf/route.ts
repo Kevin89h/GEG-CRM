@@ -99,7 +99,7 @@ export async function GET(
     issueDate: invoice.issue_date,
     dueDate: (invoice as Record<string, unknown>).due_date as string | null ?? null,
     notes: (invoice as Record<string, unknown>).notes as string | null ?? null,
-    accountName: acc?.name ?? "—",
+    accountName: acc?.name ?? "-",
     accountCity: acc?.city ?? null,
     accountCountry: acc?.country ?? null,
     accountPhone: acc?.phone ?? null,

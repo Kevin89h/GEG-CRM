@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useSticky } from "@/lib/use-sticky";
 import { useRouter } from 'next/navigation';
 
 type Status = 'in_transit' | 'arrived' | 'delayed' | 'delivered';
@@ -108,7 +109,7 @@ interface EditForm {
 export default function TrackingClient({ shipments: initial, supplierInvoices = [] }: { shipments: Shipment[], supplierInvoices?: SupplierInvoice[], schema: string }) {
   const router = useRouter();
   const [shipments, setShipments] = useState(initial);
-  const [tab, setTab] = useState<ShipmentType>('container');
+  const [tab, setTab] = useSticky<ShipmentType>("tracking/tab", 'container');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(BLANK_FORM);
   const [saving, setSaving] = useState(false);
@@ -225,7 +226,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Suivi des expéditions</h1>
         <button
           onClick={() => setModalOpen(true)}
@@ -306,7 +307,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
                             className="border border-blue-400 rounded px-1.5 py-0.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 w-28"
                             placeholder="B/L"
                           />
-                        ) : (s.bill_of_lading ?? '—')}
+                        ) : (s.bill_of_lading ?? '-')}
                       </td>
                       <td className="px-4 py-3 text-slate-600">
                         {isEditing && editForm ? (
@@ -318,7 +319,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
                           />
                         ) : (
                           <>
-                            <div>{s.description ?? '—'}</div>
+                            <div>{s.description ?? '-'}</div>
                             {s.supplier_invoice_id && (() => {
                               const inv = supplierInvoices.find(i => i.id === s.supplier_invoice_id);
                               return inv ? (
@@ -348,7 +349,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
                         ) : (
                           s.origin || s.destination
                             ? `${s.origin ?? '?'} → ${s.destination ?? '?'}`
-                            : '—'
+                            : '-'
                         )}
                       </td>
                       <td className="px-4 py-3 text-slate-600">
@@ -372,7 +373,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
                           >
                             {live && live !== 'loading' && typeof live === 'object' && live.eta
                               ? <span className="text-blue-600 font-medium">{live.eta}</span>
-                              : <span>{s.eta ? new Date(s.eta).toLocaleDateString('fr-FR') : '—'}</span>}
+                              : <span>{s.eta ? new Date(s.eta).toLocaleDateString('fr-FR') : '-'}</span>}
                             <span className="opacity-0 group-hover:opacity-100 text-xs text-slate-400">✎</span>
                           </button>
                         )}
@@ -480,7 +481,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
                                   <span className="text-xs text-slate-600">{live.origin} → {live.destination}</span>
                                 )}
                                 {live.eta && <span className="text-xs text-blue-600 font-medium">ETA : {live.eta}</span>}
-                                <span className="text-xs text-slate-500">{live.lastLocation || '—'} · {live.lastDate}</span>
+                                <span className="text-xs text-slate-500">{live.lastLocation || '-'} · {live.lastDate}</span>
                               </div>
                               {live.events.length > 0 && (
                                 <div className="space-y-0 max-h-48 overflow-y-auto border border-slate-100 rounded-lg">
@@ -526,7 +527,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h2 className="text-lg font-semibold text-slate-900">Ajouter une expédition</h2>
               <button onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
             </div>
@@ -601,7 +602,7 @@ export default function TrackingClient({ shipments: initial, supplierInvoices = 
                     onChange={(e) => setForm((f) => ({ ...f, supplier_invoice_id: e.target.value }))}
                     className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                   >
-                    <option value="">— Aucune —</option>
+                    <option value="">- Aucune -</option>
                     {supplierInvoices.map(inv => (
                       <option key={inv.id} value={inv.id}>
                         {inv.number} · {inv.supplier_name ?? '?'} · {Number(inv.total_ttc).toLocaleString('fr')} {inv.currency}

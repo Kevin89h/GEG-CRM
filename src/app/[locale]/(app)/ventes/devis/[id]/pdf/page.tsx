@@ -80,7 +80,7 @@ export default async function DevisPdfPage({ params }: { params: Promise<{ local
       paymentTerms={(order as Record<string, unknown>).payment_terms as string | null ?? null}
       termsConditions={(order as Record<string, unknown>).terms_conditions as Record<string, string> | null ?? null}
       generalConditions={(order as Record<string, unknown>).conditions_generales as string | null ?? null}
-      accountName={(account as Record<string, string> | null)?.name ?? "—"}
+      accountName={(account as Record<string, string> | null)?.name ?? "-"}
       accountCountry={(account as Record<string, string> | null)?.country ?? null}
       accountNif={(account as Record<string, string> | null)?.nif ?? null}
       salespersonName={(salesperson as Record<string, string> | null)?.full_name ?? null}

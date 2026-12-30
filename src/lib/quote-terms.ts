@@ -1,3 +1,4 @@
+import { shortDash } from "@/lib/utils"
 // Commercial conditions printed on a quote (REG-09, GEG 26/11/2026). Shared by the print page, the downloaded PDF and
 // the quote screen, so that the conditions entered in the CRM are exactly those printed.
 // - « Terms & Conditions » : 5 structured fields; when NOTHING was entered, the usual defaults are printed (as before);
@@ -8,7 +9,7 @@ export const DEFAULT_TC: Required<QuoteTerms> = {
   prices: "USD",
   payment_terms: "100% before delivery",
   validity: "7 days",
-  lead_time: "5–7 days",
+  lead_time: "5-7 days",
   delivery_location: "To be discussed",
 }
 
@@ -23,7 +24,7 @@ export const TC_FIELDS: { key: keyof QuoteTerms; label: string }[] = [
 /** Terms to print: those entered on the quote, or the defaults when none was entered */
 export function effectiveTerms(tc: QuoteTerms | null | undefined): QuoteTerms {
   const entered = tc && TC_FIELDS.some(f => String(tc[f.key] ?? "").trim())
-  return entered ? tc! : DEFAULT_TC
+  return entered ? Object.fromEntries(Object.entries(tc!).map(([k, v]) => [k, typeof v === "string" ? shortDash(v) : v])) : DEFAULT_TC
 }
 
 /** Printed rows (label, value), empty values left out */

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { TrendingUp, ShoppingBag, ArrowUpRight, Layers, ChevronRight, BarChart3, RefreshCw } from "lucide-react"
@@ -96,7 +97,7 @@ export default function ProjetsClient() {
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading]   = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState<"devis" | "achats">("devis")
+  const [tab, setTab] = useSticky<"devis" | "achats">("projets/tab", "devis")
   const [showMargins, setShowMargins] = useState(false)
 
   useEffect(() => {
@@ -269,7 +270,7 @@ export default function ProjetsClient() {
                           <QuoteStatusBadge status={so.status} />
                         </div>
                         <p className="text-xs text-gray-500 mt-0.5 truncate">
-                          {so.account?.name ?? "—"}{so.salesperson ? ` · ${so.salesperson.full_name}` : ""}
+                          {so.account?.name ?? "-"}{so.salesperson ? ` · ${so.salesperson.full_name}` : ""}
                         </p>
                       </div>
                       <div className="text-right text-sm shrink-0">
@@ -279,7 +280,7 @@ export default function ProjetsClient() {
                             <span className="ml-2 text-xs text-gray-400">comm. {so.commission_client}%</span>
                           )}
                         </p>
-                        <p className="text-xs text-gray-400">{so.date_order ?? "—"}</p>
+                        <p className="text-xs text-gray-400">{so.date_order ?? "-"}</p>
                       </div>
                       <Link
                         href={`/${locale}/ventes/devis/${so.id}`}
@@ -313,7 +314,7 @@ export default function ProjetsClient() {
                       </div>
                       <div className="text-right text-sm shrink-0">
                         <p className="font-semibold text-gray-800">{po.currency}</p>
-                        <p className="text-xs text-gray-400">{po.order_date ?? "—"}</p>
+                        <p className="text-xs text-gray-400">{po.order_date ?? "-"}</p>
                       </div>
                       <Link
                         href={`/${locale}/achats/${po.id}`}

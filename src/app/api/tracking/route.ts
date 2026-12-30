@@ -76,7 +76,7 @@ async function track17(number: string, carrier: string) {
 
     return {
       parsed: null,
-      error: "17track n'a pas encore récupéré les données — réessayez dans quelques minutes",
+      error: "17track n'a pas encore récupéré les données - réessayez dans quelques minutes",
     }
   } catch (err) {
     return { parsed: null, error: `Erreur: ${String(err)}` }

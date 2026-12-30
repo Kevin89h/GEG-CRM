@@ -53,7 +53,7 @@ export async function GET(
     number: String(inv.number ?? ""),
     status: String(inv.status ?? "pending"),
     currency: String(inv.currency ?? "GNF"),
-    supplierName: String(inv.supplier_name ?? "—"),
+    supplierName: String(inv.supplier_name ?? "-"),
     invoiceDate: String(inv.invoice_date ?? ""),
     dueDate: inv.due_date ? String(inv.due_date) : null,
     reference: inv.reference ? String(inv.reference) : null,

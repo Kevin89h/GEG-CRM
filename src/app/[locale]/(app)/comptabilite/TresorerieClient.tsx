@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
 import { Select } from "@/components/ui/Select"
 import { Modal } from "@/components/ui/Modal"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency, formatDate, shortDash } from "@/lib/utils"
 import { usePerms } from "@/components/PermissionsProvider"
 
 interface TreasuryAccount {
@@ -250,7 +250,7 @@ export default function TresorerieClient({ accounts: initial, transactions: init
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Comptabilité</h1>
           <p className="text-gray-500 text-sm mt-0.5">Soldes en temps réel</p>
@@ -262,7 +262,7 @@ export default function TresorerieClient({ accounts: initial, transactions: init
               Type: t.type,
               Montant: t.amount,
               Devise: t.currency,
-              Description: t.description,
+              Description: shortDash(t.description),
               Référence: t.reference ?? "",
               Catégorie: t.category ?? "",
             })), "journal_tresorerie")}>
@@ -307,7 +307,7 @@ export default function TresorerieClient({ accounts: initial, transactions: init
               className={`text-left rounded-2xl overflow-hidden shadow-sm transition-all ${isSelected ? "ring-2 ring-blue-500 ring-offset-2" : "hover:shadow-md"}`}
             >
               <div className={`bg-gradient-to-br ${gradient} p-5 text-white`}>
-                <div className="flex items-start justify-between mb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                   <div>
                     <p className="font-semibold text-lg leading-tight">{a.name}</p>
                     <p className="text-white/70 text-xs mt-0.5">{a.institution ?? typeLabel[a.type as keyof typeof typeLabel]}</p>
@@ -352,7 +352,7 @@ export default function TresorerieClient({ accounts: initial, transactions: init
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-50">
           <h2 className="font-semibold text-gray-900">
             {selectedAccount
-              ? `Mouvements — ${accounts.find(a => a.id === selectedAccount)?.name}`
+              ? `Mouvements - ${accounts.find(a => a.id === selectedAccount)?.name}`
               : "Tous les mouvements"}
           </h2>
           {selectedAccount && (
@@ -381,7 +381,7 @@ export default function TresorerieClient({ accounts: initial, transactions: init
               {filtered.slice(0, 100).map(t => {
                 const cfg = txTypeConfig[t.type as keyof typeof txTypeConfig]
                 const Icon = cfg?.icon ?? ArrowDownLeft
-                const accountName = accounts.find(a => a.id === t.account_id)?.name ?? "—"
+                const accountName = accounts.find(a => a.id === t.account_id)?.name ?? "-"
                 const isCredit = t.type === "credit" || t.type === "transfer_in"
                 return (
                   <tr key={t.id} className="hover:bg-blue-50/20 transition-colors">
@@ -392,15 +392,15 @@ export default function TresorerieClient({ accounts: initial, transactions: init
                           <Icon className={`w-3.5 h-3.5 ${cfg?.color ?? ""}`} />
                         </div>
                         <div>
-                          <p className="font-medium text-gray-900">{t.description}</p>
+                          <p className="font-medium text-gray-900">{shortDash(t.description)}</p>
                           {t.reference && <p className="text-xs text-gray-400 font-mono">{t.reference}</p>}
                         </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-gray-600">{accountName}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{t.category ?? "—"}</td>
+                    <td className="px-4 py-3 text-gray-500 text-xs">{t.category ?? "-"}</td>
                     <td className={`px-4 py-3 text-right font-semibold ${isCredit ? "text-emerald-700" : "text-red-600"}`}>
-                      {isCredit ? "+" : "−"}{formatCurrency(t.amount, t.currency as "GNF" | "USD" | "EUR")}
+                      {isCredit ? "+" : "-"}{formatCurrency(t.amount, t.currency as "GNF" | "USD" | "EUR")}
                     </td>
                     <td className="px-2 py-3 text-right relative">
                       {(canEnter || canDelete) && (

@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { useRouter } from "next/navigation"
 import { Plus, TrendingUp, LayoutGrid, List, MessageSquare, Mail, Phone, Users, Globe, HelpCircle, AlertCircle } from "lucide-react"
-import { formatCurrency } from "@/lib/utils"
+import { formatCurrency, shortDash } from "@/lib/utils"
 import CurrencyAmounts, { type FxInfo } from "@/components/finance/CurrencyAmounts"
 import type { DealStage } from "@/types"
 import { usePerms } from "@/components/PermissionsProvider"
@@ -108,7 +109,7 @@ function initials(name: string) {
 
 function EmptyColumn() {
   return (
-    <div className="border-2 border-dashed border-gray-100 rounded-xl p-3 text-center text-xs text-gray-300">—</div>
+    <div className="border-2 border-dashed border-gray-100 rounded-xl p-3 text-center text-xs text-gray-300">-</div>
   )
 }
 
@@ -142,7 +143,7 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
   // Display only (D2): the API checks "opportunites.creer" again
   const { can } = usePerms()
   const [deals, setDeals] = useState(initial)
-  const [view, setView] = useState<"kanban" | "list">("kanban")
+  const [view, setView] = useSticky<"kanban" | "list">("deals/view", "kanban")
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -227,8 +228,8 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex border border-gray-200 rounded-lg overflow-hidden bg-white">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 border border-gray-200 rounded-lg overflow-hidden bg-white">
             <button
               onClick={() => setView("kanban")}
               className={`px-3 py-2 text-sm flex items-center gap-1.5 transition ${view === "kanban" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-50"}`}
@@ -291,7 +292,7 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
                             <AlertCircle className="w-3 h-3" /> Urgent
                           </div>
                         )}
-                        <p className="font-semibold text-gray-900 text-sm leading-tight">{deal.title}</p>
+                        <p className="font-semibold text-gray-900 text-sm leading-tight">{shortDash(deal.title)}</p>
                         {clientName && <p className="text-xs text-gray-500 mt-0.5">{clientName}</p>}
                         {deal.products_requested && (
                           <p className="text-xs text-gray-400 mt-1 line-clamp-2">{deal.products_requested}</p>
@@ -325,7 +326,7 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
         </div>
       ) : (
         /* List view */
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
           {deals.length === 0 ? (
             <div className="text-center py-16 text-gray-400">
               <TrendingUp className="w-10 h-10 mx-auto mb-3 opacity-30" />
@@ -347,7 +348,7 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
                 <tbody className="divide-y divide-gray-50">
                   {deals.map(deal => {
                     const assignedEmps = profiles.filter(p => Array.isArray(deal.assigned_to) && deal.assigned_to.includes(p.id))
-                    const clientName = deal.account?.name ?? deal.prospect_name ?? "—"
+                    const clientName = deal.account?.name ?? deal.prospect_name ?? "-"
                     return (
                       <tr
                         key={deal.id}
@@ -357,7 +358,7 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             {deal.priority === "urgent" && <AlertCircle className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />}
-                            <span className="font-medium text-gray-900">{deal.title}</span>
+                            <span className="font-medium text-gray-900">{shortDash(deal.title)}</span>
                           </div>
                           {deal.products_requested && (
                             <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{deal.products_requested}</p>
@@ -376,10 +377,10 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
                           )}
                         </td>
                         <td className="px-4 py-3 hidden md:table-cell text-gray-600 text-xs">
-                          {assignedEmps.length > 0 ? assignedEmps.map(p => p.full_name ?? p.email).join(", ") : "—"}
+                          {assignedEmps.length > 0 ? assignedEmps.map(p => p.full_name ?? p.email).join(", ") : "-"}
                         </td>
                         <td className="px-4 py-3 font-medium text-blue-600">
-                          {deal.value ? formatCurrency(deal.value, deal.currency as "USD" | "GNF" | "EUR") : "—"}
+                          {deal.value ? formatCurrency(deal.value, deal.currency as "USD" | "GNF" | "EUR") : "-"}
                         </td>
                       </tr>
                     )
@@ -500,7 +501,7 @@ export default function DealsClient({ deals: initial, accounts, profiles, curren
                     value={form.account_id}
                     onChange={e => f("account_id", e.target.value)}
                   >
-                    <option value="">— Sélectionner un compte</option>
+                    <option value="">- Sélectionner un compte</option>
                     {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                 ) : (

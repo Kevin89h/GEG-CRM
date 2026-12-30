@@ -35,10 +35,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     ])
     const wh = new Map(((whs ?? []) as Row[]).map(w => [w.id as string, depotLabel(w.name as string, w.kind as string)]))
     const who = new Map(((profiles ?? []) as Row[]).map(p => [p.id as string, (p.full_name || p.email || "") as string]))
-    const names = async (ids: unknown[]) => {
+    const names = async (ids: unknown[], full = false) => {
       const list = [...new Set(ids.filter(Boolean) as string[])]
-      const { data } = list.length ? await db.from("products").select("id, name, product_code, reference").in("id", list) : { data: [] }
-      return new Map(((data ?? []) as Row[]).map(p => [p.id as string, `${p.product_code ?? p.reference ? `${p.product_code ?? p.reference} — ` : ""}${p.name}`]))
+      const { data } = list.length ? await db.from("products").select("id, name, product_code, reference, brand, packaging, packaging_other").in("id", list) : { data: [] }
+      return new Map(((data ?? []) as Row[]).map(p => [p.id as string, `${p.product_code ?? p.reference ? `${p.product_code ?? p.reference} - ` : ""}${p.name}${full ? [p.brand, p.packaging === "Autre" ? p.packaging_other : p.packaging].filter(Boolean).map(x => `, ${x}`).join("") : ""}`]))
     }
     const src = doc.source_id as string
     let pdf: Omit<StockDocPdf, "number" | "docSettings"> | null = null
@@ -63,23 +63,23 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       if (sess) {
         const { data: counts } = await db.from("inventory_counts").select("product_id, counted, recount, theoretical, justification").eq("session_id", src)
         const rows = (counts ?? []) as Row[]
-        const pn = await names(rows.map(r => r.product_id))
-        const blind = sess.status === "comptage"
+        const pn = await names(rows.map(r => r.product_id), true)
+        const blind = sess.status === "comptage", adj = sess.kind === "ajustement"
         pdf = {
-          title: "PV d'inventaire",
-          meta: [{ label: "Dépôt", value: wh.get(sess.warehouse_id) ?? "" }, { label: "Type", value: sess.kind === "mensuel" ? `Mensuel ${sess.period ?? ""}` : "Intermédiaire" },
-            { label: "Périmètre", value: sess.scope === "partiel" ? "Partiel" : "Complet" }, { label: "Ouvert par", value: who.get(sess.created_by) ?? "" },
+          title: adj ? "PV d'ajustement de stock" : "PV d'inventaire",
+          meta: [{ label: "Dépôt", value: wh.get(sess.warehouse_id) ?? "" }, { label: "Type", value: adj ? "Ajustement" : sess.kind === "mensuel" ? `Mensuel ${sess.period ?? ""}` : "Intermédiaire" },
+            { label: "Périmètre", value: adj ? "Produits en écart" : sess.scope === "partiel" ? "Partiel" : "Complet" }, { label: adj ? "Proposé par" : "Ouvert par", value: who.get(sess.created_by) ?? "" },
             { label: "Validé par", value: who.get(sess.validated_by) ?? "" }, { label: "Validé le", value: d(sess.validated_at) }],
           columns: blind ? [{ label: "Produit" }, { label: "Compté", width: 70, align: "right" }]
-            : [{ label: "Produit" }, { label: "Stock CRM", width: 55, align: "right" }, { label: "Compté", width: 50, align: "right" }, { label: "Recompté", width: 55, align: "right" }, { label: "Écart", width: 45, align: "right" }, { label: "Justification", width: 120 }],
+            : [{ label: "Produit" }, { label: "Stock CRM", width: 55, align: "right" }, { label: adj ? "Constaté" : "Compté", width: 55, align: "right" }, { label: "Recompté", width: 55, align: "right" }, { label: "Écart", width: 45, align: "right" }, { label: "Justification", width: 120 }],
           rows: rows.map(r => {
             const name = pn.get(r.product_id as string) ?? ""
             if (blind) return [name, q(r.counted)]
-            const fin = r.recount ?? r.counted
-            return [name, q(r.theoretical), q(r.counted), q(r.recount), fin == null || r.theoretical == null ? "" : q(Number(fin) - Number(r.theoretical)), String(r.justification ?? "")]
+            const fin = r.recount ?? r.counted, gap = fin == null || r.theoretical == null ? null : Number(fin) - Number(r.theoretical)
+            return [name, q(r.theoretical), q(r.counted), q(r.recount), gap == null ? "" : `${gap > 0 ? "+" : ""}${q(gap)}`, String(r.justification ?? "")]
           }).sort((a, b) => a[0].localeCompare(b[0])),
           notes: (sess.notes as string | null) ?? null,
-          signatures: ["Compté par", "Validé par (Admin, distinct du compteur)"],
+          signatures: adj ? ["Proposé par (Admin)", "Validé par (autre Admin)"] : ["Compté par", "Validé par (Admin, distinct du compteur)"],
         }
       }
     } else if (doc.doc_type === "BSI") {
@@ -172,7 +172,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           meta: [{ label: "Commande", value: String(po?.number ?? "") }, { label: "Date de réception", value: d(r.received_at) }, { label: "Saisi par", value: who.get(r.user_id) ?? "" },
             { label: "BL fournisseur", value: [info.supplier_bl, info.supplier_bl_date ? `du ${d(info.supplier_bl_date)}` : null].filter(Boolean).join(" ") || "Non renseigné" }],
           columns: [{ label: "Produit" }, { label: "Dépôt", width: 110 }, { label: "Quantité", width: 70, align: "right" }],
-          rows: lines.map(l => [[codes.get(l.product_id as string), l.description].filter(Boolean).join(" — "), wh.get(l.warehouse_id as string) ?? "", q(l.quantity)]),
+          rows: lines.map(l => [[codes.get(l.product_id as string), l.description].filter(Boolean).join(" - "), wh.get(l.warehouse_id as string) ?? "", q(l.quantity)]),
           notes: [info.reserves ? `Réserves : ${info.reserves}` : null, r.notes && !(info.reserves && String(r.notes).includes(info.reserves)) ? String(r.notes) : null].filter(Boolean).join("\n") || null,
           signatures: ["Livré par (transporteur)", "Réceptionné par (magasin)"],
         }

@@ -3,12 +3,12 @@
 import { useState } from "react"
 import { useRouter, useParams } from "next/navigation"
 import {
-  ArrowLeft, MessageSquare, Mail, Phone, Users, Globe, HelpCircle,
+  MessageSquare, Mail, Phone, Users, Globe, HelpCircle,
   AlertCircle, CheckCircle2, Clock, PhoneCall, FileText, StickyNote,
   Edit2, Plus, Calendar, User, Zap, Pencil, Trash2, ArrowLeftRight,
   TrendingUp
 } from "lucide-react"
-import { formatCurrency } from "@/lib/utils"
+import { formatCurrency, shortDash } from "@/lib/utils"
 import type { DealStage } from "@/types"
 import DealFinancialsPanel from "@/components/DealFinancialsPanel"
 import { usePerms } from "@/components/PermissionsProvider"
@@ -437,9 +437,6 @@ export default function DealDetailClient({ deal: initial, activities: initialAct
     <div className="max-w-5xl mx-auto">
       {/* Back + header */}
       <div className="flex items-start gap-3 mb-6">
-        <button onClick={() => router.back()} className="mt-1 p-2 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition flex-shrink-0">
-          <ArrowLeft className="w-4 h-4" />
-        </button>
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STAGE_CHIP[deal.stage]}`}>{STAGE_LABELS[deal.stage]}</span>
@@ -449,10 +446,10 @@ export default function DealDetailClient({ deal: initial, activities: initialAct
               </span>
             )}
           </div>
-          <h1 className="text-xl font-bold text-gray-900 leading-tight">{deal.title}</h1>
+          <h1 className="text-xl font-bold text-gray-900 leading-tight">{shortDash(deal.title)}</h1>
           <p className="text-sm text-gray-500 mt-0.5">{clientName} · Créé le {formatDate(deal.created_at)}</p>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {canEditDeal && (
           <button onClick={() => setEditing(true)} className="flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition">
             <Edit2 className="w-3.5 h-3.5" /> Modifier
@@ -545,7 +542,7 @@ export default function DealDetailClient({ deal: initial, activities: initialAct
                 <span className="flex items-center gap-1.5 text-gray-700">
                   {SOURCE_ICON[deal.source]}
                   {SOURCE_LABELS[deal.source] ?? deal.source}
-                  {deal.source_detail && <span className="text-gray-400 text-xs">— {deal.source_detail}</span>}
+                  {deal.source_detail && <span className="text-gray-400 text-xs">- {deal.source_detail}</span>}
                 </span>
               </div>
             )}
@@ -582,7 +579,7 @@ export default function DealDetailClient({ deal: initial, activities: initialAct
               <div className="flex gap-2 text-sm">
                 <span className="text-gray-400 w-28 flex-shrink-0 text-xs">Contact</span>
                 <div className="space-y-0.5">
-                  {deal.contact_name && <p className="text-gray-900 font-medium">{deal.contact_name}{deal.contact_role && <span className="text-gray-400 font-normal ml-1">— {deal.contact_role}</span>}</p>}
+                  {deal.contact_name && <p className="text-gray-900 font-medium">{deal.contact_name}{deal.contact_role && <span className="text-gray-400 font-normal ml-1">- {deal.contact_role}</span>}</p>}
                   {deal.contact_email && <a href={`mailto:${deal.contact_email}`} className="text-blue-600 hover:underline block text-xs">{deal.contact_email}</a>}
                   {deal.contact_phone && <a href={`https://wa.me/${deal.contact_phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="text-green-600 hover:underline block text-xs">{deal.contact_phone}</a>}
                 </div>

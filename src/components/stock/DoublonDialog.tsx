@@ -55,8 +55,8 @@ export default function DoublonDialog({ kind, docId, message, similaires, onClos
             {similaires.map(s => (
               <tr key={s.id}>
                 <td className="px-3 py-1.5"><Link className="text-blue-700 hover:underline" href={`/${locale}/${base}/${s.id}`} target="_blank">{s.number ?? "Brouillon"}</Link></td>
-                <td className="px-3 py-1.5">{s.date ? formatDate(s.date) : "—"}</td>
-                <td className="px-3 py-1.5 text-right">{s.amount == null ? "—" : Number(s.amount).toLocaleString("fr")}</td>
+                <td className="px-3 py-1.5">{s.date ? formatDate(s.date) : "-"}</td>
+                <td className="px-3 py-1.5 text-right">{s.amount == null ? "-" : Number(s.amount).toLocaleString("fr")}</td>
                 <td className="px-3 py-1.5 text-gray-600">{s.criteres.map(c => CRITERES[c] ?? c).join(" ; ")}{s.produits?.length ? ` (${s.produits.join(", ")})` : ""}</td>
               </tr>
             ))}

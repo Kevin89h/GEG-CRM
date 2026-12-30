@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   if (schema === "geg_singapore") {
     const admin = createAdminClient()
     const { data: sgData, error: sgError } = await admin.rpc("insert_singapore_lead", {
-      p_name: body.prospect_name ?? body.title ?? "—",
+      p_name: body.prospect_name ?? body.title ?? "-",
       p_email: body.email ?? "",
       p_phone: body.phone ?? null,
       p_country: body.country ?? null,
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     })
     if (sgError) return NextResponse.json({ error: sgError.message }, { status: 400 })
     sendLeadNotification({
-      name: body.prospect_name ?? body.title ?? "—",
+      name: body.prospect_name ?? body.title ?? "-",
       email: body.email ?? "",
       phone: body.phone ?? null,
       country: body.country ?? null,
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
 
   if (data) {
     sendLeadNotification({
-      name: data.prospect_name ?? data.title ?? "—",
+      name: data.prospect_name ?? data.title ?? "-",
       email: (data.account as any)?.email ?? "",
       phone: null,
       country: null,

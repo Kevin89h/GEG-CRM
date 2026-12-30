@@ -177,7 +177,7 @@ function CandidateList({ locale, items, onSelect }: { locale: string; items: Cat
               )}
               {!p.is_active && (
                 <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-gray-200 text-gray-600 font-medium">
-                  <Ban className="w-3 h-3" /> désactivé — non sélectionnable
+                  <Ban className="w-3 h-3" /> désactivé - non sélectionnable
                 </span>
               )}
             </div>

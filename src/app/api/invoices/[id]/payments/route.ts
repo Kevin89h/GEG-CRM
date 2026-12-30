@@ -59,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         type: "credit",
         amount,
         currency,
-        description: `Paiement facture client — ${invoice?.number ?? id}${reference ? ` (${reference})` : ""}`,
+        description: `Paiement facture client - ${invoice?.number ?? id}${reference ? ` (${reference})` : ""}`,
         reference: reference || null,
         category: "invoice_payment",
         date: new Date(paid_at).toISOString(),

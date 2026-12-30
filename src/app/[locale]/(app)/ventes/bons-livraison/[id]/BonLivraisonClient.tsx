@@ -2,12 +2,12 @@
 
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Printer, Download, Share2, CheckCircle, Truck, X, AlertTriangle } from "lucide-react"
+import { Printer, Download, Share2, CheckCircle, Truck, X, AlertTriangle } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/Button"
 import { Select } from "@/components/ui/Select"
 import { Modal } from "@/components/ui/Modal"
-import { formatDate } from "@/lib/utils"
+import { formatDate, shortDash } from "@/lib/utils"
 import { deliveryLineKind, mergeDeliveryParts, suggestProducts } from "@/lib/delivery-rules"
 import { usePerms } from "@/components/PermissionsProvider"
 
@@ -119,7 +119,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
     if (!res.ok) { setError(json.error ?? "Rattachement impossible"); return }
     setLines(prev => prev.map(l => l.id === lineId ? { ...l, product_id: productId, product_type: json.product?.product_type ?? null } : l))
     setShortages(null)
-    setLinkInfo(`« ${json.product?.name} » rattachée — ${json.correspondence}`)
+    setLinkInfo(`« ${json.product?.name} » rattachée - ${json.correspondence}`)
   }
 
   function setLineWarehouse(lineId: string, warehouseId: string) {
@@ -191,23 +191,19 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
   }
 
   const warehouseLabel = (wid: string | null) => {
-    if (!wid) return "—"
+    if (!wid) return "-"
     const w = allWarehouses.find(x => x.id === wid)
-    return w ? (w.city ? `${w.name} — ${w.city}` : w.name) : "—"
+    return w ? (w.city ? `${w.name} - ${w.city}` : w.name) : "-"
   }
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link
-        href={dn.invoice_id ? `/${locale}/ventes/factures/${dn.invoice_id}` : dn.order_id ? `/${locale}/ventes/devis/${dn.order_id}` : `/${locale}/ventes/bons-livraison`}
-        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        {dn.invoice_id ? "Retour à la facture" : dn.order_id ? "Retour au devis" : "Retour aux bons de livraison"}
-      </Link>
+      {(dn.invoice_id || dn.order_id) && <Link href={dn.invoice_id ? `/${locale}/ventes/factures/${dn.invoice_id}` : `/${locale}/ventes/devis/${dn.order_id}`} className="inline-block text-sm text-blue-700 hover:underline mb-4">
+        {dn.invoice_id ? "Voir la facture" : "Voir le devis"}
+      </Link>}
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
           <div className="flex items-center gap-3 mb-1">
             <h1 className="text-2xl font-bold text-gray-900 font-mono">{dn.number}</h1>
@@ -221,7 +217,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
             {dn.delivery_date && <> · Livré le <strong>{formatDate(dn.delivery_date, locale)}</strong></>}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <a
             href={`/api/bons-livraison/${dn.id}/pdf`}
             download={`BL ${dn.number}.pdf`}
@@ -265,7 +261,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
           )}
           {dn.status === "delivered" && (
             <div className="flex items-center gap-2 text-emerald-600 font-medium text-sm px-3 py-2 bg-emerald-50 rounded-lg">
-              <CheckCircle className="w-4 h-4" /> Livraison confirmée — stock sorti
+              <CheckCircle className="w-4 h-4" /> Livraison confirmée - stock sorti
             </div>
           )}
         </div>
@@ -286,7 +282,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
             >
               <option value="">Choisir…</option>
               {warehouses.map(w => (
-                <option key={w.id} value={w.id}>{w.city ? `${w.name} — ${w.city}` : w.name}</option>
+                <option key={w.id} value={w.id}>{w.city ? `${w.name} - ${w.city}` : w.name}</option>
               ))}
             </select>
           </div>
@@ -299,7 +295,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
           <div className="flex items-start gap-3 mb-3">
             <AlertTriangle className="w-5 h-5 flex-shrink-0 text-red-600" />
             <div>
-              <p className="font-semibold">Stock insuffisant — livraison bloquée</p>
+              <p className="font-semibold">Stock insuffisant - livraison bloquée</p>
               {error && <p className="mt-0.5">{error}</p>}
             </div>
           </div>
@@ -321,7 +317,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
       {error && !confirmOpen && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       {/* Lignes */}
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden mb-6">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto mb-6">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-100 text-xs">
@@ -349,7 +345,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                   {l.split_of ? <span className="text-xs text-gray-500 font-normal">↳ suite de la ligne (autre dépôt)</span> : l.description}
                   {kind(l) === "product" && !l.split_of && (
                     <div className="mt-0.5 text-xs font-normal text-gray-500" data-testid="product-details">
-                      {[l.product_code, l.brand, l.packaging, !l.packaging && l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "—"}
+                      {[l.product_code, l.brand, l.packaging, !l.packaging && l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "-"}
                     </div>
                   )}
                   {kind(l) === "product" && !l.split_of && isDraft && (
@@ -364,7 +360,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                     </div>
                   )}
                   {kind(l) === "service" && (
-                    <span className="ml-2 text-xs text-gray-400 font-normal">(prestation — pas de stock)</span>
+                    <span className="ml-2 text-xs text-gray-400 font-normal">(prestation - pas de stock)</span>
                   )}
                   {kind(l) === "unlinked" && (
                     <div className="mt-1 font-normal">
@@ -380,11 +376,11 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                           <option value="">{linking === l.id ? "Rattachement…" : "Rattacher à la fiche…"}</option>
                           {suggestProducts(l.description, products).length > 0 && (
                             <optgroup label="Suggestions (à vérifier)">
-                              {suggestProducts(l.description, products).map(p => <option key={`s-${p.id}`} value={p.id}>{p.name}{p.reference ? ` — ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : ""}</option>)}
+                              {suggestProducts(l.description, products).map(p => <option key={`s-${p.id}`} value={p.id}>{p.name}{p.reference ? ` - ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : ""}</option>)}
                             </optgroup>
                           )}
                           <optgroup label="Toutes les fiches actives">
-                            {products.map(p => <option key={p.id} value={p.id}>{p.name}{p.reference ? ` — ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : ""}</option>)}
+                            {products.map(p => <option key={p.id} value={p.id}>{p.name}{p.reference ? ` - ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : ""}</option>)}
                           </optgroup>
                         </select>
                       )}
@@ -415,7 +411,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                         >
                           <option value="">Choisir…</option>
                           {warehouses.map(w => (
-                            <option key={w.id} value={w.id}>{w.city ? `${w.name} — ${w.city}` : w.name} (stock : {fmtQ(qtyIn(l.product_id, w.id))})</option>
+                            <option key={w.id} value={w.id}>{w.city ? `${w.name} - ${w.city}` : w.name} (stock : {fmtQ(qtyIn(l.product_id, w.id))})</option>
                           ))}
                           {directWarehouse && l.invoice_line_id && (remaining[l.invoice_line_id]?.direct ?? 0) > 0 && (
                             <option value={directWarehouse.id}>Livraison directe (réceptionné pour ce client : {fmtQ(remaining[l.invoice_line_id].direct)})</option>
@@ -431,7 +427,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                       <span className="text-gray-600 text-xs">{warehouseLabel(l.warehouse_id)}</span>
                     )
                   ) : (
-                    <span className="text-gray-300 text-xs">—</span>
+                    <span className="text-gray-300 text-xs">-</span>
                   )}
                 </td>
               </tr>
@@ -443,7 +439,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
       {dn.notes && (
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 mb-6">
           <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Notes</p>
-          <p className="text-sm text-gray-700 whitespace-pre-wrap">{dn.notes}</p>
+          <p className="text-sm text-gray-700 whitespace-pre-wrap">{shortDash(dn.notes)}</p>
         </div>
       )}
 
@@ -655,7 +651,7 @@ function BonLivraisonPrint({ dn, lines, docSettings, locale }: {
       {/* Notes */}
       {dn.notes && (
         <div style={{ marginTop: 24, fontSize: 11, color: "#6b7280" }}>
-          <strong>Notes :</strong> {dn.notes}
+          <strong>Notes :</strong> {shortDash(dn.notes)}
         </div>
       )}
 

@@ -27,7 +27,7 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
   const shown = useMemo(() => all || alertsOnly ? rows : rows.filter(r => (depot ? r.depots[depot] : r.a.physique || r.a.reserve || r.a.achats || r.a.transit || r.a.isole)), [rows, all, depot, alertsOnly])
 
   const columns = useMemo<Column<StockRow>[]>(() => {
-    const open = (r: StockRow) => setDetail({ id: r.id, label: [r.code, r.name].filter(Boolean).join(" — ") })
+    const open = (r: StockRow) => setDetail({ id: r.id, label: [r.code, r.name].filter(Boolean).join(" - ") })
     const num = (key: keyof Availability, label: string, hint: string): Column<StockRow> => ({
       key, label, hint, type: "number", total: true, value: r => r.a[key],
       render: r => <button type="button" title="Voir le détail du calcul" onClick={() => open(r)} className={`tabular-nums hover:underline ${r.a[key] < 0 ? "text-red-600 font-semibold" : r.a[key] ? "text-blue-700" : "text-gray-400"}`}>{r.a[key].toLocaleString("fr")}</button>,
@@ -44,13 +44,13 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
       ] : [
         num("physique", "Physique", "Présent dans les dépôts actifs"), num("reserve", "Réservé", "Ventes engagées non livrées"), num("immediat", "Disponible", "Physique moins réservé"),
         num("achats", "À recevoir", "Commandes fournisseurs validées, reste à recevoir"), num("transit", "En transit", "Parti d'un dépôt, pas encore arrivé dans l'autre"),
-        num("commerciale", "Dispo. commerciale", "Physique + transit + achats à recevoir − réservé"),
+        num("commerciale", "Dispo. commerciale", "Physique + transit + achats à recevoir - réservé"),
         ...(rows.some(r => r.a.isole) ? [num("isole", "Isolé", "Marchandise endommagée mise à part, hors physique")] : []),
       ]),
       { key: "threshold", label: "Seuil", type: "list", hint: "Seuil minimum du produit (20 par défaut)", value: r => r.thresholdState,
         render: r => r.threshold != null ? <span className="text-amber-700 font-medium whitespace-nowrap" title={`Stock physique de ${r.a.physique}, seuil ${r.threshold}`}>Atteint ({r.threshold})</span> : <span className="text-gray-400 whitespace-nowrap">{r.thresholdState.replace(" du seuil", "")}</span> },
       ...(seeValue && !place ? [{ key: "value", label: `Valeur (${currency})`, type: "number" as const, total: true, hint: "Quantité valorisée × coût moyen (CUMP)", value: (r: StockRow) => r.value == null ? null : Math.round(r.value),
-        render: (r: StockRow) => r.a.physique + r.a.isole <= 0 ? <span className="text-gray-300">—</span> : r.value == null ? <span className="text-amber-700">Non valorisé</span>
+        render: (r: StockRow) => r.a.physique + r.a.isole <= 0 ? <span className="text-gray-300">-</span> : r.value == null ? <span className="text-amber-700">Non valorisé</span>
           : <span title={r.unvalued ? `${r.unvalued} unité(s) sans coût justifié, non comptées` : undefined}>{Math.round(r.value).toLocaleString("fr")}{r.unvalued ? " *" : ""}</span> }] : []),
     ]
   }, [place, depot, locale, currency, seeValue, rows])
@@ -63,7 +63,7 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
           <AlertTriangle className="w-4 h-4" /> {low.length} produit{low.length > 1 ? "s ont" : " a"} atteint le seuil minimum. Voir la liste
         </Link>
       )}
-      {alertsOnly && <Link href={`/${locale}/stock`} className="text-sm text-blue-700 hover:underline">← Tout le stock</Link>}
+      {alertsOnly && <Link href={`/${locale}/stock`} className="text-sm text-blue-700 hover:underline">Tout le stock</Link>}
       <DataTable key={`${depot}${alertsOnly}`} name={alertsOnly ? "stock-sous-seuil" : place ? `stock-${place.name}` : "stock"} rows={shown} rowKey={r => r.id} columns={columns} pageSize={50} empty="Aucun produit en stock ici" searchPlaceholder="Code, produit, catégorie…"
         initialSort={{ key: "code", dir: "desc" }} initialFilters={alertsOnly ? { threshold: { list: ["Seuil atteint"] } } : {}}
         summary={list => {

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useTranslations } from "next-intl"
@@ -71,7 +72,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
   }
 
   function relativeDate(dateStr: string | null): { label: string; overdue: boolean } {
-    if (!dateStr) return { label: "—", overdue: false }
+    if (!dateStr) return { label: "-", overdue: false }
     const d = new Date(dateStr)
     const now = new Date()
     now.setHours(0, 0, 0, 0)
@@ -87,15 +88,15 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
   type SortField = "number" | "client_name" | "issue_date" | "due_date" | "total_ht" | "balance"
   type SortDir = "asc" | "desc"
 
-  const [tab, setTab] = useState<Tab>("ouvertes")
-  const [statusFilters, setStatusFilters] = useState<Set<string>>(new Set())
-  const [search, setSearch] = useState("")
-  const [filterCurrency, setFilterCurrency] = useState<string>("all")
-  const [filterOverdue, setFilterOverdue] = useState(false)
+  const [tab, setTab] = useSticky<Tab>("ventes/factures/tab", "ouvertes")
+  const [statusFilters, setStatusFilters] = useSticky<Set<string>>("ventes/factures/statusFilters", new Set())
+  const [search, setSearch] = useSticky("ventes/factures/search", "")
+  const [filterCurrency, setFilterCurrency] = useSticky<string>("ventes/factures/filterCurrency", "all")
+  const [filterOverdue, setFilterOverdue] = useSticky("ventes/factures/filterOverdue", false)
   // A1: « Factures à livrer » — emitted invoices whose goods are not (fully) delivered
-  const [filterToDeliver, setFilterToDeliver] = useState(false)
-  const [sortField, setSortField] = useState<SortField>("issue_date")
-  const [sortDir, setSortDir] = useState<SortDir>("desc")
+  const [filterToDeliver, setFilterToDeliver] = useSticky("ventes/factures/filterToDeliver", false)
+  const [sortField, setSortField] = useSticky<SortField>("ventes/factures/sortField", "issue_date")
+  const [sortDir, setSortDir] = useSticky<SortDir>("ventes/factures/sortDir", "desc")
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkPayOpen, setBulkPayOpen] = useState(false)
   const [bulkPayForm, setBulkPayForm] = useState({ amount: "", currency: "GNF", method: "bank", paid_at: new Date().toISOString().split("T")[0], reference: "" })
@@ -269,9 +270,9 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
     && invoices.filter(i => selected.has(i.id)).every(i => i.status === "draft")
 
   return (
-    <div className="-m-6 min-h-screen bg-gray-50/50">
+    <div className="-mx-4 -mb-4 md:-mx-6 md:-mb-6 min-h-screen bg-gray-50/50">
       {/* Toolbar */}
-      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-3">
+      <div className="bg-white border-b border-gray-200 px-4 md:px-6 py-3 flex flex-wrap items-center gap-3">
         {can("factures.creer") && (
           <Link
             href={`/${locale}/ventes/factures/nouveau`}
@@ -297,7 +298,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
           <Download className="w-3.5 h-3.5" /> Export XLS
         </button>
 
-        <div className="flex items-center gap-1 ml-2">
+        <div className="flex flex-wrap items-center gap-1 sm:ml-2">
           {TABS.map(tabItem => (
             <button
               key={tabItem.key}
@@ -314,7 +315,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
           {/* Currency filter */}
           {currencies.length > 1 && (
             <select
@@ -350,13 +351,13 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
             Factures à livrer ({invoices.filter(TO_DELIVER).length})
           </button>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
               value={search}
               onChange={e => { setSearch(e.target.value); if (e.target.value) setTab("tout") }}
               placeholder={t("searchPlaceholder")}
-              className="pl-8 pr-3 py-1.5 text-sm border border-gray-200 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 w-52"
+              className="pl-8 pr-3 py-1.5 text-sm border border-gray-200 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 w-full sm:w-52"
             />
           </div>
         </div>
@@ -370,7 +371,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
       </div>
 
       {/* Status multi-select chips — second row */}
-      <div className="bg-white border-b border-gray-100 px-6 py-2 flex items-center gap-1.5">
+      <div className="bg-white border-b border-gray-100 px-4 md:px-6 py-2 flex flex-wrap items-center gap-1.5">
         <span className="text-xs text-gray-400 mr-1">Statut :</span>
         {Object.entries(CLIENT_STATUS_LABELS).map(([k, v]) => {
           const cfg = STATUS_CONFIG[k]
@@ -395,7 +396,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
 
       {/* Stats bar */}
       <div className="bg-white border-b border-gray-200 px-6 py-3">
-        <div className="flex items-stretch gap-1">
+        <div className="flex flex-wrap items-stretch gap-1">
           {[
             { label: t("statOpen"),    value: stats.ouvertes,   color: stats.ouvertes > 0 ? "text-blue-600" : "text-gray-300",    bg: stats.ouvertes > 0 ? "bg-blue-50" : "" },
             { label: t("statOverdue"), value: stats.enRetard,   color: stats.enRetard > 0 ? "text-red-600" : "text-gray-300",     bg: stats.enRetard > 0 ? "bg-red-50" : "" },
@@ -410,14 +411,14 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
           <div className="w-px bg-gray-200 mx-3" />
           <div className="flex flex-col items-end justify-center px-4">
             <span className="text-xs text-gray-400">{t("toCollect")}</span>
-            <span className="text-base font-bold text-red-600">{Object.keys(stats.unpaid).length ? <CurrencyAmounts byCurrency={stats.unpaid} fx={fx} className="min-w-[13rem]" /> : "—"}</span>
+            <span className="text-base font-bold text-red-600">{Object.keys(stats.unpaid).length ? <CurrencyAmounts byCurrency={stats.unpaid} fx={fx} className="min-w-[13rem]" /> : "-"}</span>
           </div>
         </div>
       </div>
 
       {/* Bandeau sous-total sélection */}
       {selectionTotals && (
-        <div className="mx-6 mt-4 flex items-center justify-between bg-blue-50 border border-blue-200 rounded-xl px-5 py-3">
+        <div className="mx-4 md:mx-6 mt-4 flex flex-wrap gap-2 items-center justify-between bg-blue-50 border border-blue-200 rounded-xl px-5 py-3">
           <span className="text-sm font-medium text-blue-700">
             {selected.size} facture{selected.size > 1 ? "s" : ""} sélectionnée{selected.size > 1 ? "s" : ""}
           </span>
@@ -450,14 +451,14 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
       )}
 
       {/* Table */}
-      <div className="px-6 py-4">
+      <div className="px-4 md:px-6 py-4">
         {displayed.length === 0 ? (
           <div className="bg-white rounded-xl border border-gray-200 py-20 text-center text-gray-400">
             <Receipt className="w-10 h-10 mx-auto mb-3 opacity-30" />
             <p className="text-sm">{t("noInvoiceFound")}</p>
           </div>
         ) : (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto shadow-sm">
             <div className="overflow-y-auto max-h-[calc(100vh-280px)]">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10">
@@ -530,14 +531,14 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
                           <div className={`text-[10px] font-medium ${DELIVERY_BADGE[i.delivery_state].color}`}>{DELIVERY_BADGE[i.delivery_state].label}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-medium text-gray-900">{i.client_name || "—"}</td>
+                      <td className="px-4 py-3 font-medium text-gray-900">{i.client_name || "-"}</td>
                       <td className="px-4 py-3 text-gray-500 text-xs">
-                        {i.issue_date ? formatDate(i.issue_date, locale) : "—"}
+                        {i.issue_date ? formatDate(i.issue_date, locale) : "-"}
                       </td>
                       <td className="px-4 py-3 text-xs">
                         {isOpen && i.due_date
                           ? <span className={due.overdue ? "text-red-600 font-semibold" : "text-gray-500"}>{due.label}</span>
-                          : <span className="text-gray-400">{i.due_date ? formatDate(i.due_date, locale) : "—"}</span>
+                          : <span className="text-gray-400">{i.due_date ? formatDate(i.due_date, locale) : "-"}</span>
                         }
                       </td>
                       <td className="px-4 py-3">
@@ -550,7 +551,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
                         <td className="px-4 py-3 text-right text-xs tabular-nums">
                           {i.total_paid > 0
                             ? <span className="text-emerald-700">{formatCurrency(i.total_paid, i.currency as "GNF" | "USD" | "EUR")}</span>
-                            : <span className="text-gray-300">—</span>
+                            : <span className="text-gray-300">-</span>
                           }
                         </td>
                       )}
@@ -558,7 +559,7 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
                         <td className="px-4 py-3 text-right text-xs tabular-nums">
                           {i.balance > 0
                             ? <span className="font-bold text-red-600">{formatCurrency(i.balance, i.currency as "GNF" | "USD" | "EUR")}</span>
-                            : <span className="text-gray-300">—</span>
+                            : <span className="text-gray-300">-</span>
                           }
                         </td>
                       )}
@@ -601,13 +602,13 @@ export default function FacturesClient({ invoices, schema, fx }: Props) {
       {bulkPayOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-semibold text-gray-900">Paiement groupé — {selected.size} facture{selected.size > 1 ? "s" : ""}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <h2 className="text-lg font-semibold text-gray-900">Paiement groupé - {selected.size} facture{selected.size > 1 ? "s" : ""}</h2>
               <button onClick={() => { setBulkPayOpen(false); setBulkPayResult(null) }} className="text-gray-400 hover:text-gray-700"><X className="w-5 h-5" /></button>
             </div>
 
             <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 mb-4 text-sm text-blue-800">
-              Total restant dû : <strong>{formatCurrency(bulkPayTotal, bulkPayForm.currency as "GNF" | "USD" | "EUR")}</strong> — réparti de la plus ancienne à la plus récente
+              Total restant dû : <strong>{formatCurrency(bulkPayTotal, bulkPayForm.currency as "GNF" | "USD" | "EUR")}</strong> - réparti de la plus ancienne à la plus récente
             </div>
 
             <div className="space-y-4">

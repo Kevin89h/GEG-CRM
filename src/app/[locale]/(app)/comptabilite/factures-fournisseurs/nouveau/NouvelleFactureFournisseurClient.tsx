@@ -2,8 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Trash2, ArrowLeft, FileText, ChevronDown, X } from "lucide-react"
-import Link from "next/link"
+import { Plus, Trash2, FileText, ChevronDown, X } from "lucide-react"
 import { usePerms } from "@/components/PermissionsProvider"
 
 interface TreasuryAccount { id: string; name: string; type: string; currency: string }
@@ -188,9 +187,6 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
-      <Link href={`/${locale}/comptabilite/factures-fournisseurs`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
-        <ArrowLeft className="w-4 h-4" /> Retour aux factures fournisseurs
-      </Link>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Enregistrer une facture fournisseur</h1>
       <p className="text-sm text-gray-500 mb-6">Recopie de la facture reçue du fournisseur. GEG n'émet pas ce document et le stock n'est pas modifié.</p>
 
@@ -287,10 +283,10 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
               <label className="block text-xs font-medium text-gray-600 mb-1.5">Devise</label>
               <select value={form.currency} onChange={e => setF("currency", e.target.value as Currency)}
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="GNF">GNF — Franc guinéen</option>
-                <option value="XOF">XOF — Franc CFA</option>
-                <option value="USD">USD — Dollar américain</option>
-                <option value="EUR">EUR — Euro</option>
+                <option value="GNF">GNF - Franc guinéen</option>
+                <option value="XOF">XOF - Franc CFA</option>
+                <option value="USD">USD - Dollar américain</option>
+                <option value="EUR">EUR - Euro</option>
               </select>
             </div>
             {prefill && (
@@ -387,7 +383,7 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
                 <select value={form.treasury_account_id}
                   onChange={e => setF("treasury_account_id", e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <option value="">— Sélectionner un compte —</option>
+                  <option value="">- Sélectionner un compte -</option>
                   {treasuryAccounts.map(a => (
                     <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
                   ))}
@@ -462,7 +458,7 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
                 <label className="block text-xs font-medium text-gray-600 mb-1.5">Conditions de paiement</label>
                 <select value={quickForm.payment_terms} onChange={e => setQuickForm(f => ({ ...f, payment_terms: e.target.value }))}
                   className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <option value="">— Non défini —</option>
+                  <option value="">- Non défini -</option>
                   <option value="immediate">Immédiat</option>
                   <option value="30j">30 jours</option>
                   <option value="60j">60 jours</option>

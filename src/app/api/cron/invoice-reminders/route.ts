@@ -40,7 +40,7 @@ export async function GET(req: Request)  {
         user_id: inv.user_id,
         type: "invoice_due",
         title: "Facture à encaisser aujourd'hui",
-        body: `${inv.number} — ${client} arrive à échéance aujourd'hui.`,
+        body: `${inv.number} - ${client} arrive à échéance aujourd'hui.`,
         link: `/ventes/factures/${inv.id}`,
       })
     }
@@ -53,7 +53,7 @@ export async function GET(req: Request)  {
         user_id: inv.user_id,
         type: "invoice_overdue",
         title: `Facture en retard de ${days} jour${days > 1 ? "s" : ""}`,
-        body: `${inv.number} — ${client} est impayée depuis ${days} jour${days > 1 ? "s" : ""}.`,
+        body: `${inv.number} - ${client} est impayée depuis ${days} jour${days > 1 ? "s" : ""}.`,
         link: `/ventes/factures/${inv.id}`,
       })
     }

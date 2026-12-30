@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { useTranslations } from "next-intl"
 import { Plus, Search, Building2, Landmark, Briefcase, GitMerge, UserSearch, Download } from "lucide-react"
 import { exportToXls } from "@/lib/exportXls"
@@ -36,8 +37,8 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
   const { can } = usePerms()
   const canCreateContact = can("contacts.creer")
   const [accounts, setAccounts] = useState(initial)
-  const [search, setSearch] = useState("")
-  const [filterType, setFilterType] = useState<string>("all")
+  const [search, setSearch] = useSticky("comptes/search", "")
+  const [filterType, setFilterType] = useSticky<string>("comptes/filterType", "all")
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -91,12 +92,12 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t("title")}</h1>
           <p className="text-gray-500 text-sm mt-0.5">{filtered.length} compte{filtered.length !== 1 ? "s" : ""}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {can("comptes.exporter") && (
           <button
             onClick={() => exportToXls(accounts.map(a => ({
@@ -134,7 +135,7 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
       </div>
 
       {/* Filters */}
-      <div className="flex gap-3 mb-6">
+      <div className="flex flex-wrap gap-3 mb-6">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -144,7 +145,7 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
             className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(["all", "government", "enterprise", "sme", "prospect"] as const).map(type => (
             <button
               key={type}
@@ -168,7 +169,7 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
           <p>{t("noAccounts")}</p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100">
@@ -200,7 +201,7 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
                     <td className="px-4 py-3">
                       <Badge variant={cfg.color}>{t(account.type)}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-gray-600">{account.industry ?? "—"}</td>
+                    <td className="px-4 py-3 text-gray-600">{account.industry ?? "-"}</td>
                     <td className="px-4 py-3 text-gray-600">{account.country}</td>
                     <td className="px-4 py-3 text-gray-600">{account.contacts?.[0]?.count ?? 0}</td>
                     <td className="px-4 py-3 text-gray-600">{account.deals?.[0]?.count ?? 0}</td>
@@ -278,7 +279,7 @@ export default function AccountsClient({ accounts: initial, employees }: Props) 
             label={t("salesperson")}
             value={form.salesperson_id}
             onChange={e => setForm(f => ({ ...f, salesperson_id: e.target.value }))}
-            options={[{ value: "", label: "— Aucun commercial —" }, ...employees.map(e => ({ value: e.id, label: e.full_name }))]}
+            options={[{ value: "", label: "- Aucun commercial -" }, ...employees.map(e => ({ value: e.id, label: e.full_name }))]}
           />
           {canCreateContact && (
           <div className="pt-2 border-t border-gray-100">

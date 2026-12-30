@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Plus, Building2, Smartphone, Banknote, ArrowDownLeft, ArrowUpRight, MoreVertical, X, BarChart2, Trash2, Download, FileText, Sheet } from "lucide-react"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency, formatDate, shortDash } from "@/lib/utils"
 import CurrencyAmounts, { type FxInfo } from "@/components/finance/CurrencyAmounts"
 import { Button } from "@/components/ui/Button"
 import { Input } from "@/components/ui/Input"
@@ -254,7 +254,7 @@ function BankCard({ account, locale, onTransact, onConfig }: {
   const { can } = usePerms()
   const Icon = typeIcon[account.type as keyof typeof typeIcon] ?? Banknote
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+    <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
       <div className="px-5 pt-5 pb-3">
         <div className="flex items-baseline gap-2 mb-3">
           <h3 className="text-base font-semibold text-blue-700">{account.name}</h3>
@@ -262,7 +262,7 @@ function BankCard({ account, locale, onTransact, onConfig }: {
             <span className="text-xs font-mono text-gray-400 tracking-wider">{account.account_number}</span>
           )}
         </div>
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-4">
           {/* The configuration modal edits (tresorerie.comptes) or resets (comptes_bancaires.supprimer) the account */}
           {can(["tresorerie.comptes", "comptes_bancaires.supprimer"]) && (
             <button
@@ -279,7 +279,7 @@ function BankCard({ account, locale, onTransact, onConfig }: {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 text-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
           <div>
             <p className="text-xs text-amber-600 font-medium mb-0.5">Solde</p>
             <p className="font-bold text-gray-900">
@@ -398,7 +398,7 @@ function TransactionsDrawer({ accountId, accounts, onClose, onNewTx, refreshKey 
             <h2 className="font-bold text-gray-900">{account?.name}</h2>
             <p className="text-sm text-gray-500">
               Solde : <span className="font-semibold text-gray-900">
-                {account ? formatCurrency(account.balance, account.currency as "GNF"|"USD"|"EUR") : "—"}
+                {account ? formatCurrency(account.balance, account.currency as "GNF"|"USD"|"EUR") : "-"}
               </span>
             </p>
           </div>
@@ -460,11 +460,11 @@ function TransactionsDrawer({ accountId, accounts, onClose, onNewTx, refreshKey 
                     <tr key={t.id} className="hover:bg-gray-50/50">
                       <td className="px-4 py-3 text-xs text-gray-400 whitespace-nowrap">{formatDate(t.date, "fr")}</td>
                       <td className="px-4 py-3">
-                        <p className="font-medium text-gray-800 text-sm">{t.description}</p>
+                        <p className="font-medium text-gray-800 text-sm">{shortDash(t.description)}</p>
                         {t.reference && <p className="text-xs text-gray-400 font-mono">{t.reference}</p>}
                       </td>
                       <td className={`px-4 py-3 text-right font-semibold text-sm whitespace-nowrap ${isCredit ? "text-emerald-700" : "text-red-600"}`}>
-                        {isCredit ? "+" : "−"}{formatCurrency(t.amount, t.currency as "GNF"|"USD"|"EUR")}
+                        {isCredit ? "+" : "-"}{formatCurrency(t.amount, t.currency as "GNF"|"USD"|"EUR")}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {canEnter && (
@@ -497,7 +497,7 @@ function TransactionsDrawer({ accountId, accounts, onClose, onNewTx, refreshKey 
       {canEnter && editTx && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h2 className="text-lg font-semibold text-gray-900">Modifier le mouvement</h2>
               <button onClick={() => setEditTx(null)} className="text-gray-400 hover:text-gray-700"><X className="w-5 h-5" /></button>
             </div>
@@ -633,7 +633,7 @@ function ConfigModal({ accountId, acc, form, setForm, onClose, onSaved, isSuperA
   }
 
   return (
-    <Modal open={true} onClose={onClose} title={`Configurer — ${acc.name}`}>
+    <Modal open={true} onClose={onClose} title={`Configurer - ${acc.name}`}>
       <div className="space-y-4">
         <Input label="Nom du compte *" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
         <div className="grid grid-cols-2 gap-3">
@@ -661,7 +661,7 @@ function ConfigModal({ accountId, acc, form, setForm, onClose, onSaved, isSuperA
           </p>
           <Input label="" type="number" value={form.target_balance}
             onChange={e => setForm(f => ({ ...f, target_balance: e.target.value }))}
-            placeholder="Ex : 5000000 — laisser vide pour ne pas modifier" />
+            placeholder="Ex : 5000000 - laisser vide pour ne pas modifier" />
         </div>
 
         {/* Remettre à zéro */}

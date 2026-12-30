@@ -78,29 +78,44 @@ export async function POST(req: NextRequest) {
       case "inventaire.compter": {
         // comptage à l'aveugle (statut « comptage ») ; recomptage et justification une fois les écarts affichés
         await need("stock.inventaire")
-        const { data: s } = await db.from("inventory_sessions").select("status, warehouse_id").eq("id", body.session_id).maybeSingle()
+        const { data: s } = await db.from("inventory_sessions").select("status, warehouse_id, kind").eq("id", body.session_id).maybeSingle()
         if (!s || !["comptage", "a_valider"].includes(s.status)) return NextResponse.json({ error: "Cet inventaire n'est plus modifiable" }, { status: 409 })
+        if (s.kind === "ajustement") return NextResponse.json({ error: "Un ajustement soumis ne se modifie pas : il est validé ou refusé par un autre Admin." }, { status: 409 })
+        for (const c of lines(body.counts)) {
+          const q = num(s.status === "comptage" ? c.counted : c.recount)
+          if (q != null && !(q >= 0)) return NextResponse.json({ error: "Une quantité comptée est un nombre positif ou zéro" }, { status: 400 })
+        }
+        const { data: before } = await db.from("inventory_counts").select("product_id, recount").eq("session_id", body.session_id)
+        const old = new Map(((before ?? []) as { product_id: string; recount: number | null }[]).map(r => [r.product_id, r.recount == null ? null : Number(r.recount)]))
         for (const c of lines(body.counts)) {
           const patch: Record<string, unknown> = s.status === "comptage"
             ? { counted: num(c.counted), counted_by: user, counted_at: new Date().toISOString() }
             : { recount: num(c.recount), justification: txt(c.justification) }
-          if (s.status === "a_valider" && patch.recount != null && c.recounted === true) {
+          if (s.status === "a_valider" && patch.recount != null && (c.recounted === true || patch.recount !== old.get(c.product_id as string))) {
             // a new recount is compared with the stock of that moment: without it, a move recorded after the first
             // count made the session impossible to validate for ever ("recomptez avant de valider")
             const { data: level } = await db.from("stock_levels").select("quantity").eq("warehouse_id", s.warehouse_id).eq("product_id", c.product_id).maybeSingle()
             patch.theoretical = Number(level?.quantity ?? 0)
+            patch.recounted_by = user   // whoever recounts cannot validate (checked by the database)
           }
-          if (s.status === "comptage" && patch.counted != null && Number(patch.counted) < 0) return NextResponse.json({ error: "Quantité négative" }, { status: 400 })
           const { error } = await db.from("inventory_counts").update(patch).eq("session_id", body.session_id).eq("product_id", c.product_id)
           if (error) return NextResponse.json({ error: error.message }, { status: 400 })
         }
         return NextResponse.json({ ok: true })
       }
+      // adjustment of one depot (GEG 30/12/2026): Admin only, one justification per gap; no effect before another Admin validates it
+      case "ajustement.soumettre": return engine("ajustement_soumettre", {
+        p_wh: body.warehouse_id, p_user: user, p_notes: txt(body.notes),
+        p_lines: lines(body.lines).map(l => ({ product_id: l.product_id, counted: num(l.counted), shown: num(l.shown), justification: txt(l.justification) })),
+      })
       case "inventaire.soumettre": return engine("inventaire_soumettre", { p_session: body.session_id, p_user: user })
       case "inventaire.valider": return engine("inventaire_valider_session", { p_session: body.session_id, p_user: user })
       case "inventaire.annuler": {
-        await need("stock.inventaire")
-        const { data, error } = await db.from("inventory_sessions").update({ status: "annule", cancelled_by: user, cancelled_at: new Date().toISOString() })
+        const { data: s } = await db.from("inventory_sessions").select("kind").eq("id", body.session_id).maybeSingle()
+        const adjustment = s?.kind === "ajustement"
+        await need(adjustment ? "stock.inventaire_valider" : "stock.inventaire")
+        if (adjustment && !txt(body.reason)) return NextResponse.json({ error: "Indiquez pourquoi cet ajustement est refusé" }, { status: 400 })
+        const { data, error } = await db.from("inventory_sessions").update({ status: "annule", cancelled_by: user, cancelled_at: new Date().toISOString(), cancel_reason: txt(body.reason) })
           .eq("id", body.session_id).in("status", ["comptage", "a_valider"]).select("id")
         if (error) return NextResponse.json({ error: error.message }, { status: 400 })
         return data?.length ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Seul un inventaire non validé peut être annulé" }, { status: 409 })

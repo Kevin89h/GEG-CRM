@@ -10,7 +10,7 @@ const n = (v: number) => v.toLocaleString("fr", { maximumFractionDigits: 3 })
 export const AVAILABILITY_CARDS: { key: keyof Availability; label: string; hint: string }[] = [
   { key: "physique", label: "Physique", hint: "Présent dans les dépôts" },
   { key: "reserve", label: "Réservé", hint: "Vendu, pas encore livré" },
-  { key: "immediat", label: "Disponible immédiat", hint: "Physique − réservé" },
+  { key: "immediat", label: "Disponible immédiat", hint: "Physique - réservé" },
   { key: "achats", label: "Achats à recevoir", hint: "Commandes validées, reste à recevoir" },
   { key: "commerciale", label: "Disponibilité commerciale", hint: "Avec les achats à recevoir" },
 ]
@@ -49,7 +49,7 @@ export function AvailabilityBreakdown({ d, locale }: { d: AvailabilityDetail; lo
         <Row label="Physique (tous les dépôts)" value={t.physique} />
         {t.transit !== 0 && <Row sign="+" label="En transit entre deux dépôts" value={t.transit} />}
         <Row sign="+" label="Achats validés restant à recevoir" value={t.achats} />
-        <Row sign="−" label="Ventes engagées restant à livrer" value={t.reserve} />
+        <Row sign="-" label="Ventes engagées restant à livrer" value={t.reserve} />
         <Row label="Disponibilité commerciale" value={t.commerciale} strong />
       </div>
       <section>

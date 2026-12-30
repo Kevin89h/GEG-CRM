@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import {
-  ArrowLeft, Receipt, ShoppingCart, Landmark, Clock,
+  Receipt, ShoppingCart, Landmark, Clock,
   TrendingUp, ExternalLink, Trash2, AlertTriangle, CheckCircle2,
   FileText, CreditCard, AlertCircle, Pencil, Check, X,
 } from "lucide-react"
@@ -322,11 +322,8 @@ export default function AccountDetailClient({ account, orders, invoices, payment
       )}
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div className="flex items-start gap-4 flex-1">
-          <button onClick={() => router.back()} className="mt-1 text-gray-400 hover:text-gray-600 transition">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
           <div>
             {editingName && canEdit ? (
               <div className="flex items-center gap-2">
@@ -451,7 +448,7 @@ export default function AccountDetailClient({ account, orders, invoices, payment
               <p className="text-xs text-gray-400 mb-1">Si renseignées, ces CGV remplacent les CGV globales sur les devis et factures de ce client.</p>
               <textarea value={infoForm.cgv_text} onChange={e => setInfoForm(f => ({ ...f, cgv_text: e.target.value }))} rows={4}
                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-                placeholder="Article 1 – Conditions particulières applicables à ce client…" />
+                placeholder="Article 1 - Conditions particulières applicables à ce client…" />
             </div>
           </div>
           {infoError && <p className="text-xs text-red-600 mt-2">{infoError}</p>}
@@ -641,7 +638,7 @@ export default function AccountDetailClient({ account, orders, invoices, payment
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-gray-900 font-mono">{ord.number || "—"}</span>
+                        <span className="text-sm font-semibold text-gray-900 font-mono">{ord.number || "-"}</span>
                         <QuoteStatusBadge status={ord.status} />
                       </div>
                       <p className="text-xs text-gray-400 mt-0.5">
@@ -695,7 +692,7 @@ export default function AccountDetailClient({ account, orders, invoices, payment
                             {formatDate(inv.due_date, "fr")}
                             {overdue && <span className="ml-1 text-xs">({daysOverdue(inv.due_date)}j)</span>}
                           </span>
-                        ) : "—"}
+                        ) : "-"}
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={invoiceStatusColor[inv.status] ?? "gray"}>{invoiceStatusLabel[inv.status] ?? inv.status}</Badge>
@@ -703,7 +700,7 @@ export default function AccountDetailClient({ account, orders, invoices, payment
                       <td className="px-4 py-3 text-right font-semibold text-gray-900">{formatCurrency(inv.total, inv.currency as "GNF" | "USD" | "EUR")}</td>
                       <td className="px-4 py-3 text-right text-emerald-700">{formatCurrency(inv.total_paid, inv.currency as "GNF" | "USD" | "EUR")}</td>
                       <td className={`px-4 py-3 text-right font-bold ${inv.balance > 0 ? "text-red-600" : "text-gray-300"}`}>
-                        {inv.balance > 0 ? formatCurrency(inv.balance, inv.currency as "GNF" | "USD" | "EUR") : "—"}
+                        {inv.balance > 0 ? formatCurrency(inv.balance, inv.currency as "GNF" | "USD" | "EUR") : "-"}
                       </td>
                       <td className="px-4 py-3">
                         <Link href={`/${locale}/ventes/factures/${inv.id}`} className="text-gray-300 hover:text-blue-500">
@@ -748,12 +745,12 @@ export default function AccountDetailClient({ account, orders, invoices, payment
               <tbody className="divide-y divide-gray-50">
                 {filteredOrders.map(o => (
                   <tr key={o.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="px-4 py-3 font-mono font-medium text-gray-900">{o.number || "—"}</td>
+                    <td className="px-4 py-3 font-mono font-medium text-gray-900">{o.number || "-"}</td>
                     <td className="px-4 py-3 text-gray-600">{formatDate(o.created_at, "fr")}</td>
                     <td className="px-4 py-3">
                       <QuoteStatusBadge status={o.status} />
                     </td>
-                    <td className="px-4 py-3 text-gray-600">{o.salesperson?.full_name ?? "—"}</td>
+                    <td className="px-4 py-3 text-gray-600">{o.salesperson?.full_name ?? "-"}</td>
                     <td className="px-4 py-3 text-right font-semibold text-gray-900">{formatCurrency(o.total, o.currency as "GNF" | "USD" | "EUR")}</td>
                     <td className="px-4 py-3">
                       <Link href={`/${locale}/ventes/devis/${o.id}`} className="text-gray-300 hover:text-blue-500">

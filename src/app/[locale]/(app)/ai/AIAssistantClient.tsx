@@ -17,7 +17,7 @@ type ApiMessage = {
 }
 
 const SUGGESTIONS = [
-  "Faire un devis pour ACFOR — 4 fûts de diesel premium 15W40 à 7M GNF",
+  "Faire un devis pour ACFOR - 4 fûts de diesel premium 15W40 à 7M GNF",
   "Quelles sont les commandes en attente ?",
   "Montre-moi les statistiques de ventes",
   "Quelles factures sont en retard ?",
@@ -143,7 +143,7 @@ export default function AIAssistantClient() {
           </svg>
         </div>
         <div>
-          <h1 className="font-semibold text-gray-900">Assistant IA — GEG Guinée</h1>
+          <h1 className="font-semibold text-gray-900">Assistant IA - GEG Guinée</h1>
           <p className="text-xs text-gray-500">Créez des devis, consultez vos données, posez vos questions</p>
         </div>
         <div className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200">
@@ -230,7 +230,7 @@ export default function AIAssistantClient() {
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={handleKey}
-            placeholder="Ex: Faire un devis pour ACFOR — 4 fûts 15W40 à 7M GNF..."
+            placeholder="Ex: Faire un devis pour ACFOR - 4 fûts 15W40 à 7M GNF..."
             rows={2}
             className="flex-1 resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
           />

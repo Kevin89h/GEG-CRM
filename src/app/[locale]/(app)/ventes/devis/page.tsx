@@ -38,8 +38,8 @@ export default async function DevisListPage() {
     created_at: o.created_at,
     total_ht: Number(o.total_ht),
     salesperson_id: o.salesperson_id,
-    client_name: o.account_id ? (accountMap[o.account_id] ?? "—") : "—",
-    salesperson_name: o.salesperson_id ? (employeeMap[o.salesperson_id] ?? "—") : "—",
+    client_name: o.account_id ? (accountMap[o.account_id] ?? "-") : "-",
+    salesperson_name: o.salesperson_id ? (employeeMap[o.salesperson_id] ?? "-") : "-",
   }))
 
   return <DevisClient orders={list} schema={schema} />

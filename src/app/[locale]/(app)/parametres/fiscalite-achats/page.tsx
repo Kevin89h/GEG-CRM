@@ -11,6 +11,6 @@ export default async function FiscaliteAchatsPage() {
     db.schema("public").from("profiles").select("id, full_name, email"), getCompanyName(schema),
   ])
   const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || (p.email ?? "").split("@")[0]]))
-  const rows: TaxRow[] = (data ?? []).map(r => ({ id: r.id, label: r.label, nature: r.nature, rate: Number(r.rate), inCost: r.in_stock_cost, confirmedBy: r.confirmed_by, confirmedOn: r.confirmed_on, source: r.source, active: r.is_active, by: who.get(r.created_by) ?? "—" }))
+  const rows: TaxRow[] = (data ?? []).map(r => ({ id: r.id, label: r.label, nature: r.nature, rate: Number(r.rate), inCost: r.in_stock_cost, confirmedBy: r.confirmed_by, confirmedOn: r.confirmed_on, source: r.source, active: r.is_active, by: who.get(r.created_by) ?? "-" }))
   return <FiscaliteClient rows={rows} company={company} editable={isAdminRole((await getAccess())?.role)} />
 }

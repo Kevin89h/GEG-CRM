@@ -1,5 +1,6 @@
 "use client"
 
+import { shortDash } from "@/lib/utils"
 import { useState, useRef, useEffect } from "react"
 import { Upload, Save, Eye, Building2, Phone, FileText, Palette, Landmark, Plus, Pencil, Trash2, X, Check } from "lucide-react"
 import { getCompanyClientBrowser } from "@/lib/supabase/company-client-browser" // storage upload only
@@ -105,7 +106,7 @@ const FIELD_GROUPS = [
     icon: FileText,
     fields: [
       { key: "footer_text", label: "Pied de page", placeholder: "Merci pour votre confiance. Règlement à 30 jours.", textarea: true },
-      { key: "cgv_text", label: "Conditions Générales de Vente (CGV)", placeholder: "Article 1 – Objet\nLes présentes conditions générales de vente s'appliquent à toutes les offres et ventes conclues par la société...", textarea: true },
+      { key: "cgv_text", label: "Conditions Générales de Vente (CGV)", placeholder: "Article 1 - Objet\nLes présentes conditions générales de vente s'appliquent à toutes les offres et ventes conclues par la société...", textarea: true },
     ],
   },
 ]
@@ -150,8 +151,8 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
     const url = isNew ? "/api/treasury/accounts" : `/api/treasury/accounts/${editingBank}`
     const method = isNew ? "POST" : "PATCH"
     const body = isNew
-      ? { ...bankForm, name: `${bankForm.institution} – ${bankForm.currency}`, type: "bank" }
-      : { ...bankForm, name: `${bankForm.institution} – ${bankForm.currency}`, type: "bank" }
+      ? { ...bankForm, name: `${bankForm.institution} - ${bankForm.currency}`, type: "bank" }
+      : { ...bankForm, name: `${bankForm.institution} - ${bankForm.currency}`, type: "bank" }
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     if (res.ok) {
       const data = await res.json()
@@ -246,7 +247,7 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
 
   return (
     <div className="max-w-5xl">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <p className="text-sm text-gray-500">Configurez l'en-tête et le pied de page de vos documents imprimés</p>
         {canManage && <div className="flex gap-2">
           <button
@@ -275,7 +276,7 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
         </div>
       )}
 
-      <div className={`grid gap-6 ${preview ? "grid-cols-[1fr_1.2fr]" : "grid-cols-1"}`}>
+      <div className={`grid gap-6 ${preview ? "xl:grid-cols-[1fr_1.2fr]" : "grid-cols-1"}`}>
         {/* Form */}
         <div className="space-y-6">
           {/* Logo + couleur */}
@@ -283,7 +284,7 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
             <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
               <Palette className="w-4 h-4 text-gray-400" /> Logo & couleur
             </h2>
-            <div className="flex items-start gap-6">
+            <div className="flex flex-wrap items-start gap-6">
               {/* Logo zone */}
               <div
                 onClick={() => { if (canManage) fileRef.current?.click() }}
@@ -303,10 +304,10 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
               <input ref={fileRef} type="file" accept="image/*" className="hidden"
                 onChange={e => e.target.files?.[0] && uploadLogo(e.target.files[0])} />
 
-              <div className="flex-1 space-y-3">
+              <div className="flex-1 min-w-[180px] space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1.5">Couleur principale</label>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <input type="color" value={brandColor}
                       onChange={e => set("brand_color", e.target.value)}
                       className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer p-0.5" />
@@ -469,7 +470,7 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
 
           {/* Bank accounts manager */}
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h2 className="font-semibold text-gray-800 flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-gray-400" /> Comptes bancaires (factures PDF)
               </h2>
@@ -485,7 +486,7 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
 
             {/* Table */}
             {bankAccounts.length > 0 && (
-              <div className="mb-4 rounded-lg border border-gray-100 overflow-hidden">
+              <div className="mb-4 rounded-lg border border-gray-100 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
                     <tr>
@@ -519,10 +520,10 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
                         </tr>
                       ) : (
                         <tr key={acc.id} className="hover:bg-gray-50 group">
-                          <td className="px-3 py-2 font-medium text-gray-800">{acc.institution}</td>
+                          <td className="px-3 py-2 font-medium text-gray-800">{shortDash(acc.institution)}</td>
                           <td className="px-3 py-2 text-gray-600 font-mono text-xs">{acc.account_number}</td>
-                          <td className="px-3 py-2 text-gray-500 text-xs">{acc.swift ?? "—"}</td>
-                          <td className="px-3 py-2 text-gray-500 text-xs">{acc.iban ?? "—"}</td>
+                          <td className="px-3 py-2 text-gray-500 text-xs">{acc.swift ?? "-"}</td>
+                          <td className="px-3 py-2 text-gray-500 text-xs">{acc.iban ?? "-"}</td>
                           <td className="px-3 py-2"><span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">{acc.currency}</span></td>
                           <td className="px-3 py-2">
                             <div className="flex gap-1 justify-end opacity-0 group-hover:opacity-100 transition">

@@ -113,7 +113,7 @@ export function fxDetailLines(fx: FxInfo, currencies: string[]): string[] {
  * line. The amounts inherit the size, weight and colour of the surrounding text; `size="sm"` tightens the spacing
  * for table footers and tooltips.
  */
-export default function CurrencyAmounts({ byCurrency, fx, size = "md", emptyLabel = "—", className = "" }: {
+export default function CurrencyAmounts({ byCurrency, fx, size = "md", emptyLabel = "-", className = "" }: {
   byCurrency: Record<string, number>
   /** market rates; without them no EUR total is shown (e.g. a payment, which is always in one currency) */
   fx?: FxInfo | null

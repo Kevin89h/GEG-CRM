@@ -50,7 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         type: "debit",
         amount,
         currency,
-        description: `Paiement facture fournisseur — ${invoice.number ?? id}${reference ? ` (${reference})` : ""}`,
+        description: `Paiement facture fournisseur - ${invoice.number ?? id}${reference ? ` (${reference})` : ""}`,
         date: new Date(paid_at).toISOString(),
         reference: reference || null,
         category: "supplier_payment",
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { balance, status: newStatus } = supplierSettlement(Number(invoice.total_ttc), allPayments ?? [], invoiceCurrency)
     await db.from("supplier_invoices").update({ status: newStatus }).eq("id", id)
 
-    logActivity({ action: "payment", resource: "achat", resourceId: id, label: `Paiement de ${Number(amount).toLocaleString("fr")} ${currency} enregistré — ${invoice.number ?? id}`, details: { amount, currency, method } })
+    logActivity({ action: "payment", resource: "achat", resourceId: id, label: `Paiement de ${Number(amount).toLocaleString("fr")} ${currency} enregistré - ${invoice.number ?? id}`, details: { amount, currency, method } })
     return NextResponse.json({ payment, newStatus, balance })
   } catch (err) {
     console.error("Supplier payment error:", err)

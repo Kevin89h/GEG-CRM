@@ -36,3 +36,6 @@ export function initials(name: string) {
     .join("")
     .toUpperCase()
 }
+
+/** Texts recorded before the "short dashes only" rule: shown and printed with "-", the record itself is untouched */
+export const shortDash = <T extends string | null | undefined>(s: T): T => (typeof s === "string" ? s.replace(/[\u2014\u2013]/g, "-") as T : s)

@@ -92,9 +92,9 @@ export default function ResultatClient({ locale, year, currency, invoices, purch
       <div className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between no-print">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Compte de résultat</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Norme OHADA — Système normal</p>
+          <p className="text-sm text-gray-500 mt-0.5">Norme OHADA - Système normal</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             value={year}
             onChange={e => setFilter("year", e.target.value)}
@@ -123,11 +123,11 @@ export default function ResultatClient({ locale, year, currency, invoices, purch
         <div className="text-center mb-8">
           <h2 className="text-2xl font-bold text-gray-900 uppercase tracking-wide">Compte de Résultat</h2>
           <p className="text-gray-600 mt-1">Exercice du 1er janvier {year} au 31 décembre {year}</p>
-          <p className="text-gray-500 text-sm mt-0.5">Plan comptable OHADA — Système normal · Montants en {currency}</p>
+          <p className="text-gray-500 text-sm mt-0.5">Plan comptable OHADA - Système normal · Montants en {currency}</p>
         </div>
 
         {/* Tableau OHADA */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
+        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto shadow-sm">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-slate-800 text-white">
@@ -142,8 +142,8 @@ export default function ResultatClient({ locale, year, currency, invoices, purch
               <SectionHeader label="PRODUITS D'EXPLOITATION" />
               <Row code="TA" label="Ventes de marchandises" value={ca} positive highlight={false} />
               <Row code="TB" label="Travaux, services vendus" value={0} positive />
-              <Row code="TC" label="Production vendue — Biens" value={0} positive />
-              <Row code="TD" label="Production vendue — Services" value={0} positive />
+              <Row code="TC" label="Production vendue - Biens" value={0} positive />
+              <Row code="TD" label="Production vendue - Services" value={0} positive />
               <SectionTotal label="Chiffre d'affaires (CA) = TA+TB+TC+TD" value={ca} positive bold />
               <Row code="TE" label="Variation de stocks produits finis et encours" value={0} positive />
               <Row code="TF" label="Production immobilisée" value={0} positive />
@@ -170,7 +170,7 @@ export default function ResultatClient({ locale, year, currency, invoices, purch
               <SectionTotal label="Total charges d'exploitation (II)" value={totalCharExpl} positive={false} bold />
 
               {/* ─── RÉSULTAT D'EXPLOITATION ─── */}
-              <ResultatRow code="RE" label="RÉSULTAT D'EXPLOITATION (I − II)" value={resultatExpl} />
+              <ResultatRow code="RE" label="RÉSULTAT D'EXPLOITATION (I - II)" value={resultatExpl} />
 
               {/* ─── FINANCIER ─── */}
               <SectionHeader label="PRODUITS FINANCIERS" />
@@ -186,7 +186,7 @@ export default function ResultatClient({ locale, year, currency, invoices, purch
               <Row code="HO" label="Dotations aux provisions et amortissements financiers" value={0} positive={false} />
               <SectionTotal label="Total charges financières (IV)" value={charFin} positive={false} bold />
 
-              <ResultatRow code="RF" label="RÉSULTAT FINANCIER (III − IV)" value={resFin} />
+              <ResultatRow code="RF" label="RÉSULTAT FINANCIER (III - IV)" value={resFin} />
               <ResultatRow code="RAO" label="RÉSULTAT DES ACTIVITÉS ORDINAIRES (RE + RF)" value={rao} accent />
 
               {/* ─── HAO ─── */}
@@ -202,13 +202,13 @@ export default function ResultatClient({ locale, year, currency, invoices, purch
               <Row code="HR" label="Dotations aux provisions HAO" value={0} positive={false} />
               <SectionTotal label="Total charges HAO (VI)" value={charHAO} positive={false} bold />
 
-              <ResultatRow code="RHAO" label="RÉSULTAT HAO (V − VI)" value={resHAO} />
+              <ResultatRow code="RHAO" label="RÉSULTAT HAO (V - VI)" value={resHAO} />
 
               {/* ─── RÉSULTAT NET ─── */}
               <SectionHeader label="RÉSULTAT NET" />
               <Row code="HS" label="Participation des travailleurs" value={participation} positive={false} />
               <Row code="HT" label="Impôts sur le résultat" value={impotBenefice} positive={false} />
-              <ResultatRow code="RN" label="RÉSULTAT NET (RAO + RHAO − HS − HT)" value={resultatNet} accent large />
+              <ResultatRow code="RN" label="RÉSULTAT NET (RAO + RHAO - HS - HT)" value={resultatNet} accent large />
             </tbody>
           </table>
         </div>
@@ -266,9 +266,9 @@ function Row({
     <tr className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
       <td className="px-5 py-2.5 text-xs font-mono font-semibold text-slate-500">{code}</td>
       <td className="px-3 py-2.5 text-gray-800">{label}</td>
-      <td className="px-5 py-2.5 text-right text-gray-400 text-xs">—</td>
+      <td className="px-5 py-2.5 text-right text-gray-400 text-xs">-</td>
       <td className={`px-5 py-2.5 text-right font-mono font-semibold ${colorVal}`}>
-        {value === 0 ? "—" : fmt(value)}
+        {value === 0 ? "-" : fmt(value)}
       </td>
     </tr>
   )
@@ -280,7 +280,7 @@ function SectionTotal({ label, value, positive, bold }: { label: string; value: 
     <tr className="bg-slate-50 border-y border-slate-200">
       <td className="px-5 py-2.5 text-xs font-mono text-slate-500" />
       <td className={`px-3 py-2.5 text-sm text-slate-800 ${bold ? "font-bold" : "font-semibold"}`}>{label}</td>
-      <td className="px-5 py-2.5 text-right text-gray-400 text-xs">—</td>
+      <td className="px-5 py-2.5 text-right text-gray-400 text-xs">-</td>
       <td className={`px-5 py-2.5 text-right font-mono text-sm font-bold ${colorVal}`}>
         {fmt(value)}
       </td>
@@ -295,7 +295,7 @@ function ResultatRow({ code, label, value, accent, large }: { code: string; labe
     <tr className={`${bg} border-y-2 border-slate-600`}>
       <td className={`px-5 py-3 font-mono font-bold text-white text-xs`}>{code}</td>
       <td className={`px-3 py-3 font-bold text-white ${large ? "text-base" : "text-sm"}`}>{label}</td>
-      <td className="px-5 py-3 text-right text-slate-400 text-xs">—</td>
+      <td className="px-5 py-3 text-right text-slate-400 text-xs">-</td>
       <td className={`px-5 py-3 text-right font-mono font-bold ${large ? "text-lg" : "text-sm"} ${textColor}`}>
         {fmt(value)}
       </td>

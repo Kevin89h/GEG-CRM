@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { useTranslations } from "next-intl"
 import { Plus, Search, Users, Building2, Briefcase } from "lucide-react"
 import Link from "next/link"
@@ -26,7 +27,7 @@ export default function ContactsClient({ contacts: initial, accounts }: Props) {
   // Display only (D2): the API checks "contacts.creer" again
   const { can } = usePerms()
   const [contacts, setContacts] = useState(initial)
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useSticky("contacts/search", "")
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)

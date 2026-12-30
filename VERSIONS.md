@@ -1,0 +1,9 @@
+# Versions du site de test
+
+Une ligne par livraison sur la branche `tests-coline`. Le numéro affiché dans le CRM de test est dans `src/lib/version.ts` ;
+le détail technique est dans l'historique Git (`git log`). Rien n'est affiché en production.
+
+| Version | Date | Contenu | Code |
+|---|---|---|---|
+| 1.2 | 30/12/2026 | Parcours 1, lot 2 : barre de retour commune, filtres conservés, navigation Stock avec icônes, dépôts en cartes et fiche de dépôt, ajustements de stock réservés aux Admins et validés par un autre Admin, opérations à traiter, tableau du catalogue, TVA de la fiche, tirets courts, version affichée | tag `recette-1.2` |
+| 1.1 | 30/12/2026 | Site de test unique : parcours 1, parcours 2 et référentiels du catalogue réunis | `5c22a94` |

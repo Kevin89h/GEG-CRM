@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { Search, Building2, Phone, Mail, MapPin, Users, Briefcase, ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
@@ -34,7 +34,7 @@ const TYPE_COLORS: Record<string, string> = {
 }
 
 export default function ClientsContactsClient({ clients }: Props) {
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useSticky("contacts/clients/search", "")
   const params = useParams()
   const locale = params.locale as string
 
@@ -83,7 +83,7 @@ export default function ClientsContactsClient({ clients }: Props) {
           <p>Aucun client{search ? " correspondant" : ""}</p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-gray-500 font-medium bg-gray-50 border-b border-gray-100">

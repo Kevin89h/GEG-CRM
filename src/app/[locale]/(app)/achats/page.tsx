@@ -37,7 +37,7 @@ export default async function AchatsPage({ searchParams }: { searchParams: Promi
     const same = inv.filter(i => i.currency === o.currency)
     const ordered = o.lines.reduce((s, l) => s + Number(l.quantity), 0), received = o.lines.reduce((s, l) => s + Number(l.qty_received ?? 0), 0)
     return {
-      id: o.id, number: o.number, supplier: o.supplier_name ?? "—", stage: STAGE_LABEL[stage], currency: o.currency, orderDate: o.order_date, expectedDate: o.expected_date,
+      id: o.id, number: o.number, supplier: o.supplier_name ?? "-", stage: STAGE_LABEL[stage], currency: o.currency, orderDate: o.order_date, expectedDate: o.expected_date,
       late: ["ordered", "partial"].includes(stage) && !!o.expected_date && o.expected_date < today,
       ordered, received, remaining: ["ordered", "partial"].includes(stage) ? Math.max(0, ordered - received) : 0,
       // supplier amounts: never sent to a browser without the purchase price permission (AR-16)

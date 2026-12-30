@@ -18,7 +18,7 @@ export interface PurchaseRow {
 export default function AchatsClient({ rows, prices, seeInvoices, toReceive = false, fx }: { rows: PurchaseRow[]; prices: boolean; seeInvoices: boolean; toReceive?: boolean; fx?: FxInfo }) {
   const { locale } = useParams<{ locale: string }>()
   const { can } = usePerms()
-  const money = (v: number | null, r: PurchaseRow) => (v == null ? "—" : formatCurrency(v, r.currency))
+  const money = (v: number | null, r: PurchaseRow) => (v == null ? "-" : formatCurrency(v, r.currency))
   const open = rows.filter(r => r.remaining > 0)
   // balance of the recorded supplier invoices, one amount per currency (never added together)
   const toPay: Record<string, number> = {}
@@ -35,10 +35,10 @@ export default function AchatsClient({ rows, prices, seeInvoices, toReceive = fa
       { key: "total", label: "Montant fournisseur", type: "number", hint: "Marchandises, remise déduite, et frais facturés par le fournisseur. HT tant que le régime fiscal n'est pas précisé.", value: r => r.total,
         render: r => <span className="whitespace-nowrap">{money(r.total, r)}<span className="ml-1 text-xs text-gray-400">{r.totalIsHt ? "HT" : "TTC"}</span></span> } as Column<PurchaseRow>] : []),
     ...(seeInvoices ? [
-      { key: "paid", label: "Payé", type: "number", hint: "Paiements enregistrés sur les factures fournisseur rattachées", value: r => (r.invoices.length ? r.paid : null), render: r => <span className="whitespace-nowrap">{r.invoices.length ? money(r.paid, r) : <span className="text-gray-300">—</span>}</span> } as Column<PurchaseRow>,
+      { key: "paid", label: "Payé", type: "number", hint: "Paiements enregistrés sur les factures fournisseur rattachées", value: r => (r.invoices.length ? r.paid : null), render: r => <span className="whitespace-nowrap">{r.invoices.length ? money(r.paid, r) : <span className="text-gray-300">-</span>}</span> } as Column<PurchaseRow>,
       { key: "due", label: "Solde à payer", type: "number", hint: "Factures fournisseur rattachées, moins leurs paiements. Sans facture enregistrée, aucune dette n'est affichée.", value: r => (r.invoices.length ? r.due : null),
         render: r => <span className={`whitespace-nowrap ${r.due ? "font-semibold text-gray-900" : ""}`}>{r.invoices.length ? money(r.due, r) : <span className="font-normal text-gray-400">Non facturé</span>}{r.invoices.some(i => i.otherCurrency) && <span className="block text-xs text-amber-700">+ facture dans une autre devise</span>}</span> } as Column<PurchaseRow>,
-      { key: "invoices", label: "Factures", value: r => r.invoices.map(i => i.number).join(", "), render: r => <span className="space-x-1">{r.invoices.length ? r.invoices.map(i => <Link key={i.id} className="text-blue-700 hover:underline whitespace-nowrap" href={`/${locale}/comptabilite/factures-fournisseurs/${i.id}`}>{i.number}</Link>) : <span className="text-gray-300">—</span>}</span> } as Column<PurchaseRow>] : []),
+      { key: "invoices", label: "Factures", secondary: true, value: r => r.invoices.map(i => i.number).join(", "), render: r => <span className="space-x-1">{r.invoices.length ? r.invoices.map(i => <Link key={i.id} className="text-blue-700 hover:underline whitespace-nowrap" href={`/${locale}/comptabilite/factures-fournisseurs/${i.id}`}>{i.number}</Link>) : <span className="text-gray-300">-</span>}</span> } as Column<PurchaseRow>] : []),
   ]
   return (
     <div className="space-y-4">

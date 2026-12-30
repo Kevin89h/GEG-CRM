@@ -1,9 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { ArrowLeft, TrendingUp, CheckCircle2, DollarSign, Receipt } from "lucide-react"
-import { formatCurrency } from "@/lib/utils"
+import { TrendingUp, CheckCircle2, DollarSign, Receipt } from "lucide-react"
+import { formatCurrency, shortDash } from "@/lib/utils"
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts"
@@ -54,7 +53,6 @@ function getMonthLabel(key: string) {
 }
 
 export default function DealsDashboardClient({ allDeals, wonDeals }: Props) {
-  const router = useRouter()
   const [currency] = useState<"USD" | "GNF" | "EUR">("USD")
 
   // Normalize invoice field (could be array from Supabase join)
@@ -94,12 +92,6 @@ export default function DealsDashboardClient({ allDeals, wonDeals }: Props) {
     <div className="max-w-6xl mx-auto">
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={() => router.back()}
-          className="p-2 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
         <div>
           <h1 className="text-xl font-bold text-gray-900">Dashboard Profit</h1>
           <p className="text-sm text-gray-500">Analyse financière des opportunités commerciales</p>
@@ -207,48 +199,48 @@ export default function DealsDashboardClient({ allDeals, wonDeals }: Props) {
                   const cost = d.cost ?? 0
                   const margin = sp - cost
                   const marginPct = sp > 0 ? (margin / sp) * 100 : null
-                  const clientName = d.account?.name ?? d.prospect_name ?? "—"
+                  const clientName = d.account?.name ?? d.prospect_name ?? "-"
                   return (
                     <tr key={d.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-4 py-3">
                         <a href={`deals/${d.id}`} className="font-medium text-gray-900 hover:text-blue-600 transition-colors">
-                          {d.title}
+                          {shortDash(d.title)}
                         </a>
                       </td>
                       <td className="px-4 py-3 text-gray-600">{clientName}</td>
                       <td className="px-4 py-3 text-right text-gray-800">
-                        {d.selling_price != null ? formatCurrency(d.selling_price, d.currency as "USD" | "GNF" | "EUR") : <span className="text-gray-300">—</span>}
+                        {d.selling_price != null ? formatCurrency(d.selling_price, d.currency as "USD" | "GNF" | "EUR") : <span className="text-gray-300">-</span>}
                       </td>
                       <td className="px-4 py-3 text-right text-gray-800">
-                        {d.cost != null ? formatCurrency(d.cost, d.currency as "USD" | "GNF" | "EUR") : <span className="text-gray-300">—</span>}
+                        {d.cost != null ? formatCurrency(d.cost, d.currency as "USD" | "GNF" | "EUR") : <span className="text-gray-300">-</span>}
                       </td>
                       <td className="px-4 py-3 text-right font-semibold">
                         {d.selling_price != null && d.cost != null ? (
                           <span className={margin >= 0 ? "text-green-600" : "text-red-600"}>
                             {formatCurrency(margin, d.currency as "USD" | "GNF" | "EUR")}
                           </span>
-                        ) : <span className="text-gray-300">—</span>}
+                        ) : <span className="text-gray-300">-</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {marginPct != null ? (
                           <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${margin >= 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
                             {marginPct.toFixed(1)}%
                           </span>
-                        ) : <span className="text-gray-300 text-xs">—</span>}
+                        ) : <span className="text-gray-300 text-xs">-</span>}
                       </td>
                       <td className="px-4 py-3">
                         {d.invoice ? (
                           <a href={`/fr/ventes/factures/${d.invoice.id}`} className="text-blue-600 hover:underline font-mono text-xs">
                             {d.invoice.number}
                           </a>
-                        ) : <span className="text-gray-300 text-xs">—</span>}
+                        ) : <span className="text-gray-300 text-xs">-</span>}
                       </td>
                       <td className="px-4 py-3">
                         {d.invoice ? (
                           <span className={`text-xs px-1.5 py-0.5 rounded-full ${INVOICE_STATUS_CLASS[d.invoice.status] ?? "bg-gray-100 text-gray-600"}`}>
                             {INVOICE_STATUS_LABEL[d.invoice.status] ?? d.invoice.status}
                           </span>
-                        ) : <span className="text-gray-300 text-xs">—</span>}
+                        ) : <span className="text-gray-300 text-xs">-</span>}
                       </td>
                     </tr>
                   )

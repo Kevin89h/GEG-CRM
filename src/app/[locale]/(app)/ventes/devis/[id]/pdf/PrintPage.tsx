@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { formatDate } from "@/lib/utils"
+import { formatDate, shortDash } from "@/lib/utils"
 import { termRows } from "@/lib/quote-terms"
 
 const NO_DECIMAL_CURRENCIES = ["GNF", "XOF"]
@@ -356,10 +356,10 @@ export default function PrintPage({
                                 </div>
                               </div>
                             </td>
-                            <td className="td-r" style={{ fontSize: "9.5px", color: "#555" }}>{l.unit_label ?? "—"}</td>
+                            <td className="td-r" style={{ fontSize: "9.5px", color: "#555" }}>{l.unit_label ?? "-"}</td>
                             <td className="td-r">{fmt(l.quantity, 2)}</td>
                             <td className="td-r">{fmtAmt(l.unit_price, currency)} {cur}</td>
-                            {tvaRate > 0 && <td className="td-r" style={{ fontSize: "9px", color: "#999" }}>{lineTva > 0 ? `${lineTva}%` : "—"}</td>}
+                            {tvaRate > 0 && <td className="td-r" style={{ fontSize: "9px", color: "#999" }}>{lineTva > 0 ? `${lineTva}%` : "-"}</td>}
                             <td className="td-r" style={{ fontWeight: 700 }}>{fmtAmt(sub, currency)} {cur}</td>
                           </tr>
                         )
@@ -435,7 +435,7 @@ export default function PrintPage({
                         <div className="bank-currency-label">{c}</div>
                         {BANK_ACCOUNTS.filter(a => a.currency === c).map((acc, i) => (
                           <div className="bank-row" key={i}>
-                            <span className="bank-inst">{acc.institution}</span>
+                            <span className="bank-inst">{shortDash(acc.institution)}</span>
                             <span className="bank-num">{acc.account_number}</span>
                             {(acc.swift || acc.iban) && (
                               <span className="bank-meta" style={{ display: "inline", marginLeft: 8 }}>

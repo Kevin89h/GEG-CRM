@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Plus, TrendingUp, RefreshCw } from "lucide-react"
-import { formatDate } from "@/lib/utils"
+import { formatDate, shortDash } from "@/lib/utils"
 import { usePerms } from "@/components/PermissionsProvider"
 import { formatRate, ageInDays, rateOrigin, DOC_RATES_STALE_DAYS, docPairsFor } from "@/lib/document-rates-shared"
 
@@ -105,7 +105,7 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
 
   return (
     <div className="max-w-3xl">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <p className="text-sm text-gray-500">Gérez les taux de change de cette société ({CURRENCIES.join(", ")}) pour les achats et les paiements en devise</p>
         {canManage && (
           <button
@@ -123,13 +123,13 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
       {/* D-08: date and source of the last refresh, alert when old */}
       <div className={`mb-6 rounded-xl border px-4 py-3 text-sm ${lastAge !== null && lastAge <= DOC_RATES_STALE_DAYS ? "border-gray-100 bg-white text-gray-600" : "border-amber-200 bg-amber-50 text-amber-800"}`} data-testid="rates-status">
         {lastRate ? (
-          <p>{lastAge !== null && lastAge > DOC_RATES_STALE_DAYS ? <strong>⚠ Taux anciens : </strong> : null}Dernière actualisation : <strong>{formatDate(lastRate.effective_date, "fr")}</strong> ({rateOrigin(lastRate.notes)}){lastAge !== null && lastAge > DOC_RATES_STALE_DAYS ? ` — il y a ${lastAge} jours. Ces derniers taux restent proposés ; actualisez-les ou saisissez le taux appliqué.` : "."}</p>
+          <p>{lastAge !== null && lastAge > DOC_RATES_STALE_DAYS ? <strong>⚠ Taux anciens : </strong> : null}Dernière actualisation : <strong>{formatDate(lastRate.effective_date, "fr")}</strong> ({rateOrigin(lastRate.notes)}){lastAge !== null && lastAge > DOC_RATES_STALE_DAYS ? ` - il y a ${lastAge} jours. Ces derniers taux restent proposés ; actualisez-les ou saisissez le taux appliqué.` : "."}</p>
         ) : <p><strong>⚠ Aucun taux de référence enregistré.</strong></p>}
         <p className="mt-1 text-xs text-gray-500">Source : open.er-api.com (ExchangeRate-API). Actualisation automatique chaque jour vers 5 h (UTC){lastAuto ? `, dernière le ${formatDate(lastAuto.effective_date, "fr")}` : ""} ; bouton d&apos;actualisation manuelle conservé. Ces taux sont proposés pour les <strong>nouvelles</strong> opérations ; un taux bancaire ou contractuel peut toujours être saisi, et les taux déjà appliqués aux documents et paiements ne sont jamais recalculés.</p>
       </div>
 
       {/* Current rates */}
-      <div className="grid grid-cols-2 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         {latestByPair.map(({ from, to, label, latest }) => (
           <div key={`${from}_${to}`} className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
             <p className="text-xs text-gray-400 font-medium mb-2">{label}</p>
@@ -179,7 +179,7 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
             </select>
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-4 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1.5">
               1 {form.from} =
@@ -226,7 +226,7 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
       </div>}
 
       {/* History */}
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
         <div className="px-5 py-4 border-b border-gray-50">
           <h2 className="font-semibold text-gray-800">Historique des taux</h2>
         </div>
@@ -250,7 +250,7 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
                     {formatRate(r.rate)} {r.to_currency}
                   </td>
                   <td className="px-4 py-3 text-gray-600">{formatDate(r.effective_date, "fr")}</td>
-                  <td className="px-4 py-3 text-gray-400 text-xs">{r.notes ?? "—"}</td>
+                  <td className="px-4 py-3 text-gray-400 text-xs">{shortDash(r.notes) ?? "-"}</td>
                 </tr>
               ))}
             </tbody>

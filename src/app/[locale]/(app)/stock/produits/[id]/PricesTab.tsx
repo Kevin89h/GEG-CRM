@@ -58,7 +58,7 @@ export default function PricesTab({ productId, locale, currency, seeBuy, last, v
             <label className="text-xs text-gray-600">Prix de vente HT envisagé ({currency})<input type="number" min="0" step="any" className={`${input} block mt-1 w-48`} value={price} onChange={e => setPrice(e.target.value)} /></label>
             {v.cump == null ? <p className="pb-2 text-amber-700">Impossible sans coût moyen.</p> : margin == null ? <p className="pb-2 text-gray-500">Saisissez un prix.</p> : <>
               <div><p className="text-xs text-gray-500">Marge par unité</p><p className="text-lg font-bold" data-testid="marge">{formatCurrency(margin, currency)}</p></div>
-              <div><p className="text-xs text-gray-500">Taux de marge (sur le coût)</p><p className="text-lg font-bold" data-testid="taux-marge">{v.cump > 0 ? pct(margin / v.cump * 100) : "—"}</p></div>
+              <div><p className="text-xs text-gray-500">Taux de marge (sur le coût)</p><p className="text-lg font-bold" data-testid="taux-marge">{v.cump > 0 ? pct(margin / v.cump * 100) : "-"}</p></div>
               <div><p className="text-xs text-gray-500">Taux de marque (sur le prix)</p><p className="text-lg font-bold" data-testid="taux-marque">{pct(margin / p * 100)}</p></div></>}
           </div>
         </section>
@@ -84,7 +84,7 @@ export default function PricesTab({ productId, locale, currency, seeBuy, last, v
         <section>
           <h3 className="font-semibold text-gray-900 mb-2">Historique du coût moyen</h3>
           <DataTable name="historique-cout-moyen" rows={v.history.map((h, i) => ({ ...h, i }))} rowKey={h => String(h.i)} pageSize={20} empty="Aucune entrée valorisée" initialSort={{ key: "at", dir: "desc" }} columns={[
-            { key: "reference", label: "Référence", value: h => h.reference ?? h.note, render: h => h.reference && h.href ? <Link className="font-medium text-blue-700 hover:underline" href={h.href}>{h.reference}</Link> : h.reference ?? <span className="text-gray-600">{h.note ?? "—"}</span> },
+            { key: "reference", label: "Référence", value: h => h.reference ?? h.note, render: h => h.reference && h.href ? <Link className="font-medium text-blue-700 hover:underline" href={h.href}>{h.reference}</Link> : h.reference ?? <span className="text-gray-600">{h.note ?? "-"}</span> },
             { key: "at", label: "Date", type: "date", value: h => h.at },
             { key: "type", label: "Type", type: "list", value: h => h.type ?? "Valorisation" },
             { key: "depot", label: "Dépôt", type: "list", value: h => h.depot },

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo, useRef } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import Link from "next/link"
 import { Plus, Download, Upload, Search, ChevronUp, ChevronDown, X, CreditCard, CreditCard as PayIcon } from "lucide-react"
 import { formatDate } from "@/lib/utils"
@@ -44,12 +45,12 @@ export default function FacturesFournisseursListClient({
   const canManage = can("factures_fournisseurs.gerer")
   const canPay = can("paiements_fournisseurs.enregistrer")
 
-  const [search, setSearch] = useState("")
-  const [statusFilters, setStatusFilters] = useState<Set<string>>(new Set())
-  const [dateFrom, setDateFrom] = useState("")
-  const [dateTo, setDateTo] = useState("")
-  const [sortKey, setSortKey] = useState<SortKey>("invoice_date")
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
+  const [search, setSearch] = useSticky("comptabilite/factures-fournisseurs/search", "")
+  const [statusFilters, setStatusFilters] = useSticky<Set<string>>("comptabilite/factures-fournisseurs/statusFilters", new Set())
+  const [dateFrom, setDateFrom] = useSticky("comptabilite/factures-fournisseurs/dateFrom", "")
+  const [dateTo, setDateTo] = useSticky("comptabilite/factures-fournisseurs/dateTo", "")
+  const [sortKey, setSortKey] = useSticky<SortKey>("comptabilite/factures-fournisseurs/sortKey", "invoice_date")
+  const [sortDir, setSortDir] = useSticky<"asc" | "desc">("comptabilite/factures-fournisseurs/sortDir", "desc")
   const [importOpen, setImportOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState<string | null>(null)
@@ -195,12 +196,12 @@ export default function FacturesFournisseursListClient({
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Factures fournisseurs</h1>
           <p className="text-sm text-gray-500 mt-0.5">Gérez vos achats et dépenses directement</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canPay && (
             <Link
               href={`/${locale}/comptabilite/paiements-fournisseurs`}
@@ -235,7 +236,7 @@ export default function FacturesFournisseursListClient({
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
           <p className="text-xs font-medium text-gray-400 uppercase tracking-wide">Résultats</p>
           <p className="text-2xl font-bold text-gray-900 mt-1">{filtered.length} <span className="text-sm font-normal text-gray-400">/ {invoices.length}</span></p>
@@ -243,7 +244,7 @@ export default function FacturesFournisseursListClient({
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
           <p className="text-xs font-medium text-amber-500 uppercase tracking-wide">À payer</p>
           {Object.keys(totalPending).length === 0 ? (
-            <p className="text-2xl font-bold text-amber-600 mt-1">—</p>
+            <p className="text-2xl font-bold text-amber-600 mt-1">-</p>
           ) : (
             <div className="text-lg font-bold text-amber-600 mt-1"><CurrencyAmounts byCurrency={totalPending} fx={fx} /></div>
           )}
@@ -251,7 +252,7 @@ export default function FacturesFournisseursListClient({
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
           <p className="text-xs font-medium text-emerald-500 uppercase tracking-wide">Payées</p>
           {Object.keys(totalPaid).length === 0 ? (
-            <p className="text-2xl font-bold text-emerald-600 mt-1">—</p>
+            <p className="text-2xl font-bold text-emerald-600 mt-1">-</p>
           ) : (
             <div className="text-lg font-bold text-emerald-600 mt-1"><CurrencyAmounts byCurrency={totalPaid} fx={fx} /></div>
           )}
@@ -284,7 +285,7 @@ export default function FacturesFournisseursListClient({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 text-sm text-gray-500">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-500">
           <span>Du</span>
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
             className="border border-gray-200 rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
@@ -301,7 +302,7 @@ export default function FacturesFournisseursListClient({
 
       {/* Bandeau sous-total sélection */}
       {selectionTotals && (
-        <div className="mb-3 flex items-center justify-between bg-blue-50 border border-blue-200 rounded-xl px-5 py-3">
+        <div className="mb-3 flex flex-wrap gap-2 items-center justify-between bg-blue-50 border border-blue-200 rounded-xl px-5 py-3">
           <span className="text-sm font-medium text-blue-700">
             {selected.size} facture{selected.size > 1 ? "s" : ""} sélectionnée{selected.size > 1 ? "s" : ""}
           </span>
@@ -333,7 +334,7 @@ export default function FacturesFournisseursListClient({
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
         {filtered.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <p className="text-lg font-medium">Aucune facture trouvée</p>
@@ -391,12 +392,12 @@ export default function FacturesFournisseursListClient({
                   </td>
                   <td className="px-4 py-3 text-gray-800">{inv.supplier_name}</td>
                   <td className="px-4 py-3 text-gray-500">{formatDate(inv.invoice_date)}</td>
-                  <td className="px-4 py-3 text-gray-500">{inv.due_date ? formatDate(inv.due_date) : "—"}</td>
+                  <td className="px-4 py-3 text-gray-500">{inv.due_date ? formatDate(inv.due_date) : "-"}</td>
                   <td className="px-4 py-3 text-right font-medium text-gray-900 tabular-nums">
                     {Number(inv.total_ttc).toLocaleString("fr")} {inv.currency}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums hidden md:table-cell">
-                    {(() => { const paid = Number(inv.total_ttc) - Number(inv.balance ?? inv.total_ttc); return paid > 0 ? <span className="text-emerald-600 font-medium">{paid.toLocaleString("fr")} {inv.currency}</span> : <span className="text-gray-300">—</span> })()}
+                    {(() => { const paid = Number(inv.total_ttc) - Number(inv.balance ?? inv.total_ttc); return paid > 0 ? <span className="text-emerald-600 font-medium">{paid.toLocaleString("fr")} {inv.currency}</span> : <span className="text-gray-300">-</span> })()}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {Number(inv.balance ?? 0) > 0
@@ -419,8 +420,8 @@ export default function FacturesFournisseursListClient({
       {canPay && bulkPayOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-semibold text-gray-900">Paiement groupé — {selected.size} facture{selected.size > 1 ? "s" : ""}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <h2 className="text-lg font-semibold text-gray-900">Paiement groupé - {selected.size} facture{selected.size > 1 ? "s" : ""}</h2>
               <button onClick={() => { setBulkPayOpen(false); setBulkPayResult(null) }} className="text-gray-400 hover:text-gray-700"><X className="w-5 h-5" /></button>
             </div>
 
@@ -496,7 +497,7 @@ export default function FacturesFournisseursListClient({
       {canManage && importOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg mx-4 p-6">
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h2 className="text-lg font-semibold text-gray-900">Importer des factures CSV</h2>
               <button onClick={() => { setImportOpen(false); setImportResult(null) }} className="text-gray-400 hover:text-gray-700">
                 <X className="w-5 h-5" />

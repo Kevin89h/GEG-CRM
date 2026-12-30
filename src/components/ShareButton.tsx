@@ -40,7 +40,7 @@ export default function ShareButton({ documentId, number, clientName, type }: Pr
     setLoading(true)
     try {
       const url = await getPublicUrl()
-      const client = clientName ? ` — ${clientName}` : ""
+      const client = clientName ? ` - ${clientName}` : ""
 
       if (channel === "whatsapp") {
         const text = encodeURIComponent(

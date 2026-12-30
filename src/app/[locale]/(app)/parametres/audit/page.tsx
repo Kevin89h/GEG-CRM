@@ -36,7 +36,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
   const [{ data: events, count }, { data: people }] = await Promise.all([
     q, admin.from("profiles").select("id, full_name, email").order("full_name"),
   ])
-  const name = (id: string | null) => !id ? "—" : people?.find(p => p.id === id)?.full_name || people?.find(p => p.id === id)?.email || id.slice(0, 8)
+  const name = (id: string | null) => !id ? "-" : people?.find(p => p.id === id)?.full_name || people?.find(p => p.id === id)?.email || id.slice(0, 8)
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE))
   const link = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([, v]) => v)), page: String(p) })}`
   const field = "px-2 py-1.5 text-sm border border-gray-200 rounded-lg"
@@ -78,7 +78,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
                 <td className="px-3 py-2 whitespace-nowrap">{new Date(e.occurred_at).toLocaleString("fr-FR")}</td>
                 <td className="px-3 py-2">{name(e.actor_id)}</td>
                 <td className="px-3 py-2">{ORIGINS[e.origin] ?? e.origin}{e.parent_event_id ? <span className="text-gray-400"> · suite de #{e.parent_event_id}</span> : null}</td>
-                <td className="px-3 py-2">{e.company === "geg_guinee" ? "Guinée" : e.company === "geg_singapore" ? "Singapore" : "—"}</td>
+                <td className="px-3 py-2">{e.company === "geg_guinee" ? "Guinée" : e.company === "geg_singapore" ? "Singapore" : "-"}</td>
                 <td className="px-3 py-2">{MODULES[e.module] ?? e.module}</td>
                 <td className="px-3 py-2 font-medium">{e.action}</td>
                 <td className="px-3 py-2">{e.entity_type}{e.entity_label ? ` · ${e.entity_label}` : ""}</td>

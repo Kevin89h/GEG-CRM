@@ -270,12 +270,12 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
   return (
     <div className="max-w-5xl">
       {/* Header */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{t("newInvoice")}</h1>
           <p className="text-sm text-gray-500 mt-0.5">{t("clientInvoice")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button onClick={() => router.back()} className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors">
             {t("cancel")}
           </button>
@@ -303,7 +303,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
             <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("client")} *</label>
             <AccountPicker accounts={localAccounts} value={accountId} onSelect={(id) => setAccountId(id)} onCreated={(a) => setLocalAccounts(prev => [...prev, a])} canCreate={can("comptes.creer")} />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("date")}</label>
               <input type="date" value={issueDate} onChange={e => setIssueDate(e.target.value)}
@@ -318,10 +318,10 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{t("currency")}</label>
               <select value={currency} onChange={e => setCurrency(e.target.value as "GNF"|"USD"|"EUR"|"XOF")}
                 className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-blue-400 bg-white">
-                <option value="GNF">GNF — Franc guinéen</option>
-                <option value="XOF">XOF — CFA (BCEAO)</option>
-                <option value="USD">USD — Dollar américain</option>
-                <option value="EUR">EUR — Euro</option>
+                <option value="GNF">GNF - Franc guinéen</option>
+                <option value="XOF">XOF - CFA (BCEAO)</option>
+                <option value="USD">USD - Dollar américain</option>
+                <option value="EUR">EUR - Euro</option>
               </select>
             </div>
           </div>
@@ -329,7 +329,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
 
         {/* Lignes */}
         <div>
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-100">
                 <th className="text-left py-2 text-xs font-semibold text-gray-400 uppercase tracking-wide w-[40%]">{t("colProductDescription")}</th>
@@ -418,7 +418,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
 
           {/* A2: stock per warehouse (internal, never printed) */}
           <StockAlert className="mt-3" action="Cette facture ne pourra pas être émise" lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id || null, quantity: l.quantity }))} />

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { Plus, Search, Building2, Phone, Mail, MapPin, Pencil, X, CreditCard, Download, Ban, RotateCcw } from "lucide-react"
 import { exportToXls } from "@/lib/exportXls"
 import { usePerms } from "@/components/PermissionsProvider"
@@ -38,7 +39,7 @@ const EMPTY_FORM = {
 }
 
 const PAYMENT_TERMS_OPTIONS = [
-  { value: "", label: "— Non défini —" },
+  { value: "", label: "- Non défini -" },
   { value: "immediate", label: "Immédiat" },
   { value: "30j", label: "30 jours" },
   { value: "60j", label: "60 jours" },
@@ -56,8 +57,8 @@ export default function FournisseursAchatsClient({ suppliers: initial, locale }:
   // all need "fournisseurs.gerer" (checked again by the API)
   const canManage = can("fournisseurs.gerer")
   const [suppliers, setSuppliers] = useState(initial)
-  const [search, setSearch] = useState("")
-  const [showInactive, setShowInactive] = useState(false)
+  const [search, setSearch] = useSticky("achats/fournisseurs/search", "")
+  const [showInactive, setShowInactive] = useSticky("achats/fournisseurs/showInactive", false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
@@ -161,12 +162,12 @@ export default function FournisseursAchatsClient({ suppliers: initial, locale }:
     }
   }
 
-  const ptLabel = (pt: string | null) => PAYMENT_TERMS_OPTIONS.find(o => o.value === pt)?.label ?? pt ?? "—"
+  const ptLabel = (pt: string | null) => PAYMENT_TERMS_OPTIONS.find(o => o.value === pt)?.label ?? pt ?? "-"
 
   return (
-    <div className="-mx-4 -my-4 md:-m-6 min-h-screen bg-gray-50/50">
+    <div className="-mx-4 -mb-4 md:-mx-6 md:-mb-6 min-h-screen bg-gray-50/50">
       {/* Toolbar */}
-      <div className="bg-white border-b border-gray-200 px-4 md:px-6 py-3 flex items-center gap-3">
+      <div className="bg-white border-b border-gray-200 px-4 md:px-6 py-3 flex flex-wrap items-center gap-3">
         {canManage && (
           <button
             onClick={openNew}
@@ -223,7 +224,7 @@ export default function FournisseursAchatsClient({ suppliers: initial, locale }:
             <p className="text-sm">Aucun fournisseur trouvé</p>
           </div>
         ) : (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto shadow-sm">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 font-medium">
@@ -247,7 +248,7 @@ export default function FournisseursAchatsClient({ suppliers: initial, locale }:
                       </div>
                       {s.city && <div className="text-xs text-gray-400 flex items-center gap-1 mt-0.5"><MapPin className="w-3 h-3" />{s.city}</div>}
                     </td>
-                    <td className="px-4 py-3 hidden md:table-cell text-gray-600 text-xs">{s.country ?? "—"}</td>
+                    <td className="px-4 py-3 hidden md:table-cell text-gray-600 text-xs">{s.country ?? "-"}</td>
                     <td className="px-4 py-3 hidden md:table-cell">
                       <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700">{s.currency ?? "USD"}</span>
                     </td>
@@ -256,14 +257,14 @@ export default function FournisseursAchatsClient({ suppliers: initial, locale }:
                       <div className="space-y-0.5">
                         {s.phone && <div className="flex items-center gap-1 text-xs text-gray-500"><Phone className="w-3 h-3" />{s.phone}</div>}
                         {s.email && <div className="flex items-center gap-1 text-xs text-gray-500"><Mail className="w-3 h-3" />{s.email}</div>}
-                        {!s.phone && !s.email && <span className="text-xs text-gray-300">—</span>}
+                        {!s.phone && !s.email && <span className="text-xs text-gray-300">-</span>}
                       </div>
                     </td>
                     <td className="px-4 py-3 hidden lg:table-cell text-right">
                       <span className="text-sm font-semibold text-gray-900">{s.order_count}</span>
                     </td>
                     <td className="px-4 py-3 hidden xl:table-cell text-right text-xs text-gray-600 tabular-nums">
-                      {s.order_total > 0 ? s.order_total.toLocaleString("fr") : "—"}
+                      {s.order_total > 0 ? s.order_total.toLocaleString("fr") : "-"}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">

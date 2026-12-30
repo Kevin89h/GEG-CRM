@@ -54,7 +54,7 @@ export async function PATCH(req: Request) {
       if (!name) return refusal("Le nom du dépôt est obligatoire", 400)
       const same = await sameName(db, name, w.id)
       if (same) return refusal(`Le nom « ${depotLabel(same.name)} » est déjà utilisé par un autre dépôt`)
-      Object.assign(patch, { name, city: txt(b.city), address: txt(b.address) })
+      Object.assign(patch, { name, city: txt(b.city), ...("address" in b ? { address: txt(b.address) } : {}) })
     }
     if (typeof b.is_active === "boolean" && b.is_active !== w.is_active) {
       if (!b.is_active) {

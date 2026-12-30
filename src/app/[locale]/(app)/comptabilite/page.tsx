@@ -97,8 +97,8 @@ export default async function ComptabilitePage({ params }: { params: Promise<{ l
   const ageing = [
     { key: "overdue", label: "En retard" },
     { key: "d7", label: "≤ 7 jours" },
-    { key: "d30", label: "8–30 jours" },
-    { key: "d60", label: "31–60 jours" },
+    { key: "d30", label: "8-30 jours" },
+    { key: "d60", label: "31-60 jours" },
     { key: "later", label: "> 60 jours" },
     { key: "none", label: "Sans échéance" },
   ].map(b => ({ ...b, count: 0, amounts: {} as Record<string, number> }))

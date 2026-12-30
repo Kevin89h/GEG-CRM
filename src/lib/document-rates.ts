@@ -8,8 +8,8 @@
 import { DOC_PAIRS, XOF_PER_EUR } from "@/lib/document-rates-shared"
 
 export const DOC_RATES_SOURCE = "open.er-api.com (ExchangeRate-API)"
-export const AUTO_NOTE = `Actualisation automatique quotidienne — ${DOC_RATES_SOURCE}`
-export const MANUAL_NOTE = `Actualisation manuelle — ${DOC_RATES_SOURCE}`
+export const AUTO_NOTE = `Actualisation automatique quotidienne - ${DOC_RATES_SOURCE}`
+export const MANUAL_NOTE = `Actualisation manuelle - ${DOC_RATES_SOURCE}`
 // only lets the tests simulate an unavailable provider
 const API_URL = process.env.DOC_FX_API_URL || "https://open.er-api.com/v6/latest/USD"
 

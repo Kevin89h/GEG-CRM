@@ -97,7 +97,7 @@ export default async function PublicPdfPage({ params }: { params: Promise<{ toke
         dueDate={invoice.due_date ? String(invoice.due_date) : null}
         notes={invoice.notes ? String(invoice.notes) : null}
         sourceRef={invoice.order_id ? String(invoice.order_id) : null}
-        accountName={account?.name ?? "—"} accountAddress={account?.address ?? null}
+        accountName={account?.name ?? "-"} accountAddress={account?.address ?? null}
         accountCity={account?.city ?? null}
         accountCountry={account?.country ?? null} accountPhone={account?.phone ?? null}
         accountNif={account?.nif ?? null}
@@ -143,7 +143,7 @@ export default async function PublicPdfPage({ params }: { params: Promise<{ toke
         validUntil={order.valid_until ? String(order.valid_until) : null}
         notes={order.additional_info ? String(order.additional_info) : null}
         deliveryAddress={null} paymentTerms={order.payment_terms ? String(order.payment_terms) : null}
-        accountName={(account as Record<string, string> | null)?.name ?? "—"}
+        accountName={(account as Record<string, string> | null)?.name ?? "-"}
         accountCountry={(account as Record<string, string> | null)?.country ?? null}
         accountNif={(account as Record<string, string> | null)?.nif ?? null}
         salespersonName={null} lines={lines} locale="fr" docType="devis"

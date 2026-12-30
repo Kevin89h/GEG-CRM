@@ -18,7 +18,7 @@ export interface OpLine { id: string; product: string; quantity: number; sent?: 
 const PROCEDURES = [
   { key: "livraison", label: "Livraison à un client", how: "Une livraison client passe par un bon de livraison.", go: "Ouvrir les livraisons", path: "ventes/bons-livraison" },
   { key: "reception", label: "Réception d'un fournisseur", how: "Une réception passe par un bon de réception, depuis la commande fournisseur.", go: "Ouvrir les achats", path: "achats" },
-  { key: "correction", label: "Correction d'une quantité", how: "Une correction de quantité passe par un inventaire.", go: "Ouvrir un inventaire", path: "stock/inventaire?nouveau=1" },
+  { key: "correction", label: "Correction d'une quantité", how: "Une correction de quantité passe par un inventaire, ou par un ajustement saisi par un Admin.", go: "Ouvrir un inventaire", path: "stock/inventaire?nouveau=1" },
   { key: "transfert", label: "Déplacement entre deux dépôts", how: "Un déplacement passe par un transfert.", go: "Ouvrir un transfert", path: "stock/operations?onglet=transferts&nouveau=1" },
   { key: "consommation", label: "Consommation interne", how: "Une consommation interne a son propre bon.", go: "Ouvrir une consommation interne", path: "stock/operations?onglet=consommations&nouveau=1" },
   { key: "retour_client", label: "Retour d'un client", how: "Un retour client part de la facture livrée.", go: "Ouvrir un retour client", path: "stock/operations?onglet=retours_client&nouveau=1" },
@@ -32,7 +32,7 @@ export interface Op {
   /** exceptional move: "no dedicated procedure" declared; operations already under way for its products */
   noProcess?: boolean; pending?: string[]
 }
-interface Props { tab: string; openNew: boolean; initialProduct: string; piece: string | null; warehouses: { id: string; name: string }[]; products: PickProduct[]; stock: Record<string, Record<string, number>>; ops: Op[] }
+interface Props { todo: ReactNode; todoCount: number; initialDepot: string; tab: string; openNew: boolean; initialProduct: string; piece: string | null; warehouses: { id: string; name: string }[]; products: PickProduct[]; stock: Record<string, Record<string, number>>; ops: Op[] }
 
 const TABS: { key: string; kind: Kind; label: string; create: string; doc: string }[] = [
   { key: "transferts", kind: "transfert", label: "Transferts", create: "Nouveau transfert", doc: "Bon de transfert" },
@@ -55,20 +55,20 @@ let seq = 0
 const line = (x: Partial<DraftLine> = {}): DraftLine => ({ key: ++seq, product_id: "", quantity: "", ...x })
 const F = ({ label, children }: { label: string; children: ReactNode }) => <label className="block text-sm font-medium text-gray-700"><span className="block mb-1">{label}</span>{children}</label>
 
-export default function OperationsClient({ tab, openNew, initialProduct, piece, warehouses, products, stock, ops }: Props) {
+export default function OperationsClient({ todo, todoCount, initialDepot, tab, openNew, initialProduct, piece, warehouses, products, stock, ops }: Props) {
   const router = useRouter()
   const { locale } = useParams() as { locale: string }
   const { can } = usePerms()   // display only: checked again by the API, then by the database
-  const cur = TABS.find(t => t.key === tab) ?? TABS[0], kind = cur.kind
+  const cur = TABS.find(t => t.key === tab) ?? TABS[0], kind = cur.kind, onTodo = !TABS.some(t => t.key === tab)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<{ title: string; text: string; ok: string; go: () => Promise<unknown> } | null>(null)
   const right = { transfert: "stock.transfert", consommation: "stock.mouvement_manuel", rebut: "stock.retour_saisir", retour_client: "stock.retour_saisir", retour_fournisseur: "stock.retour_saisir", exceptionnel: "stock.mouvement_manuel" }[kind]
   const canCreate = can(right), canValidate = kind === "consommation" ? can("stock.mouvement_manuel") : can("stock.retour_valider")
-  const [creating, setCreating] = useState(openNew && canCreate)
-  // no depot is ever chosen on behalf of the user (AR-17)
-  const [wh, setWh] = useState(""), [wh2, setWh2] = useState("")
+  const [creating, setCreating] = useState(openNew && canCreate && !onTodo)
+  // no depot is ever chosen on behalf of the user (AR-17): it is empty, or the one whose sheet they come from
+  const [wh, setWh] = useState(initialDepot), [wh2, setWh2] = useState("")
   const [lines, setLines] = useState<DraftLine[]>(() => [line({ product_id: initialProduct })])
   const [f, setF] = useState<Record<string, string>>({})
   const [files, setFiles] = useState<{ path: string; name: string }[]>([])
@@ -149,7 +149,7 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
           <tbody>{o.lines.map(l => <tr key={l.id} className="border-t border-gray-100"><td className="py-1.5">{l.product}</td><td className="text-right tabular-nums">{l.quantity.toLocaleString("fr")}</td>
             {o.kind === "transfert" && <><td className="text-right tabular-nums">{l.sent?.toLocaleString("fr")}</td><td className="text-right tabular-nums">{l.received?.toLocaleString("fr")}</td>
               {receiving && <td className="text-right"><input aria-label={`Reçu maintenant, ${l.product}`} type="number" min="0" max={(l.sent ?? 0) - (l.received ?? 0)} step="any" className="w-24 px-2 py-1 border border-gray-200 rounded text-right" value={recv[l.id]?.quantity ?? ""} onChange={e => setR(l.id, { quantity: e.target.value })} /></td>}
-              <td className="pl-4">{receiving ? <input aria-label={`Motif d'écart, ${l.product}`} placeholder="Si quantité manquante" className="w-full px-2 py-1 border border-gray-200 rounded" value={recv[l.id]?.gap ?? ""} onChange={e => setR(l.id, { gap: e.target.value })} /> : l.gapReason ?? "—"}</td></>}
+              <td className="pl-4">{receiving ? <input aria-label={`Motif d'écart, ${l.product}`} placeholder="Si quantité manquante" className="w-full px-2 py-1 border border-gray-200 rounded" value={recv[l.id]?.gap ?? ""} onChange={e => setR(l.id, { gap: e.target.value })} /> : l.gapReason ?? "-"}</td></>}
             {o.kind === "retour_client" && <td className="pl-4">{l.condition === "endommage" ? "Endommagé (isolé)" : "Bon état"}</td>}</tr>)}</tbody></table>
         {o.files.length > 0 && <p className="flex flex-wrap gap-3">{o.files.map((n, i) => <a key={i} className="inline-flex items-center gap-1 text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`/api/stock/operations/piece?${o.kind === "exceptionnel" ? "exceptionnel" : "rebut"}=${o.id}&n=${i}`}><Paperclip className="w-3.5 h-3.5" /> {n}</a>)}</p>}
         <p className="text-xs text-gray-500">Saisi par {o.createdBy}{o.validatedBy ? `, ${o.status === "annule" ? "refusé" : "validé"} par ${o.validatedBy}` : ""}.</p>
@@ -187,12 +187,12 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
   const tabCls = (on: boolean) => cn("px-3.5 py-2 text-sm font-medium rounded-lg whitespace-nowrap", on ? "bg-blue-50 text-blue-700" : "text-gray-600 hover:bg-gray-50")
   return (
     <div className="space-y-4">
-      <StockTitle title="Opérations" subtitle="Préparer, valider et suivre ce qui fait bouger le stock. Un brouillon ne change rien au stock.">
-        {canCreate && !creating && <Button onClick={() => { setDone(null); setError(null); setCreating(true) }}><Plus className="w-4 h-4" /> {cur.create}</Button>}
+      <StockTitle title="Opérations" subtitle="Ce qui reste à faire, est en cours ou attend une validation. Ce qui est déjà réalisé se lit dans les mouvements.">
+        {!onTodo && canCreate && !creating && <Button onClick={() => { setDone(null); setError(null); setCreating(true) }}><Plus className="w-4 h-4" /> {cur.create}</Button>}
       </StockTitle>
       <div className="flex flex-wrap gap-1">
-        {TABS.map(t => <Link key={t.key} className={tabCls(t.key === cur.key)} href={`/${locale}/stock/operations?onglet=${t.key}`}>{t.label}</Link>)}
-        {(can("stock.inventaire") || can("stock.inventaire_valider")) && <Link className={tabCls(false)} href={`/${locale}/stock/inventaire`}>Inventaires</Link>}
+        <Link className={tabCls(onTodo)} href={`/${locale}/stock/operations`}>À traiter ({todoCount})</Link>
+        {TABS.map(t => <Link key={t.key} className={tabCls(!onTodo && t.key === cur.key)} href={`/${locale}/stock/operations?onglet=${t.key}`}>{t.label}</Link>)}
       </div>
       {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">{done}</p>}
       {!creating && error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 whitespace-pre-line">{error}</p>}
@@ -243,9 +243,10 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
         </section>
       )}
 
-      {piece && list.length < mine.length && <Link className="text-sm text-blue-700 hover:underline" href={`/${locale}/stock/operations?onglet=${cur.key}`}>← Toutes les opérations de ce type</Link>}
+      {onTodo ? todo : <>
+      {piece && list.length < mine.length && <Link className="text-sm text-blue-700 hover:underline" href={`/${locale}/stock/operations?onglet=${cur.key}`}>Toutes les opérations de ce type</Link>}
       <DataTable name={`operations-${cur.key}`} rows={list} rowKey={o => o.id} initialSort={{ key: "at", dir: "desc" }} initialExpanded={list.length === 1 ? list[0].id : undefined} empty="Aucune opération de ce type" searchPlaceholder="Référence, dépôt, tiers…" expand={detail} columns={[
-        { key: "number", label: "Référence", value: o => `${o.number ?? noNumber} — ${cur.doc}`, render: o => <span><span className="font-medium text-gray-900">{o.number ?? noNumber}</span><span className="block text-xs text-gray-500">{cur.doc}</span></span> },
+        { key: "number", label: "Référence", value: o => `${o.number ?? noNumber} - ${cur.doc}`, render: o => <span><span className="font-medium text-gray-900">{o.number ?? noNumber}</span><span className="block text-xs text-gray-500">{cur.doc}</span></span> },
         { key: "at", label: "Date", type: "date", value: o => o.createdAt },
         { key: "warehouse", label: kind === "transfert" ? "Départ" : "Dépôt", type: "list", value: o => o.warehouse },
         ...(kind === "exceptionnel" ? [{ key: "sens", label: "Sens", type: "list" as const, value: (o: Op) => o.party }] : []),
@@ -258,6 +259,7 @@ export default function OperationsClient({ tab, openNew, initialProduct, piece, 
         { key: "status", label: "Statut", type: "list", value: o => status(o).label, render: o => <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${status(o).cls}`}>{status(o).label}</span> },
       ]} />
       <p className="text-xs text-gray-500">Cliquez sur une ligne pour voir ses produits et les actions possibles.</p>
+      </>}
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={ask?.title ?? ""}>
         <p className="text-sm text-gray-700">{ask?.text}</p>

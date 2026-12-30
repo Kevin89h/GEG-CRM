@@ -240,9 +240,10 @@ export default function ProductDetailClient(props: ProductProps) {
           {editing ? <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 grid sm:grid-cols-2 gap-x-8 gap-y-4">
             <Field label="Prix de vente indicatif (HT)">{money("sell_price", "currency")}</Field>
             {seeBuy && <Field label="Prix d'achat indicatif (HT)" hint="Repère saisi à la main, sans effet sur le coût moyen">{money("buy_price", "buy_price_currency")}</Field>}
-            <Field label="TVA à la vente (%)"><input type="number" min="0" step="any" className={input} value={form.tva_vente} onChange={e => f("tva_vente", e.target.value)} /></Field>
-            <Field label="TVA à l'achat (%)"><input type="number" min="0" step="any" className={input} value={form.tva_achat} onChange={e => f("tva_achat", e.target.value)} /></Field>
-          </section> : <p className="text-sm text-gray-600">TVA à la vente : {product.tva_vente == null ? "non renseignée" : `${product.tva_vente} %`}. TVA à l&apos;achat : {product.tva_achat == null ? "non renseignée" : `${product.tva_achat} %`}.</p>}
+            <Field label="TVA à la vente (%)" hint="Information seulement, sans effet sur les documents"><input type="number" min="0" step="any" className={input} value={form.tva_vente} onChange={e => f("tva_vente", e.target.value)} /></Field>
+            <Field label="TVA à l'achat (%)" hint="Information seulement, sans effet sur les documents"><input type="number" min="0" step="any" className={input} value={form.tva_achat} onChange={e => f("tva_achat", e.target.value)} /></Field>
+          </section> : <div className="text-sm text-gray-600"><p>TVA : elle se décide sur chaque document, selon la société et l&apos;opération. La fiche produit n&apos;impose aucun taux.</p>
+            {(product.tva_vente != null || product.tva_achat != null) && <p className="text-xs text-gray-500 mt-0.5">Ancienne valeur enregistrée sur la fiche, sans effet sur les calculs : {[product.tva_vente != null && `vente ${Number(product.tva_vente)} %`, product.tva_achat != null && `achat ${Number(product.tva_achat)} %`].filter(Boolean).join(", ")}.</p>}</div>}
         </PricesTab>
       )}
 
@@ -259,7 +260,8 @@ export default function ProductDetailClient(props: ProductProps) {
             {can("stock.inventaire") && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm space-y-2">
               <h3 className="font-semibold text-gray-900">Corriger une quantité</h3>
               <p className="text-gray-600">Le stock ne se modifie pas directement : un comptage est justifié, puis validé par un autre Admin.</p>
-              <Link className={link} href={`/${locale}/stock/inventaire?nouveau=1&produit=${product.id}`}><SlidersHorizontal className="w-4 h-4" /> Ajuster par inventaire</Link>
+              <Link className={link} href={`/${locale}/stock/inventaire?nouveau=1&produit=${product.id}`}><ClipboardList className="w-4 h-4" /> Compter ce produit</Link>
+              {can("stock.inventaire_valider") && <Link className={link} href={`/${locale}/stock/inventaire/ajustement?produit=${product.id}`}><SlidersHorizontal className="w-4 h-4" /> Proposer un ajustement</Link>}
             </section>}
           </div>
         </div>

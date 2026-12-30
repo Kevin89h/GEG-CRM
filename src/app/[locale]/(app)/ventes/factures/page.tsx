@@ -35,7 +35,7 @@ export default async function FacturesPage() {
     total_ht: Number(i.total_ht),
     total_paid: Number(i.total_paid),
     balance: Number(i.balance),
-    client_name: i.account_id ? (accountMap[i.account_id] ?? "—") : "—",
+    client_name: i.account_id ? (accountMap[i.account_id] ?? "-") : "-",
     delivery_state: deliveryState.get(i.id) ?? null,
   }))
 

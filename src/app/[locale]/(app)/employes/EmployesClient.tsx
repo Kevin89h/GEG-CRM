@@ -51,10 +51,10 @@ interface Props {
 }
 
 const CURRENCIES = [
-  { value: "GNF", label: "GNF — Franc guinéen" },
-  { value: "USD", label: "USD — Dollar" },
-  { value: "EUR", label: "EUR — Euro" },
-  { value: "XOF", label: "XOF — Franc CFA" },
+  { value: "GNF", label: "GNF - Franc guinéen" },
+  { value: "USD", label: "USD - Dollar" },
+  { value: "EUR", label: "EUR - Euro" },
+  { value: "XOF", label: "XOF - Franc CFA" },
 ]
 
 const emptyForm = {
@@ -189,7 +189,7 @@ export default function EmployesClient({ employees: initial, treasuryAccounts, p
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Employés</h1>
           <p className="text-gray-500 text-sm mt-0.5">{active.length} actif{active.length !== 1 ? "s" : ""} · {inactive.length} inactif{inactive.length !== 1 ? "s" : ""}</p>
@@ -219,7 +219,7 @@ export default function EmployesClient({ employees: initial, treasuryAccounts, p
                     <p className="font-semibold text-gray-900">{emp.full_name}</p>
                     {!emp.is_active && <Badge variant="gray">Inactif</Badge>}
                   </div>
-                  <p className="text-sm text-gray-500">{emp.title ?? "—"}</p>
+                  <p className="text-sm text-gray-500">{emp.title ?? "-"}</p>
                 </div>
                 <div className="flex items-center gap-6 text-sm text-gray-500 flex-shrink-0">
                   {canSeeSalaries && !!emp.salary && (
@@ -264,11 +264,11 @@ export default function EmployesClient({ employees: initial, treasuryAccounts, p
                     </div>
                     <div>
                       <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Poste</p>
-                      <p className="text-sm text-gray-700">{emp.job_description ?? "—"}</p>
+                      <p className="text-sm text-gray-700">{emp.job_description ?? "-"}</p>
                     </div>
                     <div>
                       <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Notes</p>
-                      <p className="text-sm text-gray-700">{emp.notes ?? "—"}</p>
+                      <p className="text-sm text-gray-700">{emp.notes ?? "-"}</p>
                     </div>
                   </div>
 
@@ -357,7 +357,7 @@ export default function EmployesClient({ employees: initial, treasuryAccounts, p
               onChange={e => setForm(f => ({ ...f, profile_id: e.target.value }))}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
             >
-              <option value="">— Aucun compte lié —</option>
+              <option value="">- Aucun compte lié -</option>
               {profiles.map(p => (
                 <option key={p.id} value={p.id}>{p.full_name ?? p.email} ({p.email})</option>
               ))}

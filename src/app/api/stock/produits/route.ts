@@ -52,6 +52,8 @@ export async function POST(req: NextRequest)  {
     const { data, error } = await db.from("products").insert([{
       ...identity, product_code: `PRD-${String(nextNum).padStart(5, "0")}`, reference: body.reference || null, description: body.description || null, category_id: body.category_id || null,
       buy_price, buy_price_currency: currencyOf(body.buy_price_currency), sell_price, currency: currencyOf(body.currency),
+      // no VAT rate on a new sheet: the column default (18) is no rule. The rate comes from the document and the tax settings of the company.
+      tva_vente: null, tva_achat: null,
     }]).select("*, category:product_categories(id, name), unit:units!products_unit_id_fkey(id, name)").single()
     if (error) {
       if (error.message.includes("products_reference_key")) return NextResponse.json({ error: "Cette référence commerciale est déjà utilisée par une autre fiche." }, { status: 409 })

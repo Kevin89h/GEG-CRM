@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
         type: "debit",
         amount: total_ttc,
         currency,
-        description: `Paiement facture fournisseur ${number} — ${supplier_name}`,
+        description: `Paiement facture fournisseur ${number} - ${supplier_name}`,
         reference: reference || number,
         category: "achat",
         date: invoice_date,

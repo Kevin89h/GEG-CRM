@@ -105,7 +105,7 @@ export function rateToInput(rate: number): string {
 /** Rate for display, French format, with enough decimals for low-value currencies */
 export function formatRate(rate: number | string): string {
   const r = Number(rate)
-  if (!(r > 0)) return "—"
+  if (!(r > 0)) return "-"
   return new Intl.NumberFormat("fr-FR", { maximumSignificantDigits: 10 }).format(Number(r.toPrecision(10)))
 }
 
@@ -120,7 +120,7 @@ export function ageInDays(date: string, now: Date = new Date()): number {
 export function rateOrigin(notes: string | null | undefined): string {
   const n = (notes ?? "").trim()
   // the former button wrote "Mis à jour automatiquement via open.er-api.com": that was a MANUAL refresh
-  if (/quotidienne/i.test(n)) return "actualisation automatique — open.er-api.com"
-  if (/open\.er-api/i.test(n)) return "actualisation manuelle — open.er-api.com"
+  if (/quotidienne/i.test(n)) return "actualisation automatique - open.er-api.com"
+  if (/open\.er-api/i.test(n)) return "actualisation manuelle - open.er-api.com"
   return n ? `saisie manuelle (${n})` : "saisie manuelle"
 }

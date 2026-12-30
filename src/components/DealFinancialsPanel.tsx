@@ -186,7 +186,7 @@ export default function DealFinancialsPanel({ dealId, dealCurrency, invoiceFromP
 
   const totalSupplierCost = supplierInvoices.reduce((s, i) => {
     if (i.currency === invoiceCurrency) return s + Number(i.total_ttc)
-    return s // mixed currency — skip from totals
+    return s // mixed currency - skip from totals
   }, 0)
   const totalManualCost = dealCosts.reduce((s, c) => {
     if (c.currency === invoiceCurrency) return s + Number(c.amount)
@@ -261,7 +261,7 @@ export default function DealFinancialsPanel({ dealId, dealCurrency, invoiceFromP
           </div>
         ) : (
           <div className="px-4 py-5 text-center text-xs text-gray-400">
-            Aucune facture client liée — liez une facture dans l&apos;onglet Résumé
+            Aucune facture client liée - liez une facture dans l&apos;onglet Résumé
           </div>
         )}
       </div>
@@ -460,7 +460,7 @@ export default function DealFinancialsPanel({ dealId, dealCurrency, invoiceFromP
               </div>
               <div className="flex items-center justify-between text-xs text-gray-500">
                 <span>Total coûts</span>
-                <span className="font-medium text-red-500">− {formatCurrency(totalCosts, invoiceCurrency)}</span>
+                <span className="font-medium text-red-500">- {formatCurrency(totalCosts, invoiceCurrency)}</span>
               </div>
               <div className={`flex items-center justify-between rounded-lg px-3 py-2 mt-1 ${marginEstimated >= 0 ? "bg-green-50" : "bg-red-50"}`}>
                 <span className={`text-sm font-semibold ${marginEstimated >= 0 ? "text-green-700" : "text-red-600"}`}>Marge estimée</span>
@@ -487,7 +487,7 @@ export default function DealFinancialsPanel({ dealId, dealCurrency, invoiceFromP
                 </div>
                 <div className="flex items-center justify-between text-xs text-gray-500">
                   <span>Coûts payés</span>
-                  <span className="font-medium text-red-500">− {formatCurrency(totalCostsPaid, invoiceCurrency)}</span>
+                  <span className="font-medium text-red-500">- {formatCurrency(totalCostsPaid, invoiceCurrency)}</span>
                 </div>
                 <div className={`flex items-center justify-between rounded-lg px-3 py-2 mt-1 ${marginConfirmed >= 0 ? "bg-green-50 border border-green-200" : "bg-red-50 border border-red-200"}`}>
                   <span className={`text-sm font-semibold ${marginConfirmed >= 0 ? "text-green-700" : "text-red-600"}`}>Marge confirmée ✓</span>

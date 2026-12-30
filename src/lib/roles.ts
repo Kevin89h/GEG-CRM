@@ -10,7 +10,7 @@ export const ROLES = [
 export type Role = (typeof ROLES)[number]["value"]
 
 export function roleLabel(role: string | null | undefined): string {
-  return ROLES.find(r => r.value === role)?.label ?? role ?? "—"
+  return ROLES.find(r => r.value === role)?.label ?? role ?? "-"
 }
 
 /** Admin rights in the CRM (user management, settings...): admin and super admin. */

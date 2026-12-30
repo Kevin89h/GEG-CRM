@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { formatDate } from "@/lib/utils"
+import { formatDate, shortDash } from "@/lib/utils"
 
 function fmt(value: number, decimals = 0): string {
   const parts = value.toFixed(decimals).split(".")
@@ -438,7 +438,7 @@ export default function FacturePrintPage({
                       <td className="td-r">{fmt(l.unit_price, amtDecimals)} {curSymbol}</td>
                       {hasTva && (
                         <td className="td-r" style={{ fontSize: "9px", color: "#999" }}>
-                          {rate > 0 ? `TVA ${rate}%` : "—"}
+                          {rate > 0 ? `TVA ${rate}%` : "-"}
                         </td>
                       )}
                       <td className="td-r" style={{ fontWeight: 700 }}>
@@ -463,7 +463,7 @@ export default function FacturePrintPage({
                   <div className="bank-currency-label">{cur}</div>
                   {BANK_ACCOUNTS.filter(a => a.currency === cur).map((acc, i) => (
                     <div className="bank-row" key={i}>
-                      <span className="bank-inst">{acc.institution}</span>
+                      <span className="bank-inst">{shortDash(acc.institution)}</span>
                       <span className="bank-num">{acc.account_number}</span>
                       {(acc.swift || acc.iban) && (
                         <span className="bank-meta" style={{ display: "inline", marginLeft: 8 }}>
@@ -505,7 +505,7 @@ export default function FacturePrintPage({
               {payments.map((p, i) => (
                 <div className="tot-row tot-paid" key={i}>
                   <span>Versement {formatDate(p.paid_at.slice(0, 10), locale)}</span>
-                  <span>− {fmtAmt(p.amount)}</span>
+                  <span>- {fmtAmt(p.amount)}</span>
                 </div>
               ))}
               {payments.length > 0 && (

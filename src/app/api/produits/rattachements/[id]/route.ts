@@ -26,7 +26,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const prod = Array.isArray(link.product) ? link.product[0] : link.product
       const unit = prod ? (Array.isArray(prod.unit) ? prod.unit[0] : prod.unit)?.name ?? null : null
       const block = packagingBlock(line?.description, prod ? { name: prod.name, unit } : null, link.note)
-      if (block) return NextResponse.json({ error: `Validation impossible — ${block}` }, { status: 409 })
+      if (block) return NextResponse.json({ error: `Validation impossible - ${block}` }, { status: 409 })
       update = { status: "validated", validated_by: access.userId, validated_at: now }
     } else if (body.action === "cancel") {
       const reason = typeof body.reason === "string" ? body.reason.trim() : ""

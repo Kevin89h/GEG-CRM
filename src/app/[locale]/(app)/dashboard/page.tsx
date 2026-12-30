@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server"
 import { Building2, TrendingUp, CalendarCheck, Receipt, Landmark, Package, FileText, BadgeCheck } from "lucide-react"
 import { hasPermission } from "@/lib/access"
 import { Badge } from "@/components/ui/Badge"
-import { formatCurrency, formatDate } from "@/lib/utils"
+import { formatCurrency, formatDate, shortDash } from "@/lib/utils"
 import type { DealStage } from "@/types"
 import DashboardCharts from "./DashboardChartsWrapper"
 import type { ReactNode } from "react"
@@ -301,7 +301,7 @@ export default async function DashboardPage() {
 
 
       {/* KPI CRM */}
-      <div className="grid grid-cols-3 gap-3 md:gap-4 mb-6 md:mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4 mb-6 md:mb-8">
         {crmStats.map(({ label, value, Icon, color, bg }) => (
           <div key={label} className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 md:p-5">
             <div className="flex items-center justify-between mb-2 md:mb-3">
@@ -329,8 +329,8 @@ export default async function DashboardPage() {
               {(deals ?? []).map((d: Record<string, unknown>) => (
                 <div key={d.id as string} className="px-5 py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-900 truncate">{d.title as string}</p>
-                    <p className="text-xs text-gray-500 truncate">{(d.account as { name: string } | null)?.name ?? "—"}</p>
+                    <p className="text-sm font-medium text-gray-900 truncate">{shortDash(d.title as string)}</p>
+                    <p className="text-xs text-gray-500 truncate">{(d.account as { name: string } | null)?.name ?? "-"}</p>
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
                     {d.value != null && (

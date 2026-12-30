@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useTranslations } from "next-intl"
@@ -45,9 +46,9 @@ export default function DevisClient({ orders, schema }: Props) {
   // Status label shown in the list, the filters and the export (OBS-003): Brouillon, Confirmé, Facturé, Annulé
   const statusLabel = (status: string) => (isQuoteStatus(status) ? t(QUOTE_STATUS_KEY[status]) : status)
 
-  const [tab, setTab] = useState<Tab>("all")
-  const [search, setSearch] = useState("")
-  const [page, setPage] = useState(1)
+  const [tab, setTab] = useSticky<Tab>("ventes/devis/tab", "all")
+  const [search, setSearch] = useSticky("ventes/devis/search", "")
+  const [page, setPage] = useSticky("ventes/devis/page", 1)
   const pageSize = 20
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkCancelLoading, setBulkCancelLoading] = useState(false)
@@ -125,7 +126,7 @@ export default function DevisClient({ orders, schema }: Props) {
   ]
 
   return (
-    <div className="-m-6 min-h-screen bg-gray-50/50">
+    <div className="-mx-4 -mb-4 md:-mx-6 md:-mb-6 min-h-screen bg-gray-50/50">
       {/* Bulk action bar */}
       {canBulkCancel && selected.size > 0 && (
         <div className="bg-blue-600 text-white px-6 py-2.5 flex items-center gap-3 text-sm">
@@ -144,7 +145,7 @@ export default function DevisClient({ orders, schema }: Props) {
       )}
 
       {/* Top toolbar */}
-      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-3">
+      <div className="bg-white border-b border-gray-200 px-4 md:px-6 py-3 flex flex-wrap items-center gap-3">
         {can("devis.creer") && (
           <Link
             href={`/${locale}/ventes/devis/nouveau`}
@@ -163,13 +164,13 @@ export default function DevisClient({ orders, schema }: Props) {
             "Total HT": o.total_ht,
             "Devise": o.currency,
           })), "devis")}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium whitespace-nowrap rounded border border-gray-200 text-gray-600 hover:bg-gray-50 transition"
         >
           <Download className="w-3.5 h-3.5" /> Export XLS
         </button>
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 ml-2">
+        <div className="flex flex-wrap items-center gap-1 sm:ml-2">
           {TABS.map(x => (
             <button
               key={x.key}
@@ -187,13 +188,13 @@ export default function DevisClient({ orders, schema }: Props) {
         </div>
 
         {/* Search */}
-        <div className="relative ml-auto">
+        <div className="relative w-full sm:w-auto sm:ml-auto">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
           <input
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1) }}
             placeholder={t("searchPlaceholder")}
-            className="pl-8 pr-3 py-1.5 text-sm border border-gray-200 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 w-60"
+            className="pl-8 pr-3 py-1.5 text-sm border border-gray-200 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 w-full sm:w-60"
           />
         </div>
 
@@ -216,7 +217,7 @@ export default function DevisClient({ orders, schema }: Props) {
 
       {/* Stats bar */}
       <div className="bg-white border-b border-gray-200 px-6 py-3">
-        <div className="flex items-stretch gap-px">
+        <div className="flex flex-wrap items-stretch gap-px">
           {[
             { label: t("statDevis"),       value: stats.devis,       color: stats.devis > 0 ? "text-blue-600" : "text-gray-300",   bg: stats.devis > 0 ? "bg-blue-50" : "" },
             { label: t("statBonCommande"), value: stats.bonCommande, color: stats.bonCommande > 0 ? "text-green-600" : "text-gray-300", bg: stats.bonCommande > 0 ? "bg-green-50" : "" },
@@ -239,14 +240,14 @@ export default function DevisClient({ orders, schema }: Props) {
       </div>
 
       {/* Table */}
-      <div className="px-6 py-4">
+      <div className="px-4 md:px-6 py-4">
         {paged.length === 0 ? (
           <div className="bg-white rounded-xl border border-gray-200 py-20 text-center text-gray-400">
             <FileText className="w-10 h-10 mx-auto mb-3 opacity-30" />
             <p className="text-sm">{t("noResults")}</p>
           </div>
         ) : (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto shadow-sm">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 font-medium">
@@ -288,11 +289,11 @@ export default function DevisClient({ orders, schema }: Props) {
                           href={`/${locale}/ventes/devis/${o.id}`}
                           className="font-mono font-semibold text-blue-600 hover:underline text-xs"
                         >
-                          {o.number || "—"}
+                          {o.number || "-"}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 font-medium text-gray-900">{o.client_name || "—"}</td>
-                      <td className="px-4 py-3 text-gray-500 text-xs">{o.salesperson_name || "—"}</td>
+                      <td className="px-4 py-3 font-medium text-gray-900">{o.client_name || "-"}</td>
+                      <td className="px-4 py-3 text-gray-500 text-xs">{o.salesperson_name || "-"}</td>
                       <td className="px-4 py-3 text-gray-500 text-xs">{formatDate(o.created_at, locale)}</td>
                       <td className="px-4 py-3">
                         <Clock className="w-4 h-4 text-gray-300" />

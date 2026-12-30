@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useRef } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import {
   FolderOpen, Upload, Search, File, FileText, Trash2,
   ExternalLink, Plus, X, Tag, Lock, Building2, ShieldCheck,
@@ -84,7 +85,7 @@ function fileIcon(type: string | null) {
 }
 
 function formatSize(bytes: number | null): string {
-  if (!bytes) return "—"
+  if (!bytes) return "-"
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1048576).toFixed(1)} MB`
@@ -101,9 +102,9 @@ export default function DocumentsClient({ documents: initial, categories, accoun
   const canDelete = isAdmin && can("suppression")
 
   const [docs, setDocs] = useState(initial)
-  const [tab, setTab] = useState<"documents" | "societe">("documents")
-  const [search, setSearch] = useState("")
-  const [filterCat, setFilterCat] = useState("all")
+  const [tab, setTab] = useSticky<"documents" | "societe">("documents/tab", "documents")
+  const [search, setSearch] = useSticky("documents/search", "")
+  const [filterCat, setFilterCat] = useSticky("documents/filterCat", "all")
   const [showModal, setShowModal] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState("")
@@ -224,7 +225,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
       {showModal && canAdd && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h3 className="font-semibold text-gray-900 text-lg">
                 {isCompanyDoc ? "Document officiel société" : "Ajouter un document"}
               </h3>
@@ -263,7 +264,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
                 <>
                   <Upload className="w-8 h-8 text-gray-300 mx-auto mb-2" />
                   <p className="text-sm text-gray-500">Cliquer pour sélectionner un fichier</p>
-                  <p className="text-xs text-gray-400 mt-1">PDF, Word, Excel, Images — max 50 MB</p>
+                  <p className="text-xs text-gray-400 mt-1">PDF, Word, Excel, Images - max 50 MB</p>
                 </>
               )}
               <input ref={fileInputRef} type="file" className="hidden" onChange={onFileChange}
@@ -277,7 +278,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
                   <label className="block text-xs font-medium text-gray-700 mb-1">Type de document *</label>
                   <select value={docType} onChange={e => setDocType(e.target.value)}
                     className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    <option value="">— Sélectionner —</option>
+                    <option value="">- Sélectionner -</option>
                     {COMPANY_DOC_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </div>
@@ -325,7 +326,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
                     <label className="block text-xs font-medium text-gray-700 mb-1">Catégorie</label>
                     <select value={docCat} onChange={e => setDocCat(e.target.value)}
                       className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
-                      <option value="">— Aucune —</option>
+                      <option value="">- Aucune -</option>
                       {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   </div>
@@ -333,7 +334,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
                     <label className="block text-xs font-medium text-gray-700 mb-1">Compte lié</label>
                     <select value={docAccount} onChange={e => setDocAccount(e.target.value)}
                       className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
-                      <option value="">— Aucun —</option>
+                      <option value="">- Aucun -</option>
                       {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                     </select>
                   </div>
@@ -358,7 +359,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
       )}
 
       {/* ── Header ── */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Documents</h1>
           <p className="text-sm text-gray-500 mt-0.5">{docs.length} document{docs.length !== 1 ? "s" : ""}</p>

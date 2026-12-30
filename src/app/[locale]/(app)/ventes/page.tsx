@@ -71,7 +71,7 @@ export default async function VentesPage({ params }: { params: Promise<{ locale:
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
         {[
           { label: "Devis en cours", value: draftCount, icon: FileText, color: "text-gray-600 bg-gray-50" },
           { label: "Commandes confirmées", value: confirmedCount, icon: TrendingUp, color: "text-blue-600 bg-blue-50" },
@@ -106,7 +106,7 @@ export default async function VentesPage({ params }: { params: Promise<{ locale:
               <Link key={o.id as string} href={`/${locale}/ventes/devis/${o.id}`} className="flex items-center justify-between px-5 py-3 hover:bg-blue-50/30 transition-colors">
                 <div>
                   <p className="text-sm font-medium text-gray-900">{o.number as string}</p>
-                  <p className="text-xs text-gray-500">{(o.account as { name: string } | null)?.name ?? "—"}</p>
+                  <p className="text-xs text-gray-500">{(o.account as { name: string } | null)?.name ?? "-"}</p>
                 </div>
                 <QuoteStatusBadge status={o.status as string} size="md" />
               </Link>
@@ -130,7 +130,7 @@ export default async function VentesPage({ params }: { params: Promise<{ locale:
               <Link key={i.id as string} href={`/${locale}/ventes/factures/${i.id}`} className="flex items-center justify-between px-5 py-3 hover:bg-blue-50/30 transition-colors">
                 <div>
                   <p className="text-sm font-medium text-gray-900">{i.number as string}</p>
-                  <p className="text-xs text-gray-500">{(i.account as { name: string } | null)?.name ?? "—"}</p>
+                  <p className="text-xs text-gray-500">{(i.account as { name: string } | null)?.name ?? "-"}</p>
                 </div>
                 <span className={`text-xs px-2 py-1 rounded-full font-medium ${statusColor[i.status as string] ?? ""}`}>
                   {statusLabel[i.status as string]}

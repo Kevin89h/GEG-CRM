@@ -3,7 +3,7 @@
 import { allows } from "@/lib/permissions"
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Send, Printer, CheckCircle, ArrowLeft, Truck, RotateCcw, X, TrendingDown } from "lucide-react"
+import { Plus, Send, Printer, CheckCircle, Truck, RotateCcw, X, TrendingDown } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { Button } from "@/components/ui/Button"
@@ -668,7 +668,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
         amount_in_invoice_currency: null,
         method: "exchange_loss",
         treasury_account_id: null,
-        reference: `Perte sur change — ${invoice.number}`,
+        reference: `Perte sur change - ${invoice.number}`,
         notes: "Solde résiduel passé en perte de change",
         paid_at: new Date().toISOString().split("T")[0],
         user_id: user.id,
@@ -731,9 +731,6 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
     <div className="max-w-4xl mx-auto">
       {dup && <DoublonDialog kind="facture" docId={invoice.id} message={dup.message} similaires={dup.similaires} onClose={() => setDup(null)}
         onApproved={() => { const s = dup.status; setDup(null); updateStatus(s) }} />}
-      <Link href={`/${locale}/ventes/factures`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
-        <ArrowLeft className="w-4 h-4" /> {t("backToInvoices")}
-      </Link>
 
       {/* Barre d'actions style Odoo */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -818,7 +815,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 font-mono mb-0.5">{invoice.number}</h1>
           {invoice.status !== "draft" && !isCancelled && delivery && (
             <span className={`inline-block mb-1 text-xs px-2 py-0.5 rounded-full font-medium ${DELIVERY_LABEL[delivery.state]?.color ?? "bg-gray-100 text-gray-500"}`} data-testid="delivery-state">
-              {DELIVERY_LABEL[delivery.state]?.label ?? delivery.state}{delivery.state === "partielle" ? ` — reste ${formatNumber(delivery.remaining)}` : ""}
+              {DELIVERY_LABEL[delivery.state]?.label ?? delivery.state}{delivery.state === "partielle" ? ` - reste ${formatNumber(delivery.remaining)}` : ""}
             </span>
           )}
           {editingAccount ? (
@@ -875,7 +872,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
               onClick={() => { if (canEdit) { setEditingAccount(true); searchAccounts("") } }}
               className={`text-sm text-left ${!canEdit ? "text-gray-500 cursor-default" : "text-gray-500 hover:text-blue-600 hover:underline cursor-pointer"} group`}
             >
-              {invoice.account?.name ?? "—"}
+              {invoice.account?.name ?? "-"}
               {canEdit && <span className="ml-1 opacity-0 group-hover:opacity-100 text-blue-400 text-xs">✎</span>}
             </button>
           )}
@@ -998,7 +995,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
               >
                 <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">{t("dueDate")}</p>
                 <p className={`font-semibold ${invoice.due_date && new Date(invoice.due_date) < new Date() && !isPaid ? "text-red-600" : "text-gray-900"} ${canEdit ? "group-hover:text-blue-600 transition" : ""}`}>
-                  {invoice.due_date ? formatDate(invoice.due_date, locale) : "—"}
+                  {invoice.due_date ? formatDate(invoice.due_date, locale) : "-"}
                   {canEdit && <span className="ml-1 text-xs text-gray-300 group-hover:text-blue-400">✎</span>}
                 </p>
               </div>
@@ -1096,7 +1093,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
                   {!l.product_id && isDraft && !isCreditNote && (
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                       <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
-                        Ligne libre — à rattacher à un produit
+                        Ligne libre - à rattacher à un produit
                       </span>
                       {canEdit && (
                         <button type="button" onClick={() => setPickerTarget(l.id)} className="text-xs text-blue-600 hover:text-blue-500 font-medium">
@@ -1128,20 +1125,20 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
                       onBlur={e => updateLine(l.id, "discount", e.target.value)}
                       className="w-16 text-right text-gray-500 outline-none border-b border-transparent focus:border-blue-400 bg-transparent py-0.5"
                     />
-                  ) : <span className="text-gray-500">{l.discount > 0 ? `${l.discount}%` : "—"}</span>}
+                  ) : <span className="text-gray-500">{l.discount > 0 ? `${l.discount}%` : "-"}</span>}
                 </td>
                 {canEdit && (
                   <td className="px-2 py-2 text-center hidden sm:table-cell">
                     <button
                       onClick={() => toggleLineTva(l.id, l.tva_rate)}
-                      title={(l.tva_rate ?? 0) > 0 ? "TVA 18% — cliquer pour exempter" : "Sans TVA — cliquer pour activer"}
+                      title={(l.tva_rate ?? 0) > 0 ? "TVA 18% - cliquer pour exempter" : "Sans TVA - cliquer pour activer"}
                       className={`text-xs px-2 py-0.5 rounded-full font-semibold border transition-colors ${
                         (l.tva_rate ?? 0) > 0
                           ? "bg-blue-50 text-blue-700 border-blue-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
                           : "bg-gray-100 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200"
                       }`}
                     >
-                      {(l.tva_rate ?? 0) > 0 ? `${l.tva_rate}%` : "—"}
+                      {(l.tva_rate ?? 0) > 0 ? `${l.tva_rate}%` : "-"}
                     </button>
                   </td>
                 )}
@@ -1295,9 +1292,9 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
                         <span className="text-gray-600">{methodLabel[p.method] ?? p.method}</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-gray-500 font-mono text-xs hidden sm:table-cell">{p.reference ?? "—"}</td>
+                    <td className="px-4 py-3 text-gray-500 font-mono text-xs hidden sm:table-cell">{p.reference ?? "-"}</td>
                     <td className={`px-4 py-3 text-right font-semibold ${isFxLoss ? "text-amber-700" : "text-emerald-700"}`}>
-                      {isFxLoss ? "−" : "+"}{formatCurrency(p.amount, p.currency as "USD" | "GNF" | "EUR")}
+                      {isFxLoss ? "-" : "+"}{formatCurrency(p.amount, p.currency as "USD" | "GNF" | "EUR")}
                       {p.amount_in_invoice_currency != null && p.currency !== invoice.currency && (
                         <span className="block text-xs font-normal text-gray-400">
                           ≈ {formatCurrency(p.amount_in_invoice_currency, invoice.currency as "USD" | "GNF" | "EUR")} (taux {p.exchange_rate})
@@ -1500,7 +1497,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
                     onChange={e => setPaymentForm(f => ({ ...f, treasury_account_id: e.target.value }))}
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-800"
                   >
-                    <option value="">— {t("noJournal")} —</option>
+                    <option value="">- {t("noJournal")} -</option>
                     {treasuryAccounts.map(a => (
                       <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
                     ))}
@@ -1582,7 +1579,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
                         {!exchangeRate && <span className="block text-[11px] text-red-700">Aucun taux de référence pour cette paire : saisissez le taux appliqué.</span>}
                         {rateInfo && (
                           <span className="block text-[11px] text-amber-700/80" data-testid="ref-rate">
-                            {ageInDays(rateInfo.date) > DOC_RATES_STALE_DAYS ? "⚠ Taux ancien — " : ""}Taux de référence du {new Date(rateInfo.date + "T00:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC" })} ({rateOrigin(rateInfo.notes)})
+                            {ageInDays(rateInfo.date) > DOC_RATES_STALE_DAYS ? "⚠ Taux ancien - " : ""}Taux de référence du {new Date(rateInfo.date + "T00:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC" })} ({rateOrigin(rateInfo.notes)})
                           </span>
                         )}
                         {paymentForm.amount && !isNaN(parseFloat(paymentForm.amount)) && parseFloat(rateInput) > 0 && (
@@ -1682,7 +1679,7 @@ export default function FactureDetailClient({ invoice: initial, locale, treasury
           date={invoice.issue_date ?? new Date().toISOString()}
           dueDate={invoice.due_date ?? undefined}
           settings={docSettings}
-          recipientName={invoice.account?.name ?? "—"}
+          recipientName={invoice.account?.name ?? "-"}
           recipientCountry={invoice.account?.country ?? undefined}
           lines={invoice.lines.map(l => ({
             description: l.description,

@@ -54,7 +54,7 @@ export async function renderStockDocPdf(p: StockDocPdf): Promise<Buffer> {
     sigHint: { fontSize: 6.5, color: "#aaa", marginTop: 2 },
     footer: { position: "absolute", bottom: 12, left: 20, right: 20, fontSize: 7, color: "#aaa", textAlign: "center" },
   })
-  const cell = (i: number) => ({ flex: p.columns[i].width ? undefined : 1, width: p.columns[i].width, textAlign: p.columns[i].align ?? "left" })
+  const cell = (i: number) => ({ flex: p.columns[i].width ? undefined : 1, width: p.columns[i].width, textAlign: p.columns[i].align ?? "left", paddingLeft: i && !p.columns[i].align ? 10 : 0 })
 
   const doc = (
     <Document>
@@ -73,7 +73,7 @@ export async function renderStockDocPdf(p: StockDocPdf): Promise<Buffer> {
         </View>
         {p.party && <View style={s.party}><Text style={s.partyLabel}>{p.party.label}</Text><Text style={s.partyName}>{p.party.name}</Text></View>}
         <View style={s.metaBar}>
-          {p.meta.map((m, i) => <View key={i} style={s.metaCell}><Text style={s.metaLabel}>{m.label}</Text><Text style={s.metaValue}>{m.value || "—"}</Text></View>)}
+          {p.meta.map((m, i) => <View key={i} style={s.metaCell}><Text style={s.metaLabel}>{m.label}</Text><Text style={s.metaValue}>{m.value || "-"}</Text></View>)}
         </View>
         <View style={s.table}>
           <View style={s.th} fixed>
@@ -89,7 +89,7 @@ export async function renderStockDocPdf(p: StockDocPdf): Promise<Buffer> {
         <View style={s.sigZone} wrap={false}>
           {p.signatures.map((l, i) => <View key={i} style={s.sigBox}><Text style={s.sigLabel}>{l}</Text><Text style={s.sigHint}>Nom, date et signature</Text></View>)}
         </View>
-        <Text style={s.footer} fixed render={({ pageNumber, totalPages }) => `${p.title} ${p.number} — page ${pageNumber} / ${totalPages} — l'exemplaire signé est à déposer dans le CRM`} />
+        <Text style={s.footer} fixed render={({ pageNumber, totalPages }) => `${p.title} ${p.number} - page ${pageNumber} / ${totalPages} - l'exemplaire signé est à déposer dans le CRM`} />
       </Page>
     </Document>
   )

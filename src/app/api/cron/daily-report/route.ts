@@ -106,7 +106,7 @@ export async function GET(req: Request)  {
       month: "long",
     })
 
-    const message = `📊 <b>Rapport GEG Guinée — ${dateStr}</b>
+    const message = `📊 <b>Rapport GEG Guinée - ${dateStr}</b>
 
   🧾 <b>Facturé hier</b>
   ${nbFactures === 0 ? "Aucune facture" : `${nbFactures} facture${nbFactures > 1 ? "s" : ""} · ${fmt(facture)}`}

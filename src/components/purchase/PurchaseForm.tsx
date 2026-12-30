@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
-import { AlertTriangle, ArrowLeft, Plus, Trash2 } from "lucide-react"
+import { AlertTriangle, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { usePerms } from "@/components/PermissionsProvider"
@@ -142,7 +141,6 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
 
   return (
     <div className="space-y-4">
-      <Link href={initial ? `/${locale}/achats/${initial.id}` : `/${locale}/achats`} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800"><ArrowLeft className="w-4 h-4" /> {initial ? `Bon de commande ${initial.number}` : "Achats"}</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{initial ? `Modifier le brouillon ${initial.number}` : "Nouvelle commande fournisseur"}</h1>
@@ -180,7 +178,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
         <Card title="Montants">
           <Row label="Marchandises HT" value={money(a.goods)} />
           {a.services > 0 && <Row label="Prestations HT, hors stock" value={money(a.services)} />}
-          {a.discount > 0 && <Row label={`Remise (${f.discount} %)`} value={`− ${money(a.discount)}`} />}
+          {a.discount > 0 && <Row label={`Remise (${f.discount} %)`} value={`- ${money(a.discount)}`} />}
           {a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} />
           <Row label="Total fournisseur TTC" value={a.ttc == null ? "Régime fiscal à compléter" : money(a.ttc)} strong />
@@ -198,7 +196,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
             <tr key={l.key}>
               <td className="py-1"><ProductSelect label={`Produit ligne ${i + 1}`} products={products} value={l.product_id} onPick={p => setLine(l.key, { product_id: p.id, description: p.name })} />
                 {!l.product_id && l.description && <span className="text-xs text-amber-700">Ligne libre « {l.description} » : choisissez sa fiche du catalogue</span>}</td>
-              <td className="py-1 pl-2 text-gray-600">{isService(l) ? <span className="text-xs">Prestation, sans stock</span> : products.find(p => p.id === l.product_id)?.packaging ?? "—"}</td>
+              <td className="py-1 pl-2 text-gray-600">{isService(l) ? <span className="text-xs">Prestation, sans stock</span> : products.find(p => p.id === l.product_id)?.packaging ?? "-"}</td>
               <td className="py-1 pl-2"><input aria-label={`Quantité ligne ${i + 1}`} type="number" min="0" step="any" className={field + " text-right"} value={l.quantity} onChange={e => setLine(l.key, { quantity: e.target.value })} /></td>
               <td className="py-1 pl-2"><input aria-label={`Prix ligne ${i + 1}`} type="number" min="0" step="any" className={field + " text-right"} value={l.price} onChange={e => setLine(l.key, { price: e.target.value })} /></td>
               <td className="py-1 pl-2 text-right tabular-nums">{money((num(l.quantity) || 0) * (num(l.price) || 0))}</td>
@@ -220,7 +218,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
               <td className="py-1 pl-2"><select aria-label={`Devise du frais ${i + 1}`} className={field} value={c.currency} onChange={e => setCost(c.key, { currency: e.target.value })}>{["GNF", "USD", "EUR", "XOF"].map(x => <option key={x}>{x}</option>)}</select></td>
               <td className="py-1 pl-2"><select aria-label={`Traitement du frais ${i + 1}`} className={field} value={c.treatment} onChange={e => setCost(c.key, { treatment: e.target.value as Treatment })}>
                 <option value="">À choisir…</option><option value="included">Oui, déjà compris</option><option value="supplier">Non, facturé par le fournisseur</option><option value="third">Non, facturé par un tiers</option></select></td>
-              <td className="py-1 pl-2 text-xs text-gray-600">{!c.treatment ? "—" : c.treatment === "included" ? "Déjà dans le prix" : EXCLUDED_COSTS.includes(c.type) ? "Exclu" : "Imputé"}</td>
+              <td className="py-1 pl-2 text-xs text-gray-600">{!c.treatment ? "-" : c.treatment === "included" ? "Déjà dans le prix" : EXCLUDED_COSTS.includes(c.type) ? "Exclu" : "Imputé"}</td>
               <td className="py-1 pl-2"><button type="button" title="Retirer ce frais" aria-label={`Retirer le frais ${i + 1}`} onClick={() => setCosts(cs => cs.filter(x => x.key !== c.key))} className="p-1.5 text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button></td>
             </tr>))}</tbody>
         </table></div>}

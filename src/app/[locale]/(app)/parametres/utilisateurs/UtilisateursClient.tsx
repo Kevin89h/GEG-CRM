@@ -339,7 +339,7 @@ export default function UtilisateursClient({
       {showInvite && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="font-semibold text-gray-900 text-lg">Ajouter un utilisateur</h3>
               <button onClick={() => { setShowInvite(false); resetModal() }}><X className="w-5 h-5 text-gray-400 hover:text-gray-600" /></button>
             </div>
@@ -434,7 +434,7 @@ export default function UtilisateursClient({
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Utilisateurs & Permissions</h2>
           <p className="text-sm text-gray-500 mt-0.5">{users.length} utilisateur{users.length !== 1 ? "s" : ""} · droits standards du rôle, ajouts et retraits personnels par société</p>
@@ -484,7 +484,7 @@ export default function UtilisateursClient({
                       const drop = new Set(rc.drop); if (drop.has(o.id)) drop.delete(o.id); else drop.add(o.id)
                       return { ...rc, drop }
                     })} />
-                    <span className={o.effect === "grant" ? "text-emerald-700" : "text-red-600"}>{o.effect === "grant" ? "+" : "−"}</span>
+                    <span className={o.effect === "grant" ? "text-emerald-700" : "text-red-600"}>{o.effect === "grant" ? "+" : "-"}</span>
                     <span className="flex-1">{c?.label ?? o.permission_key}</span>
                     <span className="text-xs text-gray-400">{companyName(o.company_id)}</span>
                   </label>
@@ -508,7 +508,7 @@ export default function UtilisateursClient({
             <p className="text-sm text-gray-600 mt-2">{resetFor.user.full_name || resetFor.user.email} · <strong>{companyName(resetFor.companyId)}</strong>. Ces exceptions seront retirées (elles restent dans l&apos;historique) :</p>
             <ul className="mt-2 text-sm space-y-1">
               {overrides.filter(o => o.user_id === resetFor.user.id && o.company_id === resetFor.companyId).map(o => (
-                <li key={o.id}><span className={o.effect === "grant" ? "text-emerald-700" : "text-red-600"}>{o.effect === "grant" ? "+ " : "− "}</span>{catalog.find(c => c.key === o.permission_key)?.label}</li>
+                <li key={o.id}><span className={o.effect === "grant" ? "text-emerald-700" : "text-red-600"}>{o.effect === "grant" ? "+ " : "- "}</span>{catalog.find(c => c.key === o.permission_key)?.label}</li>
               ))}
             </ul>
             <div className="flex gap-3 mt-5">
@@ -546,7 +546,7 @@ export default function UtilisateursClient({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-semibold text-gray-900">Historique des droits — {history.user.full_name || history.user.email}</h3>
+              <h3 className="font-semibold text-gray-900">Historique des droits - {history.user.full_name || history.user.email}</h3>
               <button onClick={() => setHistory(null)}><X className="w-5 h-5 text-gray-400" /></button>
             </div>
             <div className="overflow-y-auto divide-y divide-gray-100 text-sm">
@@ -579,12 +579,12 @@ export default function UtilisateursClient({
           return (
             <div key={user.id} id={`user-${user.id}`}
               className={`bg-white rounded-xl border shadow-sm overflow-hidden ${accessRequest?.userId === user.id ? "border-amber-300 ring-2 ring-amber-200" : "border-gray-100"}`}>
-              <div className="flex items-center gap-4 p-4">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
                 <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
                   <span className="text-blue-700 font-semibold text-sm">{(user.full_name || user.email).charAt(0).toUpperCase()}</span>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-gray-900">{user.full_name || "—"}</p>
+                <div className="flex-1 min-w-[180px]">
+                  <p className="text-sm font-semibold text-gray-900">{user.full_name || "-"}</p>
                   <p className="text-xs text-gray-400">{user.email.endsWith("@geg.internal") ? `@${user.email.replace("@geg.internal", "")}` : user.email}</p>
                   <p className="text-xs text-gray-400">{user.company_access.map(companyName).join(" + ") || "Aucune société"}</p>
                 </div>

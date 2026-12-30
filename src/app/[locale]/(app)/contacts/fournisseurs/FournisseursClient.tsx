@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { Plus, Search, Building2, Phone, Mail, MapPin, Pencil, Ban, RotateCcw, Check, Users, Briefcase } from "lucide-react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
@@ -38,8 +39,8 @@ export default function FournisseursClient({ fournisseurs: initial }: Props) {
   const { can } = usePerms()
   const canManage = can("fournisseurs.gerer")
   const [fournisseurs, setFournisseurs] = useState(initial)
-  const [search, setSearch] = useState("")
-  const [showInactive, setShowInactive] = useState(false)
+  const [search, setSearch] = useSticky("contacts/fournisseurs/search", "")
+  const [showInactive, setShowInactive] = useSticky("contacts/fournisseurs/showInactive", false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
@@ -189,10 +190,10 @@ export default function FournisseursClient({ fournisseurs: initial }: Props) {
       {filtered.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <Building2 className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p>Aucun fournisseur{search ? " correspondant" : " — ajoutez votre premier fournisseur"}</p>
+          <p>Aucun fournisseur{search ? " correspondant" : " - ajoutez votre premier fournisseur"}</p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-gray-500 font-medium bg-gray-50 border-b border-gray-100">

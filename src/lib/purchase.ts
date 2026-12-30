@@ -32,11 +32,11 @@ export const costLabel = (type: string) => type === PRICE_GAP ? "Écart de prix 
 export const EXCLUDED_COSTS = ["assurance", "tva_avance"]
 
 export const INCOTERMS: { value: string; label: string; covers: string[] }[] = [
-  { value: "EXW", label: "EXW — départ usine", covers: [] },
-  { value: "FOB", label: "FOB — chargé au port de départ", covers: [] },
-  { value: "CFR", label: "CFR — fret compris", covers: ["transport_maritime"] },
-  { value: "CIF", label: "CIF — fret et assurance compris", covers: ["transport_maritime", "assurance"] },
-  { value: "DDP", label: "DDP — rendu, droits acquittés", covers: ["transport_maritime", "assurance", "douane", "transport_routier", "transport_entrepot"] },
+  { value: "EXW", label: "EXW - départ usine", covers: [] },
+  { value: "FOB", label: "FOB - chargé au port de départ", covers: [] },
+  { value: "CFR", label: "CFR - fret compris", covers: ["transport_maritime"] },
+  { value: "CIF", label: "CIF - fret et assurance compris", covers: ["transport_maritime", "assurance"] },
+  { value: "DDP", label: "DDP - rendu, droits acquittés", covers: ["transport_maritime", "assurance", "douane", "transport_routier", "transport_entrepot"] },
 ]
 
 export type TaxRegime = "a_preciser" | "sans_taxe" | "recuperable" | "non_recuperable"

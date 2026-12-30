@@ -1,6 +1,8 @@
 "use client"
 
+import { shortDash } from "@/lib/utils"
 import { useState, useEffect, useCallback } from "react"
+import { useSticky } from "@/lib/use-sticky"
 import { Activity, User, Clock, Filter, RefreshCw, Search, LogIn, FileText, Package, Users, DollarSign, Settings, ShoppingCart } from "lucide-react"
 
 interface LogEntry {
@@ -79,10 +81,10 @@ export default function ActivityClient({ users, lastLogins }: Props) {
   const [page, setPage] = useState(1)
   const [needsMigration, setNeedsMigration] = useState(false)
 
-  const [filterUser, setFilterUser]     = useState("")
-  const [filterAction, setFilterAction] = useState("")
-  const [filterResource, setFilterResource] = useState("")
-  const [search, setSearch]             = useState("")
+  const [filterUser, setFilterUser]     = useSticky("parametres/activite/filterUser", "")
+  const [filterAction, setFilterAction] = useSticky("parametres/activite/filterAction", "")
+  const [filterResource, setFilterResource] = useSticky("parametres/activite/filterResource", "")
+  const [search, setSearch]             = useSticky("parametres/activite/search", "")
 
   const fetchLogs = useCallback(async (p = 1) => {
     setLoading(true)
@@ -181,7 +183,7 @@ CREATE POLICY "Admins can read logs" ON geg_guinee.activity_logs FOR SELECT
                       <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-semibold text-xs">
                         {(u.full_name ?? u.email ?? "?")[0].toUpperCase()}
                       </div>
-                      <span className="font-medium text-gray-800">{u.full_name ?? "—"}</span>
+                      <span className="font-medium text-gray-800">{u.full_name ?? "-"}</span>
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-gray-500">{u.email}</td>
@@ -191,7 +193,7 @@ CREATE POLICY "Admins can read logs" ON geg_guinee.activity_logs FOR SELECT
                   <td className="px-4 py-2.5">
                     {u.lastLogin
                       ? <span className="text-xs bg-green-50 text-green-700 border border-green-200 px-2 py-0.5 rounded-full">{timeAgo(u.lastLogin)}</span>
-                      : <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">—</span>
+                      : <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">-</span>
                     }
                   </td>
                 </tr>
@@ -286,7 +288,7 @@ CREATE POLICY "Admins can read logs" ON geg_guinee.activity_logs FOR SELECT
                             {(log.user_name ?? log.user_email ?? "?")[0].toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-medium text-gray-800 truncate max-w-[120px]">{log.user_name ?? "—"}</div>
+                            <div className="font-medium text-gray-800 truncate max-w-[120px]">{log.user_name ?? "-"}</div>
                             <div className="text-xs text-gray-400 truncate max-w-[120px]">{log.user_email}</div>
                           </div>
                         </div>
@@ -303,7 +305,7 @@ CREATE POLICY "Admins can read logs" ON geg_guinee.activity_logs FOR SELECT
                         </div>
                       </td>
                       <td className="px-4 py-2.5 text-gray-700 max-w-xs">
-                        <span className="truncate block">{log.label}</span>
+                        <span className="truncate block">{shortDash(log.label)}</span>
                         {log.resource_id && (
                           <span className="text-xs text-gray-400 font-mono">#{log.resource_id.slice(0, 8)}</span>
                         )}

@@ -1,3 +1,4 @@
+import { shortDash } from "@/lib/utils"
 import React from "react"
 import {
   Document, Page, View, Text, Image, StyleSheet, Font, renderToBuffer,
@@ -12,7 +13,7 @@ Font.register({
 })
 
 function fmtDate(iso: string | null): string {
-  if (!iso) return "—"
+  if (!iso) return "-"
   try {
     return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
   } catch { return iso }
@@ -134,7 +135,7 @@ export async function renderBonLivraisonPdf(props: BonLivraisonPdfProps): Promis
           <View style={s.titleRow}>
             <View>
               <Text style={s.billToLabel}>Livré à</Text>
-              <Text style={s.billToName}>{accountName ?? "—"}</Text>
+              <Text style={s.billToName}>{accountName ?? "-"}</Text>
             </View>
             <View style={s.docInfo}>
               <Text style={s.docLabel}>Bon de livraison</Text>
@@ -161,7 +162,7 @@ export async function renderBonLivraisonPdf(props: BonLivraisonPdfProps): Promis
               : (
                 <View style={s.metaCell}>
                   <Text style={s.metaLabel}>Date de livraison</Text>
-                  <Text style={s.metaValue}>—</Text>
+                  <Text style={s.metaValue}>-</Text>
                 </View>
               )
             }
@@ -180,11 +181,11 @@ export async function renderBonLivraisonPdf(props: BonLivraisonPdfProps): Promis
             </View>
             {lines.map((l, i) => l.is_comment ? (
               <View key={i} style={[s.tableRow, i % 2 === 1 ? s.tableRowEven : {}]} wrap={false}>
-                <Text style={{ flex: 1, fontSize: 8.5, fontFamily: "Helvetica-Oblique", color: "#444", lineHeight: 1.4 }}>{l.description}</Text>
+                <Text style={{ flex: 1, fontSize: 8.5, fontFamily: "Helvetica-Oblique", color: "#444", lineHeight: 1.4 }}>{shortDash(l.description)}</Text>
               </View>
             ) : (
               <View key={i} style={[s.tableRow, i % 2 === 1 ? s.tableRowEven : {}]} wrap={false}>
-                <Text style={[s.tdDesc, { flex: 4 }]}>{l.description}</Text>
+                <Text style={[s.tdDesc, { flex: 4 }]}>{shortDash(l.description)}</Text>
                 <Text style={[s.tdNorm, { width: 50 }, s.tdR]}>{l.quantity}</Text>
               </View>
             ))}
@@ -193,7 +194,7 @@ export async function renderBonLivraisonPdf(props: BonLivraisonPdfProps): Promis
           {/* Notes */}
           {notes && (
             <View style={s.notesBox}>
-              <Text style={s.notesText}>{notes}</Text>
+              <Text style={s.notesText}>{shortDash(notes)}</Text>
             </View>
           )}
 

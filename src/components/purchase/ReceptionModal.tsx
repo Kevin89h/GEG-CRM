@@ -33,7 +33,7 @@ export function ReceptionModal({ o, today, onClose, onDone }: { o: OrderView; to
 
   const lines = todo.map(l => ({ ...l, now: num(qty[l.id] || "0") || 0, rest: l.ordered - l.received, depotId: other[l.id] || depot }))
   const taken = lines.filter(l => l.now > 0)
-  const depotName = (id: string) => o.warehouses.find(w => w.id === id)?.name ?? "—"
+  const depotName = (id: string) => o.warehouses.find(w => w.id === id)?.name ?? "-"
   const hasStock = todo.some(l => !l.service)
 
   function check(): string | null {
@@ -98,7 +98,7 @@ export function ReceptionModal({ o, today, onClose, onDone }: { o: OrderView; to
                 <td className="px-3 py-2"><span className="font-mono text-xs text-gray-500 block">{l.code ?? "Sans code"}</span>{l.name}{l.service && <span className="block text-xs text-gray-500">{l.productId ? "Prestation" : "Ligne sans fiche produit"} : aucune entrée en stock</span>}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{l.ordered.toLocaleString("fr")}</td><td className="px-3 py-2 text-right tabular-nums">{l.received.toLocaleString("fr")}</td><td className="px-3 py-2 text-right tabular-nums font-semibold">{l.rest.toLocaleString("fr")}</td>
                 <td className="px-3 py-2"><input aria-label={`Quantité reçue maintenant ${l.name}`} type="number" min="0" max={l.rest} step="any" className={`${field} text-right ${l.now > l.rest ? "border-red-400" : ""}`} value={qty[l.id] ?? ""} onChange={e => setQty({ ...qty, [l.id]: e.target.value })} />{l.now > l.rest && <span className="block text-xs text-red-600 text-right">Maximum {l.rest}</span>}</td>
-                {(kind === "direct" || o.warehouses.length > 1 && todo.length > 1) && <td className="px-3 py-2">{l.service ? "—" : kind === "direct"
+                {(kind === "direct" || o.warehouses.length > 1 && todo.length > 1) && <td className="px-3 py-2">{l.service ? "-" : kind === "direct"
                   ? <select aria-label={`Facture ${l.name}`} className={field} value={target[l.id] ?? ""} onChange={e => setTarget({ ...target, [l.id]: e.target.value })}><option value="">Choisir…</option>{o.directTargets.filter(t => t.productId === l.productId).map(t => <option key={t.id} value={t.id}>{t.label} (reste {t.remaining})</option>)}</select>
                   : <select aria-label={`Dépôt ${l.name}`} className={field} value={other[l.id] ?? ""} onChange={e => setOther({ ...other, [l.id]: e.target.value })}><option value="">Dépôt choisi ci-dessus</option>{o.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}</td>}
               </tr>))}</tbody>

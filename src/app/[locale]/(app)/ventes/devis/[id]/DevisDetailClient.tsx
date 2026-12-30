@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { CheckCircle, Receipt, X, Printer, ArrowLeft, RotateCcw, Truck, Plus, Trash2, Copy } from "lucide-react"
+import { CheckCircle, Receipt, X, Printer, RotateCcw, Truck, Plus, Trash2, Copy } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
@@ -484,12 +484,9 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
   return (
     <div className="max-w-5xl mx-auto">
       {dup && <DoublonDialog kind="devis" docId={order.id} message={dup.message} similaires={dup.similaires} onClose={() => setDup(null)} onApproved={confirm} />}
-      <Link href={`/${locale}/ventes/devis`} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
-        <ArrowLeft className="w-4 h-4" /> {t("backToQuotes")}
-      </Link>
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
             <h1 className="text-2xl font-bold text-gray-900 font-mono">{order.number}</h1>
@@ -684,13 +681,13 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                   <button onClick={() => { setEditingAccount(false); setAccountSearch(""); setCreatingAccount(false) }} className="ml-2 text-xs text-gray-400 hover:text-gray-600">Annuler</button>
                 </div>
               ) : !canEditUnlessInvoiced ? (
-                <p className="text-sm text-gray-900">{currentAccount?.name ?? "—"}</p>
+                <p className="text-sm text-gray-900">{currentAccount?.name ?? "-"}</p>
               ) : (
                 <button
                   onClick={() => { setEditingAccount(true); loadAccounts("") }}
                   className="text-sm text-left group text-gray-900 hover:text-blue-600 hover:underline cursor-pointer"
                 >
-                  {currentAccount?.name ?? "—"}
+                  {currentAccount?.name ?? "-"}
                   <span className="ml-1 opacity-0 group-hover:opacity-100 text-blue-400 text-xs">✎</span>
                 </button>
               )}
@@ -712,7 +709,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                   placeholder="Réf. commande client..."
                 />
               ) : (
-                <p className="text-sm text-gray-900 font-mono">{order.client_order_ref ?? "—"}</p>
+                <p className="text-sm text-gray-900 font-mono">{order.client_order_ref ?? "-"}</p>
               )}
             </div>
           </div>
@@ -743,7 +740,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                   onBlur={e => updateOrderField("valid_until", e.target.value)}
                 />
               ) : (
-                <p className="text-sm text-gray-900">{order.valid_until ? formatDate(order.valid_until, locale) : "—"}</p>
+                <p className="text-sm text-gray-900">{order.valid_until ? formatDate(order.valid_until, locale) : "-"}</p>
               )}
             </div>
             <div>
@@ -754,13 +751,13 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                   value={orderFields.payment_terms}
                   onChange={e => { setOrderFields(p => ({ ...p, payment_terms: e.target.value })); updateOrderField("payment_terms", e.target.value) }}
                 >
-                  <option value="">— Choisir —</option>
+                  <option value="">- Choisir -</option>
                   {Object.entries(PAYMENT_TERMS_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>{v}</option>
                   ))}
                 </select>
               ) : (
-                <p className="text-sm text-gray-900">{order.payment_terms ? (PAYMENT_TERMS_LABELS[order.payment_terms] ?? order.payment_terms) : "—"}</p>
+                <p className="text-sm text-gray-900">{order.payment_terms ? (PAYMENT_TERMS_LABELS[order.payment_terms] ?? order.payment_terms) : "-"}</p>
               )}
             </div>
             <div>
@@ -788,7 +785,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                 onChange={e => updateOrderField("project_code", e.target.value)}
                 disabled={!canEditProject}
               >
-                <option value="">—</option>
+                <option value="">-</option>
                 {PROJECT_OPTIONS.map(p => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
@@ -816,7 +813,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                   <input value={terms[f.key] ?? ""} onChange={e => setTerms(t => ({ ...t, [f.key]: e.target.value }))} onBlur={() => saveConditions(terms, general)}
                     className="mt-0.5 w-full px-2 py-1 text-sm text-gray-900 border border-gray-200 rounded" />
                 ) : (
-                  <span className="block text-sm text-gray-900">{terms[f.key] || "—"}</span>
+                  <span className="block text-sm text-gray-900">{terms[f.key] || "-"}</span>
                 )}
               </label>
             ))}
@@ -827,7 +824,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
               <textarea rows={3} value={general} onChange={e => setGeneral(e.target.value)} onBlur={() => saveConditions(terms, general)}
                 className="mt-0.5 w-full px-2 py-1 text-sm text-gray-900 border border-gray-200 rounded" />
             ) : (
-              <span className="block text-sm text-gray-700 whitespace-pre-line">{general || "—"}</span>
+              <span className="block text-sm text-gray-700 whitespace-pre-line">{general || "-"}</span>
             )}
           </label>
           {termsMsg && <p className="mt-1 text-xs text-gray-500">{termsMsg}</p>}
@@ -836,12 +833,12 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
 
       {/* Onglets */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm">
-        <div className="flex border-b border-gray-100">
+        <div className="flex overflow-x-auto border-b border-gray-100">
           {tabs.map(tab => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-5 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${
+              className={`px-3 sm:px-5 py-3 text-sm font-medium transition-colors border-b-2 whitespace-nowrap ${
                 activeTab === tab.key
                   ? "border-blue-600 text-blue-600"
                   : "border-transparent text-gray-500 hover:text-gray-700"
@@ -854,7 +851,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
 
         {activeTab === "lines" && (
           <div>
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-100">
                   <th className="text-left px-4 py-3 font-medium text-gray-600">{t("colDescription")}</th>
@@ -948,7 +945,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                           ) : (
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                               <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
-                                Ligne libre — à rattacher à un produit
+                                Ligne libre - à rattacher à un produit
                               </span>
                               <button type="button" onClick={() => setPickerTarget(l.id)} className="text-xs text-blue-600 hover:text-blue-500 font-medium">
                                 Rattacher à un produit
@@ -968,7 +965,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                             {l.product?.reference && <p className="text-xs text-gray-400 font-mono">{l.product.reference}</p>}
                             {!l.product_id && !isCancelled && !isInvoiced && (
                               <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">
-                                Ligne libre — à rattacher à un produit
+                                Ligne libre - à rattacher à un produit
                               </span>
                             )}
                           </div>
@@ -1008,7 +1005,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                           onBlur={e => updateLine(l.id, "discount", e.target.value)}
                         />
                       ) : (
-                        <span className="text-gray-500">{l.discount > 0 ? `${l.discount}%` : "—"}</span>
+                        <span className="text-gray-500">{l.discount > 0 ? `${l.discount}%` : "-"}</span>
                       )}
                     </td>
                     <td className="px-4 py-2 text-right">
@@ -1017,7 +1014,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                         const status = getStockStatus(pid, Math.max(Number(l.quantity) - Number(l.qty_delivered ?? 0), 0))
                         // Services are never stock-checked (R5)
                         if (pid && avail[pid]?.service) return <span className="text-xs px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-medium">Service</span>
-                        if (!pid || !isDraft || !avail[pid]) return <span className="text-gray-300 text-xs">—</span>
+                        if (!pid || !isDraft || !avail[pid]) return <span className="text-gray-300 text-xs">-</span>
                         if (status === "ok") return <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">✓ {t("stockOk")}</span>
                         if (status === "low") return <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">⚠ {t("stockAwaited")}</span>
                         return <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">✗ {t("stockShort")}</span>
@@ -1051,7 +1048,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             {canEdit && (
               <div className="px-4 py-3 border-t border-gray-50 flex items-center gap-4 flex-wrap">
                 <button
@@ -1086,7 +1083,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                     className="flex-1 text-sm italic text-gray-700 bg-white border border-gray-200 rounded px-2 py-1 focus:border-blue-500 focus:outline-none resize-y"
                   />
                 </div>
-                <div className="flex items-center gap-4 justify-end">
+                <div className="flex flex-wrap items-center gap-4 justify-end">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mr-auto">
                     <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer select-none">
                       <input type="checkbox" checked={newCommentPrint} onChange={e => setNewCommentPrint(e.target.checked)} />
@@ -1123,7 +1120,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
             {isDraft && <StockAlert className="mx-4 my-3" devis={order.id} onAvailability={setAvail} action={order.status === "draft" ? "Ce devis ne pourra pas être confirmé" : undefined}
               lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id ?? null, quantity: Math.max(Number(l.quantity) - Number(l.qty_delivered ?? 0), 0) }))} />}
 
-            <div className="border-t border-gray-100 px-6 py-4 flex items-start justify-between gap-4">
+            <div className="border-t border-gray-100 px-4 sm:px-6 py-4 flex flex-wrap items-start justify-between gap-4">
               {/* Toggle TVA global */}
               <div className="flex items-center gap-2">
                 <button
@@ -1269,7 +1266,7 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
           date={order.created_at}
           validUntil={order.valid_until ?? undefined}
           settings={docSettings}
-          recipientName={order.account?.name ?? "—"}
+          recipientName={order.account?.name ?? "-"}
           recipientCountry={order.account?.country ?? undefined}
           lines={order.lines}
           notes={notes || undefined}
@@ -1285,7 +1282,7 @@ function Field({ label, value, mono = false }: { label: string; value?: string |
   return (
     <div>
       <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-0.5">{label}</p>
-      <p className={`text-sm font-semibold text-gray-900 ${mono ? "font-mono" : ""}`}>{value ?? "—"}</p>
+      <p className={`text-sm font-semibold text-gray-900 ${mono ? "font-mono" : ""}`}>{value ?? "-"}</p>
     </div>
   )
 }

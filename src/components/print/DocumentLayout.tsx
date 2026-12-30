@@ -184,7 +184,7 @@ export default function DocumentLayout({
               <td style={{ fontSize: 11, textAlign: "right", borderBottom: "1px solid #e5e7eb" }}>{l.quantity}</td>
               <td style={{ fontSize: 11, textAlign: "right", borderBottom: "1px solid #e5e7eb" }}>{fmt(l.unit_price, currency)}</td>
               <td style={{ fontSize: 11, textAlign: "right", borderBottom: "1px solid #e5e7eb", color: "#888" }}>
-                {l.discount > 0 ? `${l.discount}%` : "—"}
+                {l.discount > 0 ? `${l.discount}%` : "-"}
               </td>
               <td style={{ fontSize: 11, textAlign: "right", fontWeight: 600, borderBottom: "1px solid #e5e7eb" }}>
                 {fmt(lineTotal(l), currency)}
