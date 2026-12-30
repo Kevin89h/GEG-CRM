@@ -1,3 +1,5 @@
+import { fetchAll } from "@/lib/fetch-all"
+import { createAdminClient } from "@/lib/supabase/admin"
 import { createCompanyClient } from "@/lib/company"
 import { getTranslations } from "next-intl/server"
 import { Building2, TrendingUp, CalendarCheck, Receipt, Landmark, Package, FileText, BadgeCheck } from "lucide-react"
@@ -63,8 +65,7 @@ export default async function DashboardPage() {
       .limit(5),
     supabase.from("invoice_totals").select("balance, currency").in("status", ["sent", "partial"]),
     showFinance ? supabase.from("treasury_balances").select("balance, currency").eq("is_active", true) : none,
-    // stock value at cost price, in the PURCHASE currency of each product
-    showFinance ? supabase.from("stock_levels").select("quantity, product:products(buy_price, buy_price_currency)") : none,
+    showFinance ? fetchAll<{ quantity_valued: number; unit_cost: number | null }>(() => supabase.from("stock_valuation").select("quantity_valued, unit_cost").order("product_id")).then(data => ({ data })) : none,
     supabase.from("invoice_totals").select("status"),
     // "Facturé": issued invoices only (drafts and cancelled excluded, as for "Facturé ce mois" and the daily report)
     supabase.from("invoice_totals")
@@ -99,9 +100,9 @@ export default async function DashboardPage() {
     return acc
   }, {})
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const prodOf = (s: any) => (Array.isArray(s.product) ? s.product[0] : s.product) as { buy_price: number | null; buy_price_currency: string | null } | null
-  const stockValueByCurrency = sumByCurrency((stockStats ?? []) as Array<Record<string, unknown>>, s => Number(s.quantity) * Number(prodOf(s)?.buy_price ?? 0), s => prodOf(s)?.buy_price_currency ?? "GNF")
+  // average cost, in the currency of the company
+  const companyCurrency = ((await createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle()).data?.currency as string) ?? "GNF"
+  const stockValueByCurrency = sumByCurrency((stockStats ?? []) as Array<Record<string, unknown>>, s => Number(s.quantity_valued ?? 0) * Number(s.unit_cost ?? 0), () => companyCurrency)
 
   // ── Facturation / Paiements par mois (12 derniers mois) ──────────────────
   const MONTHS_FR = ["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"]
@@ -266,7 +267,7 @@ export default async function DashboardPage() {
     {
       label: "Valeur stock",
       value: <CurrencyAmounts byCurrency={stockValueByCurrency} fx={fx} />,
-      sub: "Au prix de revient, dans la devise d'achat",
+      sub: "Au coût moyen des réceptions (CUMP)",
       Icon: Package, color: "text-blue-600", bg: "bg-blue-50",
     },
   ]

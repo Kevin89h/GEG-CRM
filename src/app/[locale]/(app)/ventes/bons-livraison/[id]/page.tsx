@@ -1,3 +1,4 @@
+import { labelDepots } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
 import { getCompanySchema } from "@/lib/company"
@@ -17,12 +18,12 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
   const [{ data: dn }, { data: lines }, { data: warehouses }] = await Promise.all([
     supabase
       .from("delivery_notes")
-      .select("id, number, status, invoice_id, account_id, delivery_date, notes, created_at")
+      .select("id, number, status, invoice_id, order_id, account_id, delivery_date, notes, created_at")
       .eq("id", id)
       .single(),
     supabase
       .from("delivery_note_lines")
-      .select("id, product_id, description, quantity, warehouse_id, position, line_type, print_on_delivery, invoice_line_id, product:products(name, product_type, product_code, brand, packaging, packaging_other, unit:units(name))")
+      .select("id, product_id, description, quantity, warehouse_id, position, line_type, print_on_delivery, invoice_line_id, order_line_id, product:products(name, product_type, product_code, brand, packaging, packaging_other, unit:units(name))")
       .eq("delivery_note_id", id)
       .order("position"),
     supabase
@@ -65,17 +66,16 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
   if (dn.account_id) {
     const { data: acc } = await supabase.from("accounts").select("name").eq("id", dn.account_id).single()
     accountName = acc?.name ?? null
-  } else if (dn.invoice_id) {
-    const { data: inv } = await supabase
-      .from("invoices")
-      .select("account_id")
-      .eq("id", dn.invoice_id)
-      .single()
-    if (inv?.account_id) {
-      const { data: acc } = await supabase.from("accounts").select("name").eq("id", inv.account_id).single()
-      accountName = acc?.name ?? null
-    }
+  } else if (dn.invoice_id || dn.order_id) {
+    const { data: src } = dn.invoice_id
+      ? await supabase.from("invoices").select("account:accounts(name)").eq("id", dn.invoice_id).maybeSingle()
+      : await supabase.from("sales_orders").select("account:accounts(name)").eq("id", dn.order_id).maybeSingle()
+    const acc = (src as { account?: unknown } | null)?.account
+    accountName = ((Array.isArray(acc) ? acc[0] : acc) as { name?: string } | null)?.name ?? null
   }
+
+  // AR-12: signed copy of the delivered note, deposited from this page as from « Documents de stock »
+  const { data: doc } = await supabase.from("stock_documents").select("id, status, proof_name, proof_uploaded_at").eq("doc_type", "BL").eq("source_id", id).maybeSingle()
 
   return (
     <BonLivraisonClient
@@ -84,11 +84,13 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
         number: dn.number,
         status: dn.status,
         invoice_id: dn.invoice_id,
+        order_id: dn.order_id ?? null,
         delivery_date: dn.delivery_date,
         notes: dn.notes,
         created_at: dn.created_at,
         account_name: accountName,
       }}
+      proof={doc ?? null}
       lines={(lines ?? []).map(l => ({
         id: l.id,
         product_id: l.product_id,
@@ -99,12 +101,13 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
         line_type: l.line_type ?? "product",
         print_on_delivery: l.print_on_delivery ?? false,
         invoice_line_id: (l as { invoice_line_id?: string | null }).invoice_line_id ?? null,
+        order_line_id: (l as { order_line_id?: string | null }).order_line_id ?? null,
         ...productInfo((l as { product?: unknown }).product),
       }))}
       stock={((levels ?? []) as { product_id: string; warehouse_id: string; quantity: number }[]).map(x => ({ ...x, quantity: Number(x.quantity) }))}
       remaining={remaining}
       products={(catalogue ?? []) as { id: string; name: string; reference: string | null; product_type: string | null }[]}
-      warehouses={(warehouses ?? []) as { id: string; name: string; city: string | null; kind: string }[]}
+      warehouses={labelDepots((warehouses ?? []) as { id: string; name: string; city: string | null; kind: string }[])}
       locale={locale}
       docSettings={docSettings ?? {}}
     />

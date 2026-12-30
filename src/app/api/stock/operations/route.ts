@@ -47,16 +47,30 @@ export async function POST(req: NextRequest) {
           lines(body.lines).map((l, i) => ({ product_id: l.product_id, quantity: num(l.quantity), position: i })))
       }
       case "transfert.expedier": return engine("transfert_expedier", { p_transfer: body.id, p_user: user })
-      case "transfert.receptionner":
+      case "transfert.receptionner": {
+        await need("stock.transfert")
+        // CH-14: the engine only reads the reason of a line that received something. The reason of a line of which
+        // nothing arrived is written first, on this transfer and only while it is in transit; no quantity is touched here.
+        const { data: t } = await db.from("stock_transfers").select("status").eq("id", body.id).maybeSingle()
+        if (body.close === true && ["in_transit", "partially_received"].includes(t?.status)) {
+          for (const l of lines(body.lines)) {
+            if ((num(l.quantity) ?? 0) > 0 || !txt(l.gap_reason)) continue
+            const { error } = await db.from("stock_transfer_lines").update({ gap_reason: txt(l.gap_reason) }).eq("id", l.line_id).eq("transfer_id", body.id)
+            if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+          }
+        }
         return engine("transfert_receptionner", {
           p_transfer: body.id, p_user: user, p_close: body.close === true,
           p_lines: lines(body.lines).map(l => ({ line_id: l.line_id, quantity: num(l.quantity) ?? 0, gap_reason: txt(l.gap_reason) })),
         })
+      }
       case "transfert.valider_ecart": return engine("transfert_valider_ecart", { p_transfer: body.id, p_user: user, p_note: txt(body.note) })
       case "transfert.annuler": return engine("transfert_annuler", { p_transfer: body.id, p_user: user })
 
       // ------------------------------------------------------------------ AR-3 inventaires
       case "inventaire.ouvrir":
+        await need("stock.inventaire")
+        if (!body.warehouse_id) return NextResponse.json({ error: "Choisissez le dépôt à compter" }, { status: 400 })
         return engine("inventaire_ouvrir", {
           p_wh: body.warehouse_id, p_kind: body.kind ?? "mensuel", p_scope: body.scope ?? "complet",
           p_products: Array.isArray(body.products) ? body.products : null, p_user: user, p_notes: txt(body.notes),
@@ -64,12 +78,18 @@ export async function POST(req: NextRequest) {
       case "inventaire.compter": {
         // comptage à l'aveugle (statut « comptage ») ; recomptage et justification une fois les écarts affichés
         await need("stock.inventaire")
-        const { data: s } = await db.from("inventory_sessions").select("status").eq("id", body.session_id).maybeSingle()
+        const { data: s } = await db.from("inventory_sessions").select("status, warehouse_id").eq("id", body.session_id).maybeSingle()
         if (!s || !["comptage", "a_valider"].includes(s.status)) return NextResponse.json({ error: "Cet inventaire n'est plus modifiable" }, { status: 409 })
         for (const c of lines(body.counts)) {
           const patch: Record<string, unknown> = s.status === "comptage"
             ? { counted: num(c.counted), counted_by: user, counted_at: new Date().toISOString() }
             : { recount: num(c.recount), justification: txt(c.justification) }
+          if (s.status === "a_valider" && patch.recount != null && c.recounted === true) {
+            // a new recount is compared with the stock of that moment: without it, a move recorded after the first
+            // count made the session impossible to validate for ever ("recomptez avant de valider")
+            const { data: level } = await db.from("stock_levels").select("quantity").eq("warehouse_id", s.warehouse_id).eq("product_id", c.product_id).maybeSingle()
+            patch.theoretical = Number(level?.quantity ?? 0)
+          }
           if (s.status === "comptage" && patch.counted != null && Number(patch.counted) < 0) return NextResponse.json({ error: "Quantité négative" }, { status: 400 })
           const { error } = await db.from("inventory_counts").update(patch).eq("session_id", body.session_id).eq("product_id", c.product_id)
           if (error) return NextResponse.json({ error: error.message }, { status: 400 })
@@ -164,12 +184,31 @@ export async function POST(req: NextRequest) {
       }
       case "rebut.creer": {
         await need("stock.retour_saisir")
+        const files = lines(body.attachments).map(a => ({ path: String(a.path ?? ""), name: String(a.name ?? "") }))
+        if (files.some(a => !a.path.startsWith(`${schema}/PVR-constats/`))) return NextResponse.json({ error: "Justificatif inconnu : joignez-le à nouveau" }, { status: 400 })
         return draft("stock_scraps", {
           warehouse_id: body.warehouse_id, reason: txt(body.reason), justification: txt(body.justification),
-          attachments: Array.isArray(body.attachments) ? body.attachments : [], created_by: user,
+          attachments: files, created_by: user,
         }, "stock_scrap_lines", "scrap_id", lines(body.lines).map(l => ({ product_id: l.product_id, quantity: num(l.quantity) })))
       }
       case "rebut.valider": return engine("rebut_valider", { p_id: body.id, p_user: user })
+      // ------------------------------------------------------------------ mouvements exceptionnels (GEG 29/12/2026)
+      case "exceptionnel.creer": {
+        await need("stock.mouvement_manuel")
+        const reason = txt(body.reason) ?? ""
+        if (!["in", "out"].includes(String(body.direction))) return NextResponse.json({ error: "Choisissez une entrée ou une sortie" }, { status: 400 })
+        if (reason.length < 5) return NextResponse.json({ error: "Motif obligatoire : décrivez ce qui s'est passé" }, { status: 400 })
+        // the reason is read again by the database (stock_procedure_dediee): whatever has its own procedure goes through it
+        if (body.no_process !== true) return NextResponse.json({ error: "Indiquez de quoi il s'agit : un mouvement exceptionnel est réservé aux cas sans procédure dédiée." }, { status: 400 })
+        const files = lines(body.attachments).map(a => ({ path: String(a.path ?? ""), name: String(a.name ?? "") }))
+        if (!files.length) return NextResponse.json({ error: "Justificatif obligatoire : joignez un document ou une photo" }, { status: 400 })
+        if (files.some(a => !a.path.startsWith(`${schema}/MEX-justificatifs/`))) return NextResponse.json({ error: "Justificatif inconnu : joignez-le à nouveau" }, { status: 400 })
+        const rows = lines(body.lines).map(l => ({ product_id: l.product_id, quantity: num(l.quantity) }))
+        if (rows.some(l => !l.product_id || !(Number(l.quantity) > 0))) return NextResponse.json({ error: "Chaque ligne a un produit et une quantité supérieure à zéro" }, { status: 400 })
+        return draft("stock_exceptional_moves", { direction: body.direction, warehouse_id: body.warehouse_id, reason, attachments: files, created_by: user, no_process: true }, "stock_exceptional_move_lines", "move_id", rows)
+      }
+      case "exceptionnel.valider": return engine("exceptionnel_valider", { p_id: body.id, p_user: user })
+      case "exceptionnel.refuser": return engine("exceptionnel_refuser", { p_id: body.id, p_user: user, p_note: txt(body.note) })
       case "brouillon.supprimer": {
         // un brouillon (aucun effet sur le stock) peut être supprimé par qui peut le préparer
         const table = ({ consommation: "internal_consumptions", retour_client: "customer_returns", retour_fournisseur: "supplier_returns", rebut: "stock_scraps" } as Record<string, string>)[String(body.kind)]

@@ -2,113 +2,61 @@
 
 import { useRef, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
-import { FileSignature, Upload, AlertTriangle, ExternalLink } from "lucide-react"
-import { formatDate } from "@/lib/utils"
+import { useRouter } from "next/navigation"
+import { FileText, Upload } from "lucide-react"
+import { DataTable, dateFr } from "@/components/ui/DataTable"
+import { StockTitle } from "@/components/stock/StockNav"
 
 export interface Doc {
-  id: string; type: string; typeLabel: string; number: string | null; status: string; responsible: string; validatedAt: string
-  proofName: string | null; proofBy: string | null; proofAt: string | null; lateDays: number; waiting: boolean; link: string | null
+  id: string; type: string; typeLabel: string; number: string | null; open: boolean; state: string; responsible: string | null; validatedAt: string
+  proofName: string | null; proofBy: string | null; proofAt: string | null; lateDays: number; link: string | null
 }
+const TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]
+const STATE: Record<string, string> = { "À signer": "bg-blue-50 text-blue-800", "Signature en retard": "bg-amber-50 text-amber-800", "Clôturé": "bg-emerald-50 text-emerald-800" }
 
-export default function DocumentsClient({ docs, focus, labels }: { docs: Doc[]; focus: string | null; labels: Record<string, string> }) {
+export default function DocumentsClient({ docs, focus }: { docs: Doc[]; focus: string | null }) {
   const router = useRouter()
-  const { locale } = useParams() as { locale: string }
-  const [type, setType] = useState("")
-  const [view, setView] = useState<"a_signer" | "cloture" | "tous">(focus && docs.find(d => d.id === focus)?.status !== "a_signer" ? "tous" : "a_signer")
-  const [search, setSearch] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const target = useRef<string | null>(null)
-
-  const shown = docs.filter(d => (!type || d.type === type) && (view === "tous" || (view === "a_signer" ? d.status === "a_signer" : d.status !== "a_signer"))
-    && `${d.number ?? ""} ${d.responsible}`.toLowerCase().includes(search.toLowerCase()))
-  const late = docs.filter(d => d.lateDays > 0)
+  const [done, setDone] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null), target = useRef<Doc | null>(null)
+  const late = docs.filter(d => d.lateDays > 0).length, open = docs.filter(d => d.open).length
+  const rows = focus && docs.some(d => d.id === focus) ? docs.filter(d => d.id === focus) : docs
 
   async function upload(file: File) {
-    const id = target.current
-    if (!id) return
-    setError(null)
-    // AR-12 : contrôles faits AVANT l'envoi (un fichier trop lourd n'atteint jamais le serveur), mêmes règles que le serveur
-    if (file.size > 15 * 1024 * 1024) { setError("Fichier trop volumineux (15 Mo au plus) : le justificatif n'a pas été enregistré."); return }
-    if (file.type && !["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(file.type)) {
-      setError("Format accepté : PDF, JPEG, PNG, WEBP ou HEIC. Le justificatif n'a pas été enregistré."); return
-    }
-    setBusy(id)
-    const fd = new FormData(); fd.append("file", file)
+    const doc = target.current
+    if (!doc) return
+    setError(null); setDone(null)
+    // AR-12: same rules as the server, checked before sending
+    if (file.size > 15 * 1024 * 1024) return setError("Fichier trop volumineux (15 Mo au plus) : le justificatif n'a pas été enregistré.")
+    if (file.type && !TYPES.includes(file.type)) return setError("Format accepté : PDF, JPEG, PNG, WEBP ou HEIC. Le justificatif n'a pas été enregistré.")
+    setBusy(doc.id)
+    const body = new FormData(); body.append("file", file)
     try {
-      const res = await fetch(`/api/stock/documents/${id}/justificatif`, { method: "POST", body: fd })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) setError(json.error ?? `Erreur ${res.status}`)
-      else router.refresh()
-    } catch { setError("Envoi impossible : le justificatif n'a pas été enregistré.") }
-    setBusy(null)
+      const res = await fetch(`/api/stock/documents/${doc.id}/justificatif`, { method: "POST", body }), json = await res.json().catch(() => ({}))
+      if (res.ok) { setDone(`${doc.number ?? doc.typeLabel} : exemplaire signé enregistré, document clôturé.`); router.refresh() } else setError(json.error ?? `Erreur ${res.status}`)
+    } catch { setError("Envoi impossible : le justificatif n'a pas été enregistré.") } finally { setBusy(null) }
   }
-
+  const btn = "inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 whitespace-nowrap"
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2"><FileSignature className="w-5 h-5" /> Documents de stock</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Chaque document validé attend son exemplaire signé (scan ou photo). Il est clôturé dès que le justificatif est déposé. Relance automatique chaque jour à partir de J+1.</p>
-      </div>
-      {late.length > 0 && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-800 text-sm">
-          <AlertTriangle className="w-4 h-4 mt-0.5" /><span><strong>{late.length}</strong> document(s) sans justificatif depuis plus d&apos;un jour.</span>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2 items-center">
-        {(["a_signer", "cloture", "tous"] as const).map(v => (
-          <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 text-sm rounded-lg ${view === v ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-600"}`}>
-            {v === "a_signer" ? `À signer (${docs.filter(d => d.status === "a_signer").length})` : v === "cloture" ? "Clôturés" : "Tous"}
-          </button>
-        ))}
-        <select className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg" value={type} onChange={e => setType(e.target.value)}>
-          <option value="">Tous les types</option>
-          {Object.entries(labels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <input className="flex-1 min-w-48 px-3 py-1.5 text-sm border border-gray-200 rounded-lg" placeholder="N° ou responsable…" value={search} onChange={e => setSearch(e.target.value)} />
-      </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" className="hidden"
-        onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f) }} />
-
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
-            <th className="text-left px-4 py-2">Document</th><th className="text-left px-4 py-2">N°</th><th className="text-left px-4 py-2">Validé le</th>
-            <th className="text-left px-4 py-2">Responsable</th><th className="text-left px-4 py-2">Justificatif signé</th><th></th>
-          </tr></thead>
-          <tbody className="divide-y divide-gray-50">
-            {shown.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-400">Aucun document</td></tr>}
-            {shown.map(d => (
-              <tr key={d.id} className={d.id === focus ? "bg-blue-50/60" : d.lateDays ? "bg-amber-50/40" : ""}>
-                <td className="px-4 py-2">{d.typeLabel}</td>
-                <td className="px-4 py-2 font-medium">{d.link ? <Link className="text-blue-700 hover:underline inline-flex items-center gap-1" href={`/${locale}/${d.link}`}>{d.number ?? "—"}<ExternalLink className="w-3 h-3" /></Link> : d.number ?? "—"}</td>
-                <td className="px-4 py-2">{formatDate(d.validatedAt)}</td>
-                <td className="px-4 py-2">{d.responsible || "—"}</td>
-                <td className="px-4 py-2">
-                  {d.proofName
-                    ? <a className="text-blue-700 hover:underline" href={`/api/stock/documents/${d.id}/justificatif`} target="_blank" rel="noreferrer">{d.proofName}</a>
-                    : d.status === "sans_signature" ? <span className="text-gray-400">Non requis</span>
-                    : d.waiting ? <span className="text-gray-500">En attente de réception</span>
-                    : <span className={d.lateDays ? "text-amber-700 font-medium" : "text-gray-500"}>{d.lateDays ? `En retard de ${d.lateDays} j` : "À déposer"}</span>}
-                  {d.proofBy && <span className="block text-xs text-gray-400">{d.proofBy}, {formatDate(d.proofAt!)}</span>}
-                </td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">
-                  {d.type !== "BC" && <a className="inline-flex items-center px-3 py-1.5 mr-2 text-xs rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" href={`/api/stock/documents/${d.id}/pdf`} target="_blank" rel="noreferrer">Imprimer</a>}
-                  {d.status === "a_signer" && (
-                    <button disabled={busy === d.id} onClick={() => { target.current = d.id; fileRef.current?.click() }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50">
-                      <Upload className="w-3.5 h-3.5" />{busy === d.id ? "Envoi…" : "Déposer le signé"}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className="space-y-4">
+      <StockTitle title="Documents" subtitle="Chaque document validé attend son exemplaire signé, puis il est clôturé. Sans signature, une relance part chaque jour à partir du lendemain." />
+      {open > 0 && <p className={`text-sm rounded-lg px-4 py-2.5 border ${late ? "text-amber-900 bg-amber-50 border-amber-200" : "text-gray-700 bg-gray-50 border-gray-200"}`}>{open} document(s) à signer, dont {late} en retard.</p>}
+      {error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">{error}</p>}
+      {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">{done}</p>}
+      {rows.length < docs.length && <Link href="?" className="text-sm text-blue-700 hover:underline">← Tous les documents</Link>}
+      <input ref={fileRef} type="file" accept={TYPES.join(",")} className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f) }} />
+      <DataTable name="documents-de-stock" rows={rows} rowKey={d => d.id} initialSort={{ key: "at", dir: "desc" }} searchPlaceholder="Référence, responsable…" empty="Aucun document" columns={[
+        { key: "number", label: "Référence", value: d => `${d.number ?? "Sans numéro"} — ${d.typeLabel}`, render: d => <span>{d.link ? <Link className="font-medium text-blue-700 hover:underline" href={d.link}>{d.number ?? "Sans numéro"}</Link> : d.number ?? "Sans numéro"}<span className="block text-xs text-gray-500">{d.typeLabel}</span></span> },
+        { key: "type", label: "Type", type: "list", value: d => d.typeLabel },
+        { key: "at", label: "Validé le", type: "date", value: d => d.validatedAt },
+        { key: "responsible", label: "Responsable", type: "list", value: d => d.responsible },
+        { key: "state", label: "État", type: "list", value: d => d.state, render: d => <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${STATE[d.state] ?? "bg-gray-100 text-gray-600"}`}>{d.state}{d.lateDays ? ` (${d.lateDays} j)` : ""}</span> },
+        { key: "proof", label: "Exemplaire signé", value: d => d.proofName, render: d => d.proofName ? <span><a className="text-blue-700 hover:underline" target="_blank" rel="noreferrer" href={`/api/stock/documents/${d.id}/justificatif`}>{d.proofName}</a><span className="block text-xs text-gray-500">{d.proofBy ? `${d.proofBy}, ` : ""}{dateFr(d.proofAt)}</span></span> : <span className="text-gray-300">—</span> },
+        { key: "actions", label: "", action: true, align: "right", value: () => null, render: d => <span className="inline-flex gap-2">
+          {d.type !== "BC" && <a className={btn} target="_blank" rel="noreferrer" href={`/api/stock/documents/${d.id}/pdf`}><FileText className="w-3.5 h-3.5" /> PDF</a>}
+          {d.open && <button type="button" className={btn} disabled={busy === d.id} onClick={() => { target.current = d; fileRef.current?.click() }}><Upload className="w-3.5 h-3.5" /> {busy === d.id ? "Envoi…" : "Joindre le signé"}</button>}</span> },
+      ]} />
     </div>
   )
 }

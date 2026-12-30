@@ -55,7 +55,7 @@ export async function nextSupplierInvoiceNumber(db: Db): Promise<string> {
 // S-14 (chantier stock) : les documents de stock sont numérotés par la base (fonction numero_suivant) : compteur
 // verrouillé par société, type et année, initialisé sur le plus grand numéro existant (formats BL/AAAA/NNNNN et
 // BL-AAAA-MM-NNNNN compris). Deux validations simultanées ne peuvent plus obtenir le même numéro.
-type StockDocType = "BL" | "BR" | "BT" | "INV" | "BSI" | "BRC" | "BRF" | "PVR"
+type StockDocType = "BL" | "BR" | "BT" | "INV" | "BSI" | "BRC" | "BRF" | "PVR" | "MEX"
 type RpcDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> }
 async function stockNumber(db: Db, type: StockDocType): Promise<string> {
   const { data, error } = await (db as unknown as RpcDb).rpc("numero_suivant", { p_type: type })

@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { ReactNode } from "react"
+import { usePerms } from "@/components/PermissionsProvider"
 
 interface Props {
   children: ReactNode
@@ -10,13 +11,15 @@ interface Props {
 
 export default function ParametresLayout({ children }: Props) {
   const pathname = usePathname()
+  const { can } = usePerms()
   // Extract locale from path: /fr/parametres/...
   const locale = pathname.split("/")[1]
 
   const tabs = [
     { label: "Taux de change", href: `/${locale}/parametres/taux-de-change` },
     { label: "Documents", href: `/${locale}/parametres/documents` },
-    { label: "Unités", href: `/${locale}/parametres/unites` },
+    { label: "Fiscalité des achats", href: `/${locale}/parametres/fiscalite-achats` },
+    ...(can("catalogue.referentiels") ? [{ label: "Catégories et conditionnements", href: `/${locale}/parametres/unites` }] : []),
     { label: "Utilisateurs", href: `/${locale}/parametres/utilisateurs` },
     { label: "Journal d'activité", href: `/${locale}/parametres/activite` },
   ]
@@ -26,7 +29,7 @@ export default function ParametresLayout({ children }: Props) {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Paramètres</h1>
       </div>
-      <div className="flex gap-1 mb-6 bg-gray-100 rounded-xl p-1 w-fit">
+      <div className="flex flex-wrap gap-1 mb-6 bg-gray-100 rounded-xl p-1 w-fit">
         {tabs.map(tab => {
           const active = pathname.startsWith(tab.href)
           return (

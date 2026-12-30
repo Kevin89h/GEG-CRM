@@ -1,6 +1,7 @@
 import { commentFields, invalidSalesLines } from "@/lib/catalog"
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient } from "@/lib/company"
+import { dbErrorBody } from "@/lib/stock-engine"
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -37,9 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     position: nextPosition,
   }]).select("id, description, quantity, unit_price, discount, position, product_id, tva_exempt, line_type, print_on_pdf, print_on_delivery").single()
 
-  if (error) {
-    console.error("devis line insert error:", error)
-    return NextResponse.json({ error: error.message }, { status: 400 })
-  }
+  // AR-1: on a confirmed quote the database checks the commercial availability again
+  if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
   return NextResponse.json(data)
 }

@@ -29,10 +29,21 @@ export async function stockEngine<T = Record<string, unknown>>(db: Db, fn: strin
   return { ok: false, response: NextResponse.json({ error: error.message ?? "Erreur du moteur de stock" }, { status: 400 }) }
 }
 
+/** « PRD-00489 HUILE : demandé 500, disponible 11, manque 489 » for each product of an availability refusal. */
+export function shortageText(manques: unknown): string {
+  if (!Array.isArray(manques) || !manques.length) return ""
+  const n = (v: unknown) => Number(v).toLocaleString("fr-FR")
+  return " " + (manques as { product: string; demande: number; manque: number }[]).map(m =>
+    `${m.product} : demandé ${n(m.demande)}, disponible ${n(Math.max(Number(m.demande) - Number(m.manque), 0))}, manque ${n(m.manque)}`).join(" ; ") + "."
+}
+
 /** Readable message of a database refusal raised by a trigger (e.g. purchase check at invoice emission). */
-export function dbErrorBody(error: { message?: string; details?: string | null; hint?: string | null }) {
+export function dbErrorBody(error: { message?: string; details?: string | null; hint?: string | null }): { error?: string; [k: string]: unknown } {
   if (error.hint === "GEG_REFUS") {
-    try { return { error: error.message, ...JSON.parse(error.details ?? "{}") } } catch { /* plain detail */ }
+    try {
+      const detail = JSON.parse(error.details ?? "{}") as Record<string, unknown>
+      return { ...detail, error: (error.message ?? "") + shortageText(detail.manques) }
+    } catch { /* plain detail */ }
   }
   return { error: error.message }
 }

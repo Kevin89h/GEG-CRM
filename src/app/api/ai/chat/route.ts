@@ -200,7 +200,7 @@ async function executeTool(name: string, input: Record<string, unknown>, perms: 
     }
 
     if (type === "achats") {
-      const { data } = await db.from("purchase_orders").select("status, total")
+      const { data } = await db.from("purchase_orders").select("status")
       const confirmed = data?.filter(o => o.status === "confirmed" || o.status === "received") ?? []
       return {
         total_commandes: data?.length ?? 0,
@@ -254,7 +254,8 @@ async function executeTool(name: string, input: Record<string, unknown>, perms: 
     if (type === "achats") {
       const { data } = await db
         .from("purchase_orders")
-        .select("id, reference, status, total, currency, supplier_id, order_date")
+        // AR-16: no purchase amount without "produits.prix_achat"
+        .select(allows(perms, "produits.prix_achat") ? "id, number, status, total, currency, supplier_name, order_date" : "id, number, status, supplier_name, order_date")
         .in("status", ["draft", "sent"])
         .order("order_date", { ascending: false })
         .limit(limit)

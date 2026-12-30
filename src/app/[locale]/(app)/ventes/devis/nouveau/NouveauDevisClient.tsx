@@ -15,16 +15,14 @@ import StockAlert from "@/components/sales/StockAlert"
 /* --- Types ----------------------------------------------- */
 interface Account  { id: string; name: string; salesperson_id: string | null; cgv_text?: string | null }
 interface Contact  { id: string; first_name: string; last_name: string; account_id: string | null }
-interface Product  { id: string; name: string; reference: string | null; sell_price: number | null; currency: string; unit: { id: string; name: string } | null; unit_ids: string[] | null; packaging: { unit_id: string; sell_price: number | null; currency: string }[] | null }
+interface Product  { id: string; name: string; reference: string | null; sell_price: number | null; currency: string; unit: { id: string; name: string } | null }
 interface Employee { id: string; full_name: string; commission_rate: number }
-interface Unit     { id: string; name: string; type: string }
 
 interface Props {
   accounts:  Account[]
   contacts:  Contact[]
   products:  Product[]
   employees: Employee[]
-  units:     Unit[]
   locale:    string
 }
 
@@ -42,6 +40,7 @@ interface Line {
   description: string
   quantity: string
   unit_id: string
+  unit_name?: string | null
   unit_price: string
   discount: string
   tva_exempt: boolean
@@ -136,11 +135,11 @@ function AccountPicker({ accounts, value, onSelect, onCreateNew }: {
 }
 
 /* --- Modal wrapper ---------------------------------------- */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-2xl shadow-2xl w-full ${wide ? "max-w-2xl" : "max-w-md"} max-h-[90vh] overflow-y-auto p-6 z-10`}>
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-bold text-gray-900">{title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
@@ -153,7 +152,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 /* --- Composant principal ---------------------------------- */
 export default function NouveauDevisClient({
-  accounts: initAccounts, contacts, products: initProducts, employees, units, locale,
+  accounts: initAccounts, contacts, products: initProducts, employees, locale,
 }: Props) {
   const router = useRouter()
   const t = useTranslations("devis")
@@ -224,15 +223,7 @@ export default function NouveauDevisClient({
   // A product chosen (or created) in the catalogue picker: adds a line or replaces the product of a line
   function onProductPicked(target: "new" | number, cp: CatalogProduct) {
     const known = products.find(p => p.id === cp.id)
-    const unitByName = cp.unit ? units.find(u => u.name === cp.unit) : undefined
-    if (!known) {
-      // Product created inline or not in the preloaded list: keep it for the unit selector
-      setProducts(prev => [...prev, {
-        id: cp.id, name: cp.name, reference: cp.reference, sell_price: cp.sell_price, currency: cp.currency ?? form.currency,
-        unit: unitByName ? { id: unitByName.id, name: unitByName.name } : null, unit_ids: null, packaging: null,
-      }].sort((a, b) => a.name.localeCompare(b.name)))
-    }
-    // M5 (GEG 24/11/2026): the unit and price are those of the sheet — alternative packagings are no longer sold
+    // M5 (GEG 24/11/2026): the packaging and the price are those of the sheet
     const patch: Omit<Line, "id" | "line_type" | "print_on_pdf" | "print_on_delivery" | "quantity" | "discount" | "tva_exempt"> = {
       product_id:        cp.id,
       product_name:      cp.name,
@@ -240,7 +231,8 @@ export default function NouveauDevisClient({
       product_type:      cp.product_type,
       description:       cp.name,
       unit_price:        String(known?.sell_price ?? cp.sell_price ?? 0),
-      unit_id:           known?.unit?.id ?? unitByName?.id ?? "",
+      unit_id:           known?.unit?.id ?? cp.unit_id ?? "",
+      unit_name:         cp.unit ?? known?.unit?.name ?? null,
     }
     if (target === "new") {
       setLines(ls => [...ls, { id: uid(), line_type: "product", print_on_pdf: true, print_on_delivery: false, quantity: "1", discount: "0", tva_exempt: false, ...patch }])
@@ -671,7 +663,7 @@ export default function NouveauDevisClient({
                       </td>
                       <td className="px-3 py-2">
                         {/* M5: the unit of the sheet, never another one (choose the sheet of the other packaging instead) */}
-                        <span className="text-sm text-gray-600" title="Unité de la fiche produit">{units.find(u => u.id === l.unit_id)?.name ?? "—"}</span>
+                        <span className="text-sm text-gray-600" title="Conditionnement de la fiche produit">{l.unit_name ?? "—"}</span>
                       </td>
                       <td className="px-3 py-2">
                         <input
@@ -722,8 +714,8 @@ export default function NouveauDevisClient({
               <span className="text-xs text-gray-400">Chaque ligne de vente doit être un produit ou un service du catalogue. Un commentaire contient seulement du texte.</span>
             </div>
 
-            {/* R3: non-blocking stock alerts (services and comments never checked) */}
-            <StockAlert className="px-8 pb-3" lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id, quantity: l.quantity }))} />
+            {/* A2: stock per warehouse (internal, never printed); services and comments never checked */}
+            <StockAlert className="px-8 pb-3" action="Ce devis ne pourra pas être confirmé" lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id, quantity: l.quantity }))} />
 
             {/* Zone conditions + totaux */}
             <div className="border-t border-gray-100 px-8 py-5 flex gap-8">

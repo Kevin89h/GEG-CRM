@@ -431,11 +431,11 @@ export default function DocumentsClient({ documents: initial, categories, accoun
                             {VISIBILITY_LABELS[doc.visibility ?? "all"]}
                           </span>
                           <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition">
-                            <a href={doc.file_url} target="_blank" rel="noreferrer" download
+                            <a href={`/api/documents/${doc.id}/fichier?telecharger`} target="_blank" rel="noreferrer"
                               className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition">
                               <Download className="w-3.5 h-3.5" />
                             </a>
-                            <a href={doc.file_url} target="_blank" rel="noreferrer"
+                            <a href={`/api/documents/${doc.id}/fichier`} target="_blank" rel="noreferrer"
                               className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition">
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
@@ -539,7 +539,7 @@ export default function DocumentsClient({ documents: initial, categories, accoun
                       {formatDate(doc.created_at, "fr")} · {formatSize(doc.file_size)}
                     </div>
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                      <a href={doc.file_url} target="_blank" rel="noreferrer"
+                      <a href={`/api/documents/${doc.id}/fichier`} target="_blank" rel="noreferrer"
                         className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition">
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>

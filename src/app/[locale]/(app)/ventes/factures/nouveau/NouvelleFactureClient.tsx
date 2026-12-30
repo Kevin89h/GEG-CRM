@@ -75,6 +75,7 @@ function AccountPicker({ accounts, value, onSelect, onCreated, canCreate }: {
     })
     const json = await res.json()
     setCreating(false)
+    if (!res.ok) { window.alert(`${json.error ?? "Création impossible"}`); return }
     if (res.ok && json.id) {
       const newAccount: Account = { id: json.id, name: json.name }
       onCreated(newAccount)
@@ -248,7 +249,8 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
         invoice: {
           account_id: accountId,
           currency,
-          status,
+          // always saved as a draft; « Valider » emits it from its own page, where a refusal or a duplicate is handled
+          status: "draft",
           issue_date: issueDate,
           due_date: dueDate || null,
           notes: notes || null,
@@ -261,6 +263,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
     const json = await res.json()
     if (!res.ok) { setError(json.error ?? t("errorGeneric")); setSaving(false); return }
 
+    if (status === "sent") sessionStorage.setItem(`emettre:${json.id}`, "1")
     router.push(`/${locale}/ventes/factures/${json.id}`)
   }
 
@@ -417,6 +420,9 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
             </tbody>
           </table>
 
+          {/* A2: stock per warehouse (internal, never printed) */}
+          <StockAlert className="mt-3" action="Cette facture ne pourra pas être émise" lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id || null, quantity: l.quantity }))} />
+
           {/* Every sales line comes from the catalogue (R1); comments carry text only */}
           <div className="flex items-center gap-4 mt-3">
             <button onClick={() => setPickerTarget("new")} className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-500 font-medium">
@@ -427,9 +433,6 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
             </button>
             <span className="text-xs text-gray-400">Chaque ligne de vente doit être un produit ou un service du catalogue. Un commentaire contient seulement du texte.</span>
           </div>
-
-          {/* R3: non-blocking stock alerts (services and comments never checked) */}
-          <StockAlert className="mt-3" lines={lines.filter(l => l.line_type !== "comment").map(l => ({ product_id: l.product_id, quantity: l.quantity }))} />
         </div>
 
         {/* Total */}

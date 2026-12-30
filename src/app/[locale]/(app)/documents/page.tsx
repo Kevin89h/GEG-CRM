@@ -2,6 +2,7 @@ import { createCompanyClient } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
 import DocumentsClient from "./DocumentsClient"
 import { isAdminRole } from "@/lib/roles"
+import { visibleDocuments } from "@/lib/document-visibility"
 
 export default async function DocumentsPage() {
   const supabase = await createClient()
@@ -17,16 +18,7 @@ export default async function DocumentsPage() {
   const { db } = await createCompanyClient()
 
   // Build visibility filter: admin sees all; others see 'all' + their role
-  let visibilityFilter: string[]
-  if (isAdmin) {
-    visibilityFilter = ["all", "admin", "finance", "management"]
-  } else if (userRole === "finance") {
-    visibilityFilter = ["all", "finance"]
-  } else if (userRole === "management" || userRole === "manager") {
-    visibilityFilter = ["all", "management"]
-  } else {
-    visibilityFilter = ["all"]
-  }
+  const visibilityFilter = visibleDocuments(userRole)
 
   const [{ data: documents }, { data: categories }, { data: accounts }] = await Promise.all([
     db

@@ -1,55 +1,34 @@
-import { createSchemaClient } from "@/lib/supabase/admin"
-import { hasPermission } from "@/lib/access"
-import { getCompanyName, getCompanySchema } from "@/lib/company"
-import ProduitsClient from "./ProduitsClient"
+import { createCompanyClient, getCompanyName } from "@/lib/company"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { hasPermission, requireSchemaPage } from "@/lib/access"
+import { fetchAll, joinOne } from "@/lib/fetch-all"
+import { lastPurchases } from "@/lib/stock-prices"
+import { packagingState } from "@/lib/product-labels"
+import ProduitsClient, { type CatalogueRow } from "./ProduitsClient"
 
-// Columns common to both companies; GEG Guinée also has the product code, the unit list and the packaging table
-const COMMON_COLUMNS = "id, reference, name, description, buy_price, buy_price_currency, sell_price, currency, is_active, brand, to_complete, missing_info, category:product_categories(id, name, color), unit:units(id, name, type)"
-const GUINEE_COLUMNS = `${COMMON_COLUMNS}, product_code, unit_ids, packaging:product_packaging(id, unit_id, sell_price, buy_price, currency, buy_price_currency)`
-
-// Catalogue of the ACTIVE company (cookie checked against the user's companies, see getCompanySchema)
-export default async function ProduitsPage() {
-  const schema = await getCompanySchema()
-  const isGuinee = schema === "geg_guinee"
-  const supabase = createSchemaClient(schema)
-
-  const loadProducts = async () => {
-    const first = await supabase.from("products").select(isGuinee ? GUINEE_COLUMNS : COMMON_COLUMNS).order("name")
-    if (!first.error || !isGuinee) return first
-    // Guinée-only columns missing: fall back to the common ones
-    return supabase.from("products").select(COMMON_COLUMNS).order("name")
-  }
-
-  const [{ data: products }, { data: categories }, { data: units }, companyName] = await Promise.all([
-    loadProducts(),
-    supabase.from("product_categories").select("*").order("name"),
-    supabase.from("units").select("*").order("name"),
-    getCompanyName(schema),
+// Catalogue of the ACTIVE company (D-C), read completely. Last purchase price: "produits.prix_achat"; average cost
+// (CUMP): "stock.valeur". Without the permission the figure is not read at all (AR-16).
+export default async function ProduitsPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ nouveau?: string }> }) {
+  const [{ locale }, sp] = await Promise.all([params, searchParams])
+  const { db, schema } = await createCompanyClient()
+  await requireSchemaPage(schema)
+  const [seeBuy, seeValue] = await Promise.all([hasPermission("produits.prix_achat"), hasPermission("stock.valeur")])
+  type P = { id: string; product_code: string | null; reference: string | null; name: string; brand: string | null; packaging: string | null; packaging_other: string | null; packaging_status: string | null; to_complete: boolean | null; product_type: string | null; sell_price: number | null; currency: string; is_active: boolean; category: unknown; unit: unknown }
+  const [products, last, values, company, name] = await Promise.all([
+    fetchAll<P>(() => db.from("products").select("id, product_code, reference, name, brand, packaging, packaging_other, packaging_status, to_complete, product_type, sell_price, currency, is_active, category:product_categories(name), unit:units!products_unit_id_fkey(name, kind)").order("name").order("id")),
+    seeBuy ? lastPurchases(db) : null,
+    seeValue ? fetchAll<{ product_id: string; unit_cost: number | null }>(() => db.from("stock_valuation").select("product_id, unit_cost").order("product_id")) : [],
+    createAdminClient().from("companies").select("currency").eq("schema_name", schema).maybeSingle(), getCompanyName(schema),
   ])
-
-  // Creation and editing: "produits.gerer"; purchase prices: "produits.prix_achat" (D4, Q6)
-  const [canWrite, seeBuyPrice] = await Promise.all([hasPermission("produits.gerer"), hasPermission("produits.prix_achat")])
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rows = ((products ?? []) as any[]).map(p => ({
-    ...p,
-    product_code: p.product_code ?? null,
-    unit_ids: p.unit_ids ?? null,
-    packaging: p.packaging ?? null,
-  }))
-  const visible = seeBuyPrice ? rows : rows.map(p => ({
-    ...p,
-    buy_price: null,
-    packaging: (p.packaging ?? []).map((k: Record<string, unknown>) => ({ ...k, buy_price: null })),
-  }))
-  return (
-    <ProduitsClient
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      products={visible as any}
-      categories={categories ?? []}
-      units={units ?? []}
-      canWrite={canWrite}
-      companyName={companyName}
-      stockEnabled={isGuinee}
-    />
-  )
+  const cump = new Map(values.map(v => [v.product_id, v.unit_cost]))
+  const rows: CatalogueRow[] = products.map(p => {
+    const l = last?.get(p.id), c = cump.get(p.id), unit = joinOne(p.unit as { name: string; kind: string | null } | null)
+    return {
+      id: p.id, code: p.product_code, reference: p.reference, name: p.name, brand: p.brand, packaging: (p.packaging === "Autre" ? p.packaging_other : p.packaging) ?? null, toValidate: p.packaging_status === "a_valider", toComplete: !!p.to_complete,
+      type: p.product_type ?? "storable", category: joinOne(p.category as { name: string } | null)?.name ?? null, unit: unit?.name ?? null, state: packagingState(p.product_type, unit?.kind, p.packaging, unit?.name), active: p.is_active,
+      sell: p.sell_price == null ? null : Number(p.sell_price), sellCurrency: p.currency,
+      ...(seeBuy ? { last: l?.price ?? null, lastCurrency: l?.currency ?? null, lastOrder: l?.order ?? null } : {}), ...(seeValue ? { cump: c == null ? null : Number(c) } : {}),
+    }
+  })
+  return <ProduitsClient locale={locale} company={name} currency={(company.data?.currency as string) ?? "GNF"} rows={rows} seeBuy={seeBuy} seeValue={seeValue} openNew={sp.nouveau === "1"} />
 }

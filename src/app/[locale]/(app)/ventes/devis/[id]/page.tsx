@@ -9,7 +9,7 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ lo
   let { db: supabase, schema } = await createCompanyClient()
   const publicSupa = await createClient()
 
-  const SELECT_ORDER = `id, number, status, currency, valid_until, notes, additional_info, created_at, payment_terms, client_order_ref, date_order, tva, title, project_code, commission_client, conditions_generales, terms_conditions, account:accounts(id, name, country), contact:contacts(id, first_name, last_name), salesperson:employees(full_name), lines:sales_order_lines(id, description, quantity, unit_price, discount, position, product_id, tva_exempt, line_type, print_on_pdf, print_on_delivery, product:products(name, reference))`
+  const SELECT_ORDER = `id, number, status, currency, valid_until, notes, additional_info, created_at, payment_terms, client_order_ref, date_order, tva, title, project_code, commission_client, conditions_generales, terms_conditions, account:accounts(id, name, country), contact:contacts(id, first_name, last_name), salesperson:employees(full_name), lines:sales_order_lines(id, description, quantity, unit_price, discount, position, product_id, tva_exempt, line_type, print_on_pdf, print_on_delivery, qty_delivered, product:products(name, reference))`
 
   let { data: order } = await supabase.from("sales_orders").select(SELECT_ORDER).eq("id", id).single()
 
@@ -32,32 +32,6 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ lo
     ? await publicSupa.from("document_settings").select("*").eq("company_id", company.id).maybeSingle()
     : { data: null }
 
-  // Stock levels
-  const productIds = (order.lines ?? [])
-    .map((l: Record<string, unknown>) => l.product_id as string)
-    .filter(Boolean)
-
-  const stockByProduct: Record<string, number> = {}
-  let firstWarehouse: { id: string; name: string } | null = null
-
-  if (productIds.length > 0) {
-    const { data: levels } = await supabase
-      .from("stock_levels")
-      .select("product_id, quantity")
-      .in("product_id", productIds)
-    for (const l of levels ?? []) {
-      stockByProduct[l.product_id] = (stockByProduct[l.product_id] ?? 0) + l.quantity
-    }
-  }
-
-  const { data: warehouseData } = await supabase
-    .from("warehouses")
-    .select("id, name")
-    .eq("is_active", true).eq("kind", "physical")
-    .limit(1)
-    .single()
-  if (warehouseData) firstWarehouse = warehouseData
-
   const { data: allProducts } = await supabase
     .from("products")
     .select("id, name, reference, sell_price, image_url, unit:units(name)")
@@ -66,10 +40,11 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ lo
 
   // Linked documents count
   const [{ count: invoiceCount, data: invoiceData }, { count: deliveryCount }] = await Promise.all([
-    supabase.from("invoices").select("id", { count: "exact" }).eq("order_id", id),
+    supabase.from("invoices").select("id, status", { count: "exact" }).eq("order_id", id).order("created_at"),
     supabase.from("delivery_notes").select("id", { count: "exact" }).eq("order_id", id),
   ])
-  const firstInvoiceId = invoiceData?.[0]?.id ?? null
+  const active = (invoiceData ?? []).filter(i => i.status !== "cancelled")
+  const firstInvoiceId = (active[0] ?? invoiceData?.[0])?.id ?? null
 
   const typedOrder = {
     ...order,
@@ -95,5 +70,5 @@ export default async function DevisDetailPage({ params }: { params: Promise<{ lo
   }))
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return <DevisDetailClient order={typedOrder as any} locale={locale} docSettings={docSettings ?? {}} stockByProduct={stockByProduct} firstWarehouse={firstWarehouse} invoiceCount={invoiceCount ?? 0} firstInvoiceId={firstInvoiceId} deliveryCount={deliveryCount ?? 0} allProducts={typedProducts} />
+  return <DevisDetailClient order={typedOrder as any} locale={locale} docSettings={docSettings ?? {}} activeInvoiceCount={active.length} invoiceCount={invoiceCount ?? 0} firstInvoiceId={firstInvoiceId} deliveryCount={deliveryCount ?? 0} allProducts={typedProducts} />
 }

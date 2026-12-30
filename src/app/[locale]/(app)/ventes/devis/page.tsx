@@ -1,18 +1,19 @@
 import { createCompanyClient } from "@/lib/company"
+import { fetchAll } from "@/lib/fetch-all"
 import DevisClient from "./DevisClient"
 
 export default async function DevisListPage() {
   const { db, schema } = await createCompanyClient()
 
   const [
-    { data: orders },
+    orders,
     { data: accounts },
     { data: employees },
   ] = await Promise.all([
-    db.from("sales_order_totals")
+    // every quote, whatever their number; the cancelled ones have their own tab
+    fetchAll(() => db.from("sales_order_totals")
       .select("id, number, status, currency, account_id, created_at, total_ht, salesperson_id")
-      .neq("status", "cancelled")
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false }).order("id")),
     db.from("accounts").select("id, name"),
     db.from("employees").select("id, full_name"),
   ])
@@ -28,7 +29,7 @@ export default async function DevisListPage() {
     salesperson_id: string | null
   }
 
-  const list = ((orders ?? []) as unknown as RawOrder[]).map(o => ({
+  const list = (orders as unknown as RawOrder[]).map(o => ({
     id: o.id,
     number: o.number,
     status: o.status,

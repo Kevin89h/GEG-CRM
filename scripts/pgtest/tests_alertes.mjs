@@ -102,7 +102,7 @@ report('D-B ajustement de sens inconnu : ni entrée ni sortie dans la fiche de s
 report('D-B ajustement de sens inconnu : solde progressif inchangé', num(fx[fx.length - 1].solde) === lvl, `solde ${fx[fx.length - 1].solde}, stock ${lvl}`)
 const cumpApres = await one(db, `select quantity, quantity_valued, unit_cost from ${S}.stock_valuation where product_id = $1`, [g.pB])
 report('D-B ajustement de sens inconnu : valorisation (CUMP) inchangée', JSON.stringify(cumpAvant) === JSON.stringify(cumpApres), JSON.stringify(cumpApres))
-await db.query(`delete from ${S}.stock_moves where reference = 'ANCIEN-AJUST'`)
+await db.exec(`alter table ${S}.stock_moves disable trigger stock_mouvements_figes; delete from ${S}.stock_moves where reference = 'ANCIEN-AJUST'; alter table ${S}.stock_moves enable trigger stock_mouvements_figes`)
 
 // ------------------------------------------------------------------------------------------------ AR-16
 await db.query(`insert into public.user_permission_overrides (user_id, company_id, permission_key, effect, reason) values ($1, '10000000-0000-0000-0000-000000000001', 'stock.valeur', 'grant', 'test')`, [U.commercial])

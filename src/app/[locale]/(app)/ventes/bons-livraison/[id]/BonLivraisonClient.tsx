@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Printer, Download, Share2, CheckCircle, Truck, X, AlertTriangle } from "lucide-react"
 import Link from "next/link"
@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/Button"
 import { Select } from "@/components/ui/Select"
 import { Modal } from "@/components/ui/Modal"
 import { formatDate } from "@/lib/utils"
+import { deliveryLineKind, mergeDeliveryParts, suggestProducts } from "@/lib/delivery-rules"
 import { usePerms } from "@/components/PermissionsProvider"
-import { deliveryLineKind, suggestProducts } from "@/lib/delivery-lines"
 
 
 interface DNLine {
@@ -25,6 +25,7 @@ interface DNLine {
   /** type of the linked catalogue sheet: "service" lines never move stock */
   product_type?: string | null
   invoice_line_id?: string | null
+  order_line_id?: string | null
   product_code?: string | null
   brand?: string | null
   packaging?: string | null
@@ -42,6 +43,7 @@ interface DN {
   number: string
   status: string
   invoice_id: string | null
+  order_id: string | null
   delivery_date: string | null
   notes: string | null
   created_at: string
@@ -53,7 +55,9 @@ interface StockLevel { product_id: string; warehouse_id: string; quantity: numbe
 type Remaining = Record<string, { invoiced: number; delivered: number; remaining: number; direct: number }>
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface Props { dn: DN; lines: DNLine[]; warehouses: Warehouse[]; locale: string; docSettings?: Record<string, any>; products?: CatalogueProduct[]; stock?: StockLevel[]; remaining?: Remaining }
+interface Proof { id: string; status: string; proof_name: string | null; proof_uploaded_at: string | null }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+interface Props { dn: DN; proof?: Proof | null; lines: DNLine[]; warehouses: Warehouse[]; locale: string; docSettings?: Record<string, any>; products?: CatalogueProduct[]; stock?: StockLevel[]; remaining?: Remaining }
 
 const statusConfig: Record<string, { label: string; color: string }> = {
   draft:     { label: "En cours", color: "bg-amber-100 text-amber-700" },
@@ -61,11 +65,12 @@ const statusConfig: Record<string, { label: string; color: string }> = {
   cancelled: { label: "Annulé",   color: "bg-red-100 text-red-600" },
 }
 
-export default function BonLivraisonClient({ dn, lines: initialLines, warehouses: allWarehouses, locale, docSettings = {}, products = [], stock = [], remaining = {} }: Props) {
+export default function BonLivraisonClient({ dn, proof = null, lines: initialLines, warehouses: allWarehouses, locale, docSettings = {}, products = [], stock = [], remaining = {} }: Props) {
   const router = useRouter()
   const { can } = usePerms()
   // GEG 24/11/2026: the user chooses the warehouse(s) of each line; nothing is chosen nor split automatically
-  const warehouses = allWarehouses.filter(w => w.kind !== "direct")
+  // AR-5: isolated goods are not for sale, they are never offered here (the database refuses them too)
+  const warehouses = allWarehouses.filter(w => w.kind !== "direct" && w.kind !== "isolated")
   const directWarehouse = allWarehouses.find(w => w.kind === "direct") ?? null
   const [lines, setLines] = useState<DNLine[]>(() =>
     initialLines.map(l => ({ ...l, warehouse_id: isComment(l) ? null : (l.warehouse_id || null) }))
@@ -129,7 +134,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
     setShortages(null)
   }
 
-  // Appliquer l'entrepôt par défaut à toutes les lignes sans entrepôt
+  // Appliquer le dépôt par défaut à toutes les lignes sans dépôt
   function applyDefaultWarehouse(wid: string) {
     setDefaultWarehouse(wid)
     setLines(prev => prev.map(l => isComment(l) ? l : ({ ...l, warehouse_id: l.warehouse_id || wid })))
@@ -141,7 +146,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
       return
     }
     if (stockLines.some(l => !l.warehouse_id)) {
-      setError("Assigne un entrepôt à chaque produit avant de confirmer.")
+      setError("Assigne un dépôt à chaque produit avant de confirmer.")
       return
     }
 
@@ -187,18 +192,18 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
 
   const warehouseLabel = (wid: string | null) => {
     if (!wid) return "—"
-    const w = warehouses.find(x => x.id === wid)
+    const w = allWarehouses.find(x => x.id === wid)
     return w ? (w.city ? `${w.name} — ${w.city}` : w.name) : "—"
   }
 
   return (
     <div className="max-w-4xl mx-auto">
       <Link
-        href={dn.invoice_id ? `/${locale}/ventes/factures/${dn.invoice_id}` : `/${locale}/ventes/factures`}
+        href={dn.invoice_id ? `/${locale}/ventes/factures/${dn.invoice_id}` : dn.order_id ? `/${locale}/ventes/devis/${dn.order_id}` : `/${locale}/ventes/bons-livraison`}
         className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors"
       >
         <ArrowLeft className="w-4 h-4" />
-        {dn.invoice_id ? "Retour à la facture" : "Retour aux factures"}
+        {dn.invoice_id ? "Retour à la facture" : dn.order_id ? "Retour au devis" : "Retour aux bons de livraison"}
       </Link>
 
       {/* Header */}
@@ -266,7 +271,9 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
         </div>
       </div>
 
-      {/* Entrepôt par défaut (draft seulement) */}
+      {proof && dn.status === "delivered" && <SignedCopy proof={proof} number={dn.number} locale={locale} />}
+
+      {/* Dépôt par défaut (draft seulement) */}
       {canConfirm && warehouses.length > 0 && (
         <div className="bg-blue-50 border border-blue-100 rounded-xl px-5 py-4 mb-6 flex items-center gap-4">
           <Truck className="w-4 h-4 text-blue-500 flex-shrink-0" />
@@ -320,7 +327,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
             <tr className="bg-gray-50 border-b border-gray-100 text-xs">
               <th className="text-left px-4 py-3 font-medium text-gray-600">Description</th>
               <th className="text-right px-4 py-3 font-medium text-gray-600 w-32">Qté à livrer</th>
-              <th className="text-left px-4 py-3 font-medium text-gray-600 w-64">Entrepôt de sortie</th>
+              <th className="text-left px-4 py-3 font-medium text-gray-600 w-64">Dépôt de sortie</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
@@ -342,7 +349,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
                   {l.split_of ? <span className="text-xs text-gray-500 font-normal">↳ suite de la ligne (autre dépôt)</span> : l.description}
                   {kind(l) === "product" && !l.split_of && (
                     <div className="mt-0.5 text-xs font-normal text-gray-500" data-testid="product-details">
-                      {[l.product_code, l.brand, l.packaging, l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "—"}
+                      {[l.product_code, l.brand, l.packaging, !l.packaging && l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "—"}
                     </div>
                   )}
                   {kind(l) === "product" && !l.split_of && isDraft && (
@@ -442,7 +449,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
 
       {/* Zone impression */}
       <div className="print-root hidden print:block">
-        <BonLivraisonPrint dn={dn} lines={lines} warehouseLabel={warehouseLabel} docSettings={docSettings} locale={locale} />
+        <BonLivraisonPrint dn={dn} lines={mergeDeliveryParts(lines)} docSettings={docSettings} locale={locale} />
       </div>
 
       {/* Modal confirmation livraison */}
@@ -459,7 +466,7 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
             </div>
           </div>
 
-          {/* Récap par entrepôt */}
+          {/* Récap par dépôt */}
           {stockLines.filter(l => l.warehouse_id).length > 0 && (
             <div className="space-y-1 text-sm">
               {stockLines.map(l => (
@@ -482,6 +489,45 @@ export default function BonLivraisonClient({ dn, lines: initialLines, warehouses
         </div>
       </Modal>
 
+    </div>
+  )
+}
+
+// AR-12: the signed copy is deposited where the delivery is followed; same rules and same storage as « Documents de stock »
+const PROOF_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]
+function SignedCopy({ proof, number, locale }: { proof: Proof; number: string; locale: string }) {
+  const router = useRouter()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const open = proof.status === "a_signer"
+  async function upload(file: File) {
+    setMessage(null)
+    if (file.size > 15 * 1024 * 1024) return setMessage("Fichier trop volumineux (15 Mo au plus) : le bon signé n'a pas été enregistré.")
+    if (file.type && !PROOF_TYPES.includes(file.type)) return setMessage("Format accepté : PDF, JPEG, PNG, WEBP ou HEIC. Le bon signé n'a pas été enregistré.")
+    setBusy(true)
+    const body = new FormData()
+    body.append("file", file)
+    try {
+      const res = await fetch(`/api/stock/documents/${proof.id}/justificatif`, { method: "POST", body })
+      const json = await res.json().catch(() => ({}))
+      if (res.ok) router.refresh()
+      else setMessage(json.error ?? `Erreur ${res.status}`)
+    } catch { setMessage("Envoi impossible : le bon signé n'a pas été enregistré.") } finally { setBusy(false) }
+  }
+  return (
+    <div data-testid="bl-signe" className={`mb-6 flex flex-wrap items-center gap-3 rounded-xl border px-5 py-3 text-sm ${open ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+      {open ? (
+        <>
+          <span className="flex-1">Bon de livraison à faire signer par le client, puis à joindre ici.</span>
+          <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" className="hidden" aria-label={`Bon signé ${number}`}
+            onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f) }} />
+          <Button variant="secondary" onClick={() => input.current?.click()} disabled={busy}>{busy ? "Envoi…" : "Joindre le bon signé"}</Button>
+        </>
+      ) : proof.proof_name ? (
+        <span>Bon signé reçu{proof.proof_uploaded_at ? <> le {formatDate(proof.proof_uploaded_at, locale)}</> : null} : <a className="font-medium underline" href={`/api/stock/documents/${proof.id}/justificatif`} target="_blank" rel="noreferrer">{proof.proof_name}</a></span>
+      ) : <span>Signature non requise.</span>}
+      {message && <p className="w-full text-red-700" role="alert">{message}</p>}
     </div>
   )
 }
@@ -522,10 +568,9 @@ function ShortageTable({ shortages }: { shortages: Shortage[] }) {
 }
 
 // Composant d'impression inline (pas de Tailwind pour print)
-function BonLivraisonPrint({ dn, lines, warehouseLabel, docSettings, locale }: {
+function BonLivraisonPrint({ dn, lines, docSettings, locale }: {
   dn: DN
   lines: DNLine[]
-  warehouseLabel: (wid: string | null) => string
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   docSettings: Record<string, any>
   locale: string

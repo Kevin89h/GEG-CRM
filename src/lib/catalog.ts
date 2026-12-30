@@ -138,7 +138,7 @@ const RANGES = ["carter ep", "carter xep", "carter", "rubia", "rimula", "helix",
 /** Brand found in the item's brand field or in its designation */
 export function brandOf(text: string | null | undefined, field?: string | null): string | null {
   const b = normalize(field)
-  if (b) return b.replace(/s+/g, " ")
+  if (b) return b.replace(/\s+/g, " ")
   const n = ` ${normalize(text)} `
   const hit = BRANDS.find(x => n.includes(` ${x} `))
   return hit ? hit.replace("doubleroad", "double road").replace("totalenergies", "total").replace("eurotect", "eurotec") : null
@@ -156,9 +156,9 @@ export function rangeOf(text: string | null | undefined): string | null {
  * (or when neither side has one).
  */
 export function packagingBlock(lineLabel: string | null | undefined, target: { name: string; unit?: string | null } | null | undefined, note?: string | null): string | null {
-  if (note && /Conditionnement à confirmer/i.test(note)) return note.slice(note.search(/Conditionnement à confirmer/i)).replace(/^W+/, "")
+  if (note && /Conditionnement à confirmer/i.test(note)) return note.slice(note.search(/Conditionnement à confirmer/i)).replace(/^\W+/, "")
   if (!target) return null
-  const n = (p: string | null) => (p ? p.replace(/^(d+(?:.d+)?)(l|kg|ml)$/, (_, v, u) => `${Number(v)} ${u === "l" ? "L" : u}`) : null)
+  const n = (p: string | null) => (p ? p.replace(/^(\d+(?:\.\d+)?)(l|kg|ml)$/, (_, v, u) => `${Number(v)} ${u === "l" ? "L" : u}`) : null)
   const lp = n(packaging(lineLabel)), tp = n(packaging(target.name) ?? packaging(target.unit))
   if (!lp) return null
   if (!tp) return `Conditionnement à confirmer : ${lp} sur la ligne d'origine, non renseigné sur la fiche`

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createCompanyClient, getCompanySchema } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
+import { guard, requirePermission } from "@/lib/access"
 import { renderFactureFournisseurPdf } from "./renderFactureFournisseurPdf"
 
 export const maxDuration = 60
@@ -10,6 +11,9 @@ export async function GET(
   _req: NextRequest, { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
+  // AR-16: purchase amounts, checked here as well as in the middleware (direct address included)
+  const denied = await guard(() => requirePermission("factures_fournisseurs.voir"))
+  if (denied) return denied
   const { db } = await createCompanyClient()
   const publicSupa = await createClient()
   const schema = await getCompanySchema()

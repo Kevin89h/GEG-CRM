@@ -1,6 +1,6 @@
 import { createCompanyClient } from "@/lib/company"
-import { nextInvoiceNumber } from "@/lib/numbering"
 import { NextResponse } from "next/server"
+import { createSalesDocument } from "@/lib/sales-docs"
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -15,49 +15,17 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
   if (fetchErr || !original) return NextResponse.json({ error: fetchErr?.message ?? "Introuvable" }, { status: 404 })
 
-  // Generate new number
+  // Create new draft invoice with its lines (comment lines stay comments)
   const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, "0")
-  const number = await nextInvoiceNumber(db, now)
-  void year; void month
-
-  // Create new draft invoice
-  const { data: newInvoice, error: insertErr } = await db
-    .from("invoices")
-    .insert([{
-      account_id: original.account_id,
-      currency: original.currency,
-      notes: original.notes,
-      internal_notes: original.internal_notes, // G3: internal comments kept too (never printed)
-      status: "draft",
-      number,
-      issue_date: now.toISOString().split("T")[0],
-    }])
-    .select("id")
-    .single()
-
-  if (insertErr || !newInvoice) return NextResponse.json({ error: insertErr?.message ?? "Erreur création" }, { status: 400 })
-
-  // Copy lines
-  if (original.lines?.length > 0) {
-    await db.from("invoice_lines").insert(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (original.lines as any[]).map((l, i) => ({
-        invoice_id: newInvoice.id,
-        description: l.description,
-        product_id: l.product_id,
-        quantity: l.quantity,
-        unit_price: l.unit_price,
-        discount: l.discount,
-        tva_rate: l.tva_rate,
-        position: l.position ?? i,
-        line_type: l.line_type ?? "product",
-        print_on_pdf: l.print_on_pdf !== false,
-        print_on_delivery: l.print_on_delivery === true,
-      }))
-    )
-  }
-
-  return NextResponse.json({ id: newInvoice.id })
+  const r = await createSalesDocument(db, "invoices", {
+    account_id: original.account_id,
+    currency: original.currency,
+    notes: original.notes,
+    internal_notes: original.internal_notes, // G3: internal comments kept too (never printed)
+    status: "draft",
+    issue_date: now.toISOString().split("T")[0],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  }, ((original.lines ?? []) as any[]).map((l, i) => ({ ...l, position: l.position ?? i })), now)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+  return NextResponse.json({ id: r.id })
 }

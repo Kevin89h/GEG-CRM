@@ -58,7 +58,7 @@ export default async function FactureDetailPage({ params }: { params: Promise<{ 
   ])
   const deliveryNotes = (dnRows ?? []) as { id: string; number: string; status: string; delivery_date: string | null }[]
   const delivery = dState ? {
-    state: dState.delivery_state as "non_livree" | "partielle" | "livree" | "sans_marchandise" | "avoir" | "annulee" | "brouillon",
+    state: dState.delivery_state as "non_livree" | "partielle" | "livree" | "sans_marchandise" | "avoir" | "annulee" | "annulee_par_avoir" | "brouillon",
     remaining: Number(dState.remaining_qty),
     draftNotes: Number(dState.draft_notes),
     lines: Object.fromEntries(((dLines ?? []) as { invoice_line_id: string; delivered: number; remaining: number }[]).map(l => [l.invoice_line_id, { delivered: Number(l.delivered), remaining: Number(l.remaining) }])),

@@ -51,7 +51,7 @@ export const API_RULES: ApiRule[] = [
   rule(`deals/${ID}/financials`, ["GET"], "opportunites.couts_voir", "opportunites.couts_modifier"),
   rule(`deals/${ID}/devis`, W, "devis.modifier"),
   rule(`deals/${ID}/invoice`, W, "opportunites.modifier"),
-  rule(`deals/${ID}/supplier-invoice`, W, "factures_fournisseurs.gerer"),
+  rule(`deals/${ID}/supplier-invoice`, "*", "factures_fournisseurs.gerer"),
   rule(`deals/${ID}/transfer`, "*", "opportunites.transferer"),
   rule(`deals/${ID}/delete`, "*", "suppression"),
   rule("singapore-leads", ["GET"], "opportunites.voir"),
@@ -94,11 +94,19 @@ export const API_RULES: ApiRule[] = [
   // Achats
   rule("achats", ["POST"], "achats.creer"),
   rule(`achats/${ID}/cancel`, "*", "achats.annuler"),
+  rule(`achats/${ID}/duplicate`, "*", "achats.creer"),
+  rule(`achats/${ID}/receptions/${ID}/bl-fournisseur`, ["POST"], "achats.receptionner"),
+  rule(`achats/${ID}/receptions/${ID}/bl-fournisseur`, ["GET"], "produits.prix_achat", "achats.receptionner"),
+  rule(`achats/${ID}/pdf`, ["GET"], "produits.prix_achat"),
+  rule(`achats/${ID}/pieces`, ["POST"], "achats.modifier"),
+  rule(`achats/${ID}/pieces`, ["GET"], "produits.prix_achat"),
   rule(`achats/${ID}/notes`, ["POST"], "achats.modifier"),
   rule(`achats/${ID}`, ["PATCH"], "achats.modifier"),
   rule(`achats/${ID}/notes`, ["GET"], "achats.voir"),
   rule(`achats/${ID}/receive`, "*", "achats.receptionner"),
-  rule(`achats/${ID}/status`, W, "achats.modifier", "achats.annuler", "achats.receptionner"),
+  // AR-6: final costs, Admin and Super admin only (checked again by the database)
+  rule(`achats/${ID}/finaliser`, "*", "stock.valeur_corriger"),
+  rule(`achats/${ID}/status`, W, "achats.modifier", "achats.annuler"),
   rule(`achats/${ID}/(costs|lines)(/${ID})?`, W, "achats.modifier"),
   rule(`achats/costs/${ID}`, W, "achats.modifier"),
   rule("(fournisseurs|suppliers)", ["POST"], "fournisseurs.gerer"),
@@ -110,6 +118,8 @@ export const API_RULES: ApiRule[] = [
   rule(`supplier-invoices/${ID}`, ["PATCH"], "factures_fournisseurs.gerer", "factures_fournisseurs.annuler"),
   rule("supplier-invoices(/import|/" + ID + "/(credit-note|duplicate))?", ["POST"], "factures_fournisseurs.gerer"),
   { path: /^\/api\/supplier-invoices(\/|$)/, methods: ["GET"], keys: ["factures_fournisseurs.voir"] },
+  // AR-16 (GEG 29/12/2026): the PDF of a supplier invoice shows purchase prices
+  { path: /^\/api\/factures-fournisseurs(\/|$)/, methods: "*", keys: ["factures_fournisseurs.voir"] },
 
   // Comptabilité, trésorerie
   { path: /^\/api\/(treasury|tresorerie)\/accounts\/[^/]+\/?$/, methods: ["DELETE"], keys: ["comptes_bancaires.supprimer"] },
@@ -122,6 +132,9 @@ export const API_RULES: ApiRule[] = [
   // Stock, produits
   rule("stock/mouvement", "*", "stock.mouvement_manuel"),
   // Chantier stock (03/12/2026) : chaque action est contrôlée par la route PUIS par la base (droit précis, valideur distinct)
+  rule("stock/operations/piece", ["POST"], "stock.retour_saisir", "stock.mouvement_manuel"),
+  rule("stock/operations/piece", ["GET"], "stock.voir"),
+  rule("stock/disponibilite/detail", ["GET"], "stock.voir", "produits.voir"),
   rule("stock/operations", "*", "stock.voir", "devis.confirmer", "factures.emettre"),
   rule(`stock/documents/${ID}/justificatif`, "*", "stock.voir", "livraisons.confirmer", "achats.receptionner"),
   rule(`stock/documents/${ID}/pdf`, ["GET"], "stock.voir", "livraisons.confirmer", "achats.receptionner"),
@@ -134,8 +147,10 @@ export const API_RULES: ApiRule[] = [
   // Équipe, paramètres, assistant
   rule("employes", ["POST"], "employes.gerer"),
   rule(`employes/${ID}`, ["PATCH"], "employes.gerer"),
-  rule("units", ["POST"], "parametres.gerer"),
-  rule(`units/${ID}`, ["PATCH"], "parametres.gerer"),
+  // Categories and packagings: Admin and Super admin only (GEG 30/12/2026)
+  rule("units", ["POST"], "catalogue.referentiels"),
+  rule(`units/${ID}`, ["PATCH"], "catalogue.referentiels"),
+  rule("parametres/categories", W, "catalogue.referentiels"),
   rule("exchange-rates/refresh", "*", "parametres.gerer"),
   { path: /^\/api\/parametres\//, methods: W, keys: ["parametres.gerer"] },
   rule("ai/chat", "*", "assistant_ia.utiliser"),
@@ -195,7 +210,8 @@ export const PAGE_RULES: Record<string, string[]> = {
   "tracking": ["expeditions.voir"],
   "ai": ["assistant_ia.utiliser"],
   "parametres/taux-de-change": ["parametres.gerer"],
-  "parametres/unites": ["parametres.gerer"],
+  "parametres/fiscalite-achats": ["parametres.gerer"],
+  "parametres/unites": ["catalogue.referentiels"],
   "parametres/documents": ["parametres.gerer"],
   "parametres/utilisateurs": ["utilisateurs.gerer"],
   "parametres/activite": ["journal.voir"],
@@ -212,4 +228,4 @@ export function pagePermissions(path: string): string[] | null {
 }
 
 /** Permissions that only come from the role (never granted nor removed by exception) */
-export const RESERVED_PERMISSIONS = ["utilisateurs.gerer", "journal.voir", "doublons.fusionner", "societes.gerer", "comptes_bancaires.supprimer"]
+export const RESERVED_PERMISSIONS = ["utilisateurs.gerer", "journal.voir", "doublons.fusionner", "societes.gerer", "comptes_bancaires.supprimer", "catalogue.referentiels"]
