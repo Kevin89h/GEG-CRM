@@ -8,6 +8,8 @@ import { getCompanyClientBrowser } from "@/lib/supabase/company-client-browser"
 import { formatNumber } from "@/lib/utils"
 import StockAlert from "@/components/sales/StockAlert"
 import { usePerms } from "@/components/PermissionsProvider"
+import { Modal } from "@/components/ui/Modal"
+import ProductForm, { type CreatedProduct } from "@/components/stock/ProductForm"
 
 interface Account { id: string; name: string }
 interface Product { id: string; name: string; reference: string | null; sell_price: number; currency: string }
@@ -66,10 +68,7 @@ function AccountPicker({ accounts, value, onSelect, onCreated, canCreate }: {
     })
     const json = await res.json()
     setCreating(false)
-    // A4 / A6: a sheet needs its type and packaging, and duplicates are refused: explain instead of failing silently
-    if (!res.ok) { window.alert(`${json.error ?? "Création impossible"}
-
-Créez la fiche complète (type, conditionnement, unité) dans Stock › Produits, puis choisissez-la ici.`); return }
+    if (!res.ok) { window.alert(`${json.error ?? "Création impossible"}`); return }
     if (res.ok && json.id) {
       const newAccount: Account = { id: json.id, name: json.name }
       onCreated(newAccount)
@@ -128,7 +127,7 @@ Créez la fiche complète (type, conditionnement, unité) dans Stock › Produit
   )
 }
 
-function ProductPicker({ products, value, onChange, lineIndex, onCreated, canCreate }: {
+function ProductPicker({ products, value, onChange, lineIndex, onCreated, canCreate, locale, currency }: {
   products: Product[]
   value: string
   onChange: (lineIndex: number, product: Product | null, raw: string) => void
@@ -136,6 +135,8 @@ function ProductPicker({ products, value, onChange, lineIndex, onCreated, canCre
   onCreated: (p: Product) => void
   // Inline creation needs "produits.gerer"
   canCreate: boolean
+  locale: string
+  currency: string
 }) {
   const t = useTranslations("factures")
   const [query, setQuery] = useState("")
@@ -159,29 +160,10 @@ function ProductPicker({ products, value, onChange, lineIndex, onCreated, canCre
     (p.reference ?? "").toLowerCase().includes(query.toLowerCase())
   ).slice(0, 20)
 
-  async function handleCreate() {
-    if (!query.trim() || creating) return
-    setCreating(true)
-    const res = await fetch("/api/stock/produits", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: query.trim() }),
-    })
-    const json = await res.json()
-    setCreating(false)
-    if (res.ok && json.id) {
-      const newProduct: Product = {
-        id: json.id,
-        name: json.name,
-        reference: json.reference ?? null,
-        sell_price: json.sell_price ?? 0,
-        currency: json.currency ?? "GNF",
-      }
-      onCreated(newProduct)
-      onChange(lineIndex, newProduct, newProduct.name)
-      setQuery(newProduct.name)
-      setOpen(false)
-    }
+  function onProductCreated(p: CreatedProduct) {
+    const created: Product = { id: p.id, name: p.name, reference: p.reference ?? null, sell_price: p.sell_price ?? 0, currency: p.currency ?? "GNF" }
+    onCreated(created); onChange(lineIndex, created, created.name)
+    setQuery(created.name); setCreating(false)
   }
 
   return (
@@ -208,17 +190,19 @@ function ProductPicker({ products, value, onChange, lineIndex, onCreated, canCre
             <div className="border-t border-gray-100 p-1.5">
               <button
                 type="button"
-                onMouseDown={handleCreate}
-                disabled={creating}
+                onMouseDown={e => { e.preventDefault(); setOpen(false); setCreating(true) }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 rounded-lg transition disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                {creating ? "Création…" : `Créer « ${query.trim()} »`}
+                {`Créer « ${query.trim()} »`}
               </button>
             </div>
           )}
         </div>
       )}
+      <Modal open={creating} onClose={() => setCreating(false)} title="Nouveau produit" className="max-w-2xl">
+        <ProductForm locale={locale} currency={currency} initialName={query.trim()} submitLabel="Créer et ajouter" onCreated={onProductCreated} onCancel={() => setCreating(false)} />
+      </Modal>
     </div>
   )
 }
@@ -413,7 +397,7 @@ export default function NouvelleFactureClient({ locale, accounts: initialAccount
                 return (
                   <tr key={line.id} className="group">
                     <td className="py-1.5 pr-2">
-                      <ProductPicker products={localProducts} value={line.product_id} onChange={handleProductSelect} lineIndex={idx} onCreated={(p) => setLocalProducts(prev => [...prev, p])} canCreate={can("produits.gerer")} />
+                      <ProductPicker products={localProducts} value={line.product_id} onChange={handleProductSelect} lineIndex={idx} onCreated={(p) => setLocalProducts(prev => [...prev, p])} canCreate={can("produits.gerer")} locale={locale} currency={currency} />
                     </td>
                     <td className="py-1.5 px-1">
                       <input type="number" value={line.quantity} onChange={e => updateLine(line.id, "quantity", e.target.value)}

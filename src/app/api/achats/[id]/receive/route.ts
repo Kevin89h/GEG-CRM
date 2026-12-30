@@ -78,15 +78,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const receptionId = r.data.reception_id
     await db.from("purchase_order_events").update({ payload: { ...details, state: "faite", reception_id: receptionId, number: r.data.number } }).eq("id", body.request_id)
 
-    // unit cost of the reception, computed by the database (AR-6): kept on the line and as the last cost of the sheet
-    const [{ data: received }, { data: company }] = await Promise.all([
-      db.from("purchase_reception_lines").select("id, product_id, cost_unit").eq("reception_id", receptionId),
-      db.schema("public").from("companies").select("currency").eq("schema_name", schema).maybeSingle(),
-    ])
+    // unit cost of the reception, computed by the database (AR-6): kept on the line. The purchase price typed on the sheet stays
+    // indicative and is never overwritten (GEG 30/12/2026): real costs are in stock_cost_history and in the average cost
+    const { data: received } = await db.from("purchase_reception_lines").select("id, product_id, cost_unit").eq("reception_id", receptionId)
     for (const l of (received ?? []) as { id: string; product_id: string | null; cost_unit: number | null }[]) {
       if (l.cost_unit == null) continue
       await db.from("purchase_reception_lines").update({ unit_price: l.cost_unit }).eq("id", l.id)
-      if (l.product_id && company?.currency) await db.from("products").update({ buy_price: l.cost_unit, buy_price_currency: company.currency }).eq("id", l.product_id)
     }
     return NextResponse.json({ ok: true, receptionId, receptionNumber: r.data.number, status: r.data.status, orderNumber: po.number })
   } catch (err) {

@@ -1,3 +1,4 @@
+import { fetchAll } from "@/lib/fetch-all"
 import { createCompanyClient } from "@/lib/company"
 import { getTranslations } from "next-intl/server"
 import { Building2, TrendingUp, CalendarCheck, Receipt, Landmark, Package, FileText, BadgeCheck } from "lucide-react"
@@ -61,7 +62,7 @@ export default async function DashboardPage() {
       .limit(5),
     supabase.from("invoice_totals").select("balance, currency").in("status", ["sent", "partial"]),
     showFinance ? supabase.from("treasury_balances").select("balance, currency").eq("is_active", true) : none,
-    showFinance ? supabase.from("stock_levels").select("quantity, product:products(buy_price, currency)") : none,
+    showFinance ? fetchAll<{ quantity_valued: number; unit_cost: number | null }>(() => supabase.from("stock_valuation").select("quantity_valued, unit_cost").order("product_id")).then(data => ({ data })) : none,
     supabase.from("invoice_totals").select("status"),
     supabase.from("invoice_totals")
       .select("total_ht, currency, issue_date")
@@ -86,11 +87,7 @@ export default async function DashboardPage() {
     return acc
   }, {})
 
-  const stockValueGNF = (stockStats ?? []).reduce((sum, s: Record<string, unknown>) => {
-    const product = (Array.isArray(s.product) ? s.product[0] : s.product) as { buy_price: number | null } | null
-    if (!product?.buy_price) return sum
-    return sum + Number(s.quantity) * product.buy_price
-  }, 0)
+  const stockValueGNF = (stockStats ?? []).reduce((sum, s: Record<string, unknown>) => sum + Number(s.quantity_valued ?? 0) * Number(s.unit_cost ?? 0), 0)
 
   // ── Facturation / Paiements par mois (12 derniers mois) ──────────────────
   const MONTHS_FR = ["Jan","Fév","Mar","Avr","Mai","Jun","Jul","Aoû","Sep","Oct","Nov","Déc"]

@@ -1,35 +1,22 @@
-import { createCompanyClient } from "@/lib/company"
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
+import { createSchemaClient } from "@/lib/supabase/admin"
+import { getSchemaFromRequest } from "@/lib/company"
+import { errorResponse, requirePermission } from "@/lib/access"
+import { dbErrorBody } from "@/lib/stock-engine"
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+// A packaging is never renamed nor deleted (sheets and documents quote it): it leaves the list, or comes back.
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    const { name, type } = await req.json()
-    if (!name?.trim()) return NextResponse.json({ error: "Nom requis" }, { status: 400 })
-
-    const { db } = await createCompanyClient()
-    const { data, error } = await db
-      .from("units")
-      .update({ name: name.trim(), type: type ?? "unit" })
-      .eq("id", id)
-      .select("*")
-      .single()
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ unit: data })
-  } catch {
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 })
-  }
-}
-
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params
-    const { db } = await createCompanyClient()
-    const { error } = await db.from("units").delete().eq("id", id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 })
+    const schema = await getSchemaFromRequest(req)
+    await requirePermission("catalogue.referentiels", schema)
+    const { is_active } = await req.json()
+    if (typeof is_active !== "boolean") return NextResponse.json({ error: "Rien à modifier" }, { status: 400 })
+    const { data, error } = await createSchemaClient(schema).from("units").update({ is_active }).eq("id", id).not("kind", "is", null)
+      .select("id, name, kind, capacity, measure, is_active").maybeSingle()
+    if (error) return NextResponse.json(dbErrorBody(error), { status: 409 })
+    return data ? NextResponse.json(data) : NextResponse.json({ error: "Conditionnement introuvable" }, { status: 404 })
+  } catch (err) {
+    return errorResponse(err)
   }
 }

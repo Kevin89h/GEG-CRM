@@ -145,8 +145,10 @@ export const API_RULES: ApiRule[] = [
   // Équipe, paramètres, assistant
   rule("employes", ["POST"], "employes.gerer"),
   rule(`employes/${ID}`, ["PATCH"], "employes.gerer"),
-  rule("units", ["POST"], "parametres.gerer"),
-  rule(`units/${ID}`, ["PATCH"], "parametres.gerer"),
+  // Categories and packagings: Admin and Super admin only (GEG 30/12/2026)
+  rule("units", ["POST"], "catalogue.referentiels"),
+  rule(`units/${ID}`, ["PATCH"], "catalogue.referentiels"),
+  rule("parametres/categories", W, "catalogue.referentiels"),
   rule("exchange-rates/refresh", "*", "parametres.gerer"),
   { path: /^\/api\/parametres\//, methods: W, keys: ["parametres.gerer"] },
   rule("ai/chat", "*", "assistant_ia.utiliser"),
@@ -206,7 +208,7 @@ export const PAGE_RULES: Record<string, string[]> = {
   "ai": ["assistant_ia.utiliser"],
   "parametres/taux-de-change": ["parametres.gerer"],
   "parametres/fiscalite-achats": ["parametres.gerer"],
-  "parametres/unites": ["parametres.gerer"],
+  "parametres/unites": ["catalogue.referentiels"],
   "parametres/documents": ["parametres.gerer"],
   "parametres/utilisateurs": ["utilisateurs.gerer"],
   "parametres/activite": ["journal.voir"],
@@ -223,4 +225,4 @@ export function pagePermissions(path: string): string[] | null {
 }
 
 /** Permissions that only come from the role (never granted nor removed by exception) */
-export const RESERVED_PERMISSIONS = ["utilisateurs.gerer", "journal.voir", "doublons.fusionner", "societes.gerer", "comptes_bancaires.supprimer"]
+export const RESERVED_PERMISSIONS = ["utilisateurs.gerer", "journal.voir", "doublons.fusionner", "societes.gerer", "comptes_bancaires.supprimer", "catalogue.referentiels"]

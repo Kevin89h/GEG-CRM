@@ -2,16 +2,15 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSchemaFromRequest } from "@/lib/company"
 import { createSchemaClient } from "@/lib/supabase/admin"
 import { errorResponse, requirePermission, requireSchemaAccess } from "@/lib/access"
-import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, packagingError, PHYSICAL_TYPES, unitForPackaging } from "@/lib/catalog-identity"
+import { MANAGER_ROLES, PRODUCT_TYPES, duplicateMessage, findDuplicate, PHYSICAL_TYPES } from "@/lib/catalog-identity"
 import { hasPermission } from "@/lib/access"
 import { dbErrorBody } from "@/lib/stock-engine"
 
 // Fields that make the identity of a sheet (A4 / A6): changing one of them re-runs the packaging and duplicate checks
-const IDENTITY = ["name", "brand", "product_type", "packaging", "packaging_other", "unit_id"]
+const IDENTITY = ["name", "brand", "product_type", "unit_id"]
 
 // PATCH — modifies a catalogue sheet (permission "produits.gerer").
-// { align_unit: true } — on a user's explicit request, the old unit of the sheet takes the name of its packaging. No quantity,
-// price nor past document changes (GEG 29/12/2026: older data is never converted automatically).
+// unit_id is the packaging of the sheet: an entry of the referential, chosen by a person. No quantity, price nor past document changes.
 // { validate_packaging: true } — a Manager (or above) validates the « Autre » packaging of the sheet (M5).
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -36,20 +35,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json(data)
     }
 
-    if (body.align_unit === true) {
-      if (!PHYSICAL_TYPES.includes(current.product_type ?? "storable") || !current.packaging) return NextResponse.json({ error: "Renseignez d'abord le conditionnement de la fiche" }, { status: 409 })
-      const unit = await unitForPackaging(db, current)
-      if (!unit) return NextResponse.json({ error: "Aucune unité ne correspond à ce conditionnement" }, { status: 409 })
-      const { data, error } = await db.from("products").update({ unit_id: unit, unit_ids: [unit] }).eq("id", id).select("unit_id, unit:units(id, name)").single()
-      return error ? NextResponse.json(dbErrorBody(error), { status: 400 }) : NextResponse.json(data)
-    }
-
     const ALLOWED_FIELDS = [
       "name", "reference", "merchant_reference", "description", "category_id", "unit_id",
       "product_type", "can_be_sold", "can_be_purchased",
       "sell_price", "currency", "buy_price", "buy_price_currency",
       "tva_vente", "tva_achat", "barcode", "sku", "origin", "internal_notes", "is_active",
-      "brand", "packaging", "packaging_other", "image_url",
+      "brand", "image_url",
     ]
     const update: Record<string, unknown> = {}
     for (const key of ALLOWED_FIELDS) {
@@ -67,32 +58,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         const { data: held } = await db.from("stock_levels").select("quantity").eq("product_id", id).neq("quantity", 0).limit(1)
         if ((held ?? []).length) return NextResponse.json({ error: "Cette fiche a encore du stock : elle ne peut pas devenir une prestation ni une remise" }, { status: 409 })
       }
-      if (!["storable", "consumable"].includes(next.product_type ?? "storable")) { next.packaging = null; next.packaging_other = null; update.packaging = null; update.packaging_other = null }
-      // the packaging is checked when it is set or changed, when the type changes, or once the sheet has one. An OLDER
-      // sheet without packaging (362 in Guinée) stays editable (brand, designation…): it is completed progressively,
-      // never blocked nor converted automatically (A4)
-      const touchesPackaging = "packaging" in update || "packaging_other" in update || ("product_type" in update && update.product_type !== current.product_type)
-      if (touchesPackaging || current.packaging) {
-        const packErr = packagingError({ ...next, product_type: next.product_type ?? "storable" })
-        if (packErr) return NextResponse.json({ error: packErr }, { status: 400 })
-      }
+      const goods = PHYSICAL_TYPES.includes(next.product_type ?? "storable")
+      // an OLDER sheet stays editable without choosing a packaging; a new value always comes from the referential (checked by the database)
+      if (goods && "unit_id" in update && !update.unit_id && current.unit_id) return NextResponse.json({ error: "Une marchandise a toujours un conditionnement : choisissez-le dans la liste" }, { status: 400 })
+      if (!goods && !("unit_id" in update) && PHYSICAL_TYPES.includes(current.product_type ?? "storable")) update.unit_id = null
       const dup = await findDuplicate(db, { ...next, product_type: next.product_type ?? "storable" }, id)
       if (dup) return NextResponse.json({ error: duplicateMessage(dup), duplicate: dup }, { status: 409 })
-      if ("packaging" in update || "packaging_other" in update) {
-        if (next.packaging !== "Autre") update.packaging_other = null
-        const changed = next.packaging !== current.packaging || (next.packaging === "Autre" && next.packaging_other !== current.packaging_other)
-        if (changed) {
-          update.packaging_status = next.packaging === "Autre" ? (isManager ? "valide" : "a_valider") : next.packaging ? "valide" : null
-          update.packaging_validated_by = next.packaging === "Autre" && isManager ? access.userId : null
-          update.packaging_validated_at = next.packaging === "Autre" && isManager ? new Date().toISOString() : null
-        }
-      }
-      // a sheet of goods without any unit receives the one of its packaging; an existing unit is never replaced here
-      if (PHYSICAL_TYPES.includes(next.product_type ?? "storable")) {
-        delete update.unit_id
-        if (!current.unit_id && next.packaging) update.unit_id = await unitForPackaging(db, next)
-      }
-      if ("unit_id" in update) update.unit_ids = update.unit_id ? [update.unit_id] : null
     }
 
     // Purchase price and internal references need "produits.prix_achat" (D4); never returned without it
@@ -101,11 +72,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Vos permissions ne permettent pas de modifier le prix d'achat, le SKU ou les notes internes" }, { status: 403 })
     }
 
+    if (["sell_price", "buy_price"].some(k => update[k] != null && !(Number(update[k]) >= 0))) return NextResponse.json({ error: "Un prix ne peut pas être négatif" }, { status: 400 })
+
     const { data, error } = await db
       .from("products")
       .update(update)
       .eq("id", id)
-      .select("*, category:product_categories(id, name, color), unit:units(id, name, type)")
+      .select("*, category:product_categories(id, name, color), unit:units!products_unit_id_fkey(id, name, kind)")
       .single()
 
     if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })

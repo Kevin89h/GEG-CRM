@@ -202,7 +202,7 @@ function Products({ o, locale, money, local, toFees }: { o: OrderView; locale: s
 
 /** One sheet = one packaging: 10 ordered means 10 of it. An old contradictory unit is shown to be checked, never converted. */
 function Counted({ packaging, unit }: { packaging: string | null; unit: string | null }) {
-  return <span className="block text-xs text-gray-400">{packaging ? `1 unité = 1 conditionnement de ${packaging}` : "Conditionnement à compléter sur la fiche"}{unitMismatch(packaging, unit) && <span className="block text-amber-700">Ancienne unité « {unit} » de la fiche à vérifier</span>}</span>
+  return <span className="block text-xs text-gray-400">{packaging ? `1 unité = 1 conditionnement « ${packaging} »` : "Conditionnement à compléter sur la fiche"}{unitMismatch(packaging, unit) && <span className="block text-amber-700">Ancienne unité « {unit} » de la fiche à vérifier</span>}</span>
 }
 
 function TaxModal({ o, onClose, onDone }: { o: OrderView; onClose: () => void; onDone: () => void }) {

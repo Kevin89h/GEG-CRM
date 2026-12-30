@@ -12,7 +12,8 @@ import { dateFr } from "@/components/ui/DataTable"
 import { usePerms } from "@/components/PermissionsProvider"
 import { AvailabilityBreakdown, AvailabilityCards } from "@/components/stock/Availability"
 import { stockOp } from "@/lib/stock-ops-client"
-import { PACKAGING_OPTIONS, TYPE_LABEL, isGoods, unitMismatch } from "@/lib/product-labels"
+import { TYPE_LABEL, isGoods, packagingState } from "@/lib/product-labels"
+import type { Packaging } from "@/lib/packaging"
 import type { AvailabilityDetail } from "@/lib/stock-availability"
 import type { RegistryRow } from "@/lib/stock-registry"
 import type { LastPurchase } from "@/lib/stock-prices"
@@ -24,11 +25,11 @@ export interface ProductSheet {
   id: string; name: string; image_url: string | null; product_code: string | null; reference: string | null; merchant_reference: string | null; sku: string | null; origin: string | null
   internal_notes: string | null; description: string | null; buy_price: number | null; buy_price_currency: string | null; sell_price: number | null; currency: string; is_active: boolean
   can_be_sold: boolean | null; can_be_purchased: boolean | null; product_type: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; packaging_status: string | null
-  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; unit: Ref | null
+  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; unit: (Ref & { kind?: string | null }) | null
 }
 interface Doc { id: string; type: string; name: string; url: string; file_size: number | null; created_at: string }
 export interface ProductProps {
-  product: ProductSheet; availability: AvailabilityDetail; registry: RegistryRow[]; warehouses: { id: string; name: string; kind: string; is_active: boolean }[]; categories: Ref[]; units: Ref[]; documents: Doc[]
+  product: ProductSheet; availability: AvailabilityDetail; registry: RegistryRow[]; warehouses: { id: string; name: string; kind: string; is_active: boolean }[]; categories: Ref[]; packagings: Packaging[]; documents: Doc[]
   locale: string; currency: string; canValidatePackaging: boolean; neverUsed: boolean; blockers: string[]; last: LastPurchase | null; valuation: Valuation | null; initialTab: string; initialDepot: string
 }
 type Tab = "general" | "prix" | "stock" | "fiche" | "documents"
@@ -43,13 +44,13 @@ const Missing = ({ f }: { f?: boolean }) => <span className="text-gray-400">{f ?
 
 const toForm = (p: ProductSheet) => ({
   name: p.name, reference: p.reference ?? "", merchant_reference: p.merchant_reference ?? "", sku: p.sku ?? "", origin: p.origin ?? "", internal_notes: p.internal_notes ?? "", description: p.description ?? "",
-  category_id: p.category?.id ?? "", unit_id: p.unit?.id ?? "", product_type: p.product_type ?? "storable", brand: p.brand ?? "", packaging: p.packaging ?? "", packaging_other: p.packaging_other ?? "",
+  category_id: p.category?.id ?? "", unit_id: p.unit?.id ?? "", product_type: p.product_type ?? "storable", brand: p.brand ?? "",
   can_be_sold: p.can_be_sold ?? true, can_be_purchased: p.can_be_purchased ?? true, sell_price: String(p.sell_price ?? ""), currency: p.currency, buy_price: String(p.buy_price ?? ""), buy_price_currency: p.buy_price_currency ?? p.currency,
   tva_vente: String(p.tva_vente ?? ""), tva_achat: String(p.tva_achat ?? ""), barcode: p.barcode ?? "",
 })
 
 export default function ProductDetailClient(props: ProductProps) {
-  const { availability, registry, warehouses, categories, units, locale, currency, canValidatePackaging, last, valuation, initialDepot } = props
+  const { availability, registry, warehouses, categories, packagings, locale, currency, canValidatePackaging, last, valuation, initialDepot } = props
   const router = useRouter()
   // Display only (D2): every action is checked again by the API
   const { can } = usePerms()
@@ -62,7 +63,7 @@ export default function ProductDetailClient(props: ProductProps) {
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [ask, setAsk] = useState<null | "unit" | "off" | "on">(null)
+  const [ask, setAsk] = useState<null | "off" | "on">(null)
   const [docType, setDocType] = useState("technical_sheet")
   const [min, setMin] = useState(product.min_stock == null ? "" : String(product.min_stock))
   const [alert, setAlert] = useState(product.min_stock_alert !== false)
@@ -87,11 +88,11 @@ export default function ProductDetailClient(props: ProductProps) {
   async function save() {
     const n = (v: string) => (v === "" ? null : Number(v))
     const json = await patch({
-      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description || null, category_id: form.category_id || null, ...(isGoods(form.product_type) ? {} : { unit_id: form.unit_id || null }),
+      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description || null, category_id: form.category_id || null,
       product_type: form.product_type, brand: form.brand.trim() || null, can_be_sold: form.can_be_sold, can_be_purchased: form.can_be_purchased, sell_price: n(form.sell_price), currency: form.currency, barcode: form.barcode || null,
       tva_vente: n(form.tva_vente), tva_achat: n(form.tva_achat),
-      // A4: packaging sent only when changed (an older sheet without packaging stays editable)
-      ...(form.packaging !== (product.packaging ?? "") || form.packaging_other !== (product.packaging_other ?? "") ? { packaging: form.packaging || null, packaging_other: form.packaging === "Autre" ? form.packaging_other.trim() || null : null } : {}),
+      // packaging sent only when a person chose another one (an older sheet stays editable, nothing is converted)
+      ...(isGoods(form.product_type) && form.unit_id !== (product.unit?.id ?? "") ? { unit_id: form.unit_id || null } : {}),
       // hidden fields are never sent back: they would erase the stored values
       ...(seeBuy ? { buy_price: n(form.buy_price), buy_price_currency: form.buy_price_currency, sku: form.sku || null, origin: form.origin || null, internal_notes: form.internal_notes || null } : {}),
     }, "Fiche enregistrée.")
@@ -142,11 +143,12 @@ export default function ProductDetailClient(props: ProductProps) {
 
   async function confirmed() {
     const what = ask!
-    const json = await patch(what === "unit" ? { align_unit: true } : { is_active: what === "on" }, what === "unit" ? "Unité de la fiche mise en accord avec son conditionnement. Aucune quantité n'a changé." : what === "on" ? "Fiche réactivée." : "Fiche désactivée. Son historique est conservé.")
+    const json = await patch({ is_active: what === "on" }, what === "on" ? "Fiche réactivée." : "Fiche désactivée. Son historique est conservé.")
     setAsk(null)
-    if (json) { setProduct(p => ({ ...p, ...(what === "unit" ? { unit: json.unit } : { is_active: json.is_active }) })); router.refresh() }
+    if (json) { setProduct(p => ({ ...p, is_active: json.is_active })); router.refresh() }
   }
-  const mismatch = goods && unitMismatch(packaging, product.unit?.name)
+  const state = packagingState(product.product_type, product.unit?.kind, product.packaging, product.unit?.name)
+  const oldUnit = !product.unit?.kind && product.unit && product.unit.name !== packaging ? product.unit.name : null
 
   const text = (k: "reference" | "merchant_reference" | "brand" | "barcode" | "sku" | "origin", feminine = false, placeholder = "") =>
     editing ? <input className={input} value={form[k]} placeholder={placeholder} onChange={e => f(k, e.target.value)} /> : product[k] || <Missing f={feminine} />
@@ -191,10 +193,10 @@ export default function ProductDetailClient(props: ProductProps) {
             <Field label="Code interne" hint="Attribué automatiquement, unique">{product.product_code ?? <Missing />}</Field>
             <Field label="Type">{editing ? <select className={input} value={form.product_type} onChange={e => f("product_type", e.target.value)}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> : TYPE_LABEL[product.product_type ?? "storable"]}</Field>
             <Field label="Marque">{text("brand", true)}</Field>
-            {isGoods(editing ? form.product_type : product.product_type) && <Field label="Conditionnement" hint={editing ? "Un autre conditionnement demande une autre fiche" : undefined}>
-              {editing ? <span className="flex gap-2"><select className={input} data-testid="packaging-select" value={form.packaging} onChange={e => f("packaging", e.target.value)}><option value="">À renseigner</option>{PACKAGING_OPTIONS.map(p => <option key={p}>{p}</option>)}</select>{form.packaging === "Autre" && <input className={input} placeholder="Précision obligatoire" value={form.packaging_other} onChange={e => f("packaging_other", e.target.value)} />}</span>
-                : <>{packaging ?? <Missing />}{product.packaging_status === "a_valider" && <span className="block text-xs text-amber-700">À valider par un Manager avant utilisation{canValidatePackaging && <button type="button" data-testid="validate-packaging" className="ml-2 text-blue-700 hover:underline" onClick={async () => { if (await patch({ validate_packaging: true }, "Conditionnement validé.")) setProduct(p => ({ ...p, packaging_status: "valide" })) }}>Valider</button>}</span>}</>}</Field>}
-            {isGoods(editing ? form.product_type : product.product_type) ? <Field label="Compté en" hint="Stock, achats et ventes : 1 unité = 1 conditionnement de la fiche">{packaging ? `Conditionnement de ${packaging}` : <span className="text-gray-400">Conditionnement à renseigner</span>}{mismatch && <span className="block text-xs text-amber-700">Ancienne unité « {product.unit?.name} » à vérifier, non convertie.{manage && !editing && <button type="button" className="ml-2 text-blue-700 hover:underline" onClick={() => setAsk("unit")}>Corriger l&apos;unité</button>}</span>}</Field> : <Field label="Unité de mesure">{editing ? <select className={input} value={form.unit_id} onChange={e => f("unit_id", e.target.value)}><option value="">Aucune</option>{units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select> : product.unit?.name ?? <Missing f />}</Field>}
+            {isGoods(editing ? form.product_type : product.product_type) && <Field label="Conditionnement" hint={editing ? "Une fiche = un conditionnement. Aucune quantité n'est convertie" : "Stock, achats et ventes se comptent en nombre de conditionnements"}>
+              {editing ? <select className={input} data-testid="packaging-select" value={form.unit_id} onChange={e => f("unit_id", e.target.value)}>
+                {!product.unit?.kind && <option value={product.unit?.id ?? ""}>{state === "a_confirmer" ? `Ancienne valeur « ${packaging ?? product.unit?.name} », à confirmer` : "À renseigner"}</option>}{product.unit?.kind && !packagings.some(p => p.id === product.unit!.id) && <option value={product.unit.id}>{product.unit.name} (désactivé)</option>}{packagings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                : <>{packaging ?? (state === "a_confirmer" ? product.unit?.name : <Missing />)}{state === "a_confirmer" && <span className="block text-xs text-amber-700" data-testid="packaging-check">Ancienne valeur à confirmer{oldUnit && packaging && <>, ancienne unité « {oldUnit} »</>}. {manage && "Modifiez la fiche et choisissez le conditionnement exact."}</span>}{product.packaging_status === "a_valider" && <span className="block text-xs text-amber-700">À valider par un Manager avant utilisation{canValidatePackaging && <button type="button" data-testid="validate-packaging" className="ml-2 text-blue-700 hover:underline" onClick={async () => { if (await patch({ validate_packaging: true }, "Conditionnement validé.")) setProduct(p => ({ ...p, packaging_status: "valide" })) }}>Valider</button>}</span>}</>}</Field>}
             <Field label="Catégorie">{editing ? <select className={input} value={form.category_id} onChange={e => f("category_id", e.target.value)}><option value="">Aucune</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : product.category?.name ?? <Missing f />}</Field>
             <Field label="Référence commerciale" hint="Imprimée sur les devis et factures">{text("reference", true)}</Field>
             <Field label="Référence du fabricant" hint="Visible des clients">{text("merchant_reference", true)}</Field>
@@ -226,13 +228,13 @@ export default function ProductDetailClient(props: ProductProps) {
       )}
 
       {tab === "prix" && (
-        <PricesTab productId={product.id} locale={locale} currency={currency} seeBuy={seeBuy} last={last} valuation={valuation} sell={product.sell_price == null ? null : Number(product.sell_price)} sellCurrency={product.currency}>
+        <PricesTab productId={product.id} locale={locale} currency={currency} seeBuy={seeBuy} last={last} valuation={valuation} sell={product.sell_price == null ? null : Number(product.sell_price)} sellCurrency={product.currency} buy={product.buy_price == null ? null : Number(product.buy_price)} buyCurrency={product.buy_price_currency ?? product.currency}>
           {editing ? <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 grid sm:grid-cols-2 gap-x-8 gap-y-4">
             <Field label="Prix de vente indicatif (HT)">{money("sell_price", "currency")}</Field>
-            {seeBuy && <Field label="Prix d'achat indicatif" hint="Repère saisi à la main, sans effet sur le coût moyen">{money("buy_price", "buy_price_currency")}</Field>}
+            {seeBuy && <Field label="Prix d'achat indicatif (HT)" hint="Repère saisi à la main, sans effet sur le coût moyen">{money("buy_price", "buy_price_currency")}</Field>}
             <Field label="TVA à la vente (%)"><input type="number" min="0" step="any" className={input} value={form.tva_vente} onChange={e => f("tva_vente", e.target.value)} /></Field>
             <Field label="TVA à l'achat (%)"><input type="number" min="0" step="any" className={input} value={form.tva_achat} onChange={e => f("tva_achat", e.target.value)} /></Field>
-          </section> : <p className="text-sm text-gray-600">{seeBuy && product.buy_price != null && <>Prix d&apos;achat inscrit sur la fiche, remplacé à chaque réception par le coût reçu : {Number(product.buy_price).toLocaleString("fr")} {product.buy_price_currency}. </>}TVA à la vente : {product.tva_vente == null ? "non renseignée" : `${product.tva_vente} %`}. TVA à l&apos;achat : {product.tva_achat == null ? "non renseignée" : `${product.tva_achat} %`}.</p>}
+          </section> : <p className="text-sm text-gray-600">TVA à la vente : {product.tva_vente == null ? "non renseignée" : `${product.tva_vente} %`}. TVA à l&apos;achat : {product.tva_achat == null ? "non renseignée" : `${product.tva_achat} %`}.</p>}
         </PricesTab>
       )}
 
@@ -273,9 +275,9 @@ export default function ProductDetailClient(props: ProductProps) {
         </section>
       )}
 
-      <Modal open={!!ask} onClose={() => setAsk(null)} title={ask === "unit" ? "Corriger l'unité de la fiche ?" : ask === "on" ? "Réactiver la fiche ?" : "Désactiver la fiche ?"}>
-        <p className="text-sm text-gray-700">{ask === "unit" ? <>L&apos;unité « {product.unit?.name} » sera remplacée par celle du conditionnement ({packaging}). Les quantités, les prix et les documents existants ne changent pas. Vérifiez d&apos;abord que le stock a bien été compté en conditionnements de {packaging}.</> : ask === "on" ? "Elle sera de nouveau proposée dans les documents." : "Elle ne sera plus proposée dans les nouveaux documents. Son historique est conservé et elle peut être réactivée."}</p>
-        <div className="flex justify-end gap-2 mt-5"><Button variant="secondary" onClick={() => setAsk(null)}>Revenir</Button><Button disabled={busy} onClick={confirmed}>{ask === "unit" ? "Corriger l'unité" : ask === "on" ? "Réactiver" : "Désactiver"}</Button></div>
+      <Modal open={!!ask} onClose={() => setAsk(null)} title={ask === "on" ? "Réactiver la fiche ?" : "Désactiver la fiche ?"}>
+        <p className="text-sm text-gray-700">{ask === "on" ? "Elle sera de nouveau proposée dans les documents." : "Elle ne sera plus proposée dans les nouveaux documents. Son historique est conservé et elle peut être réactivée."}</p>
+        <div className="flex justify-end gap-2 mt-5"><Button variant="secondary" onClick={() => setAsk(null)}>Revenir</Button><Button disabled={busy} onClick={confirmed}>{ask === "on" ? "Réactiver" : "Désactiver"}</Button></div>
       </Modal>
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Supprimer la fiche ?">
         <p className="text-sm text-gray-700">« {product.name} » n&apos;a jamais été utilisée. Elle sera supprimée définitivement.</p>

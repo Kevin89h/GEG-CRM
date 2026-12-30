@@ -130,8 +130,8 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   // 5. fiches produits
   await expectRefus(db, `${t} : suppression d'une fiche utilisée refusée`, `delete from ${s}.products where id = $1`, [g.pA], 'déjà été utilisée')
   await expectRefus(db, `${t} : désactivation avec stock refusée`, `update ${s}.products set is_active = false where id = $1`, [g.pA], 'Désactivation impossible.*stock')
-  const neuf = await val(db, `insert into ${s}.products (name, product_type, is_active) values ('Jamais utilisé', 'storable', true) returning id`)
-  const cite = await val(db, `insert into ${s}.products (name, product_type, is_active) values ('Cité par un brouillon', 'storable', true) returning id`)
+  const neuf = await val(db, `insert into ${s}.products (name, product_type, is_active, unit_id) values ('Jamais utilisé', 'storable', true, (select id from ${s}.units where name = 'Fût 200 L')) returning id`)
+  const cite = await val(db, `insert into ${s}.products (name, product_type, is_active, unit_id) values ('Cité par un brouillon', 'storable', true, (select id from ${s}.units where name = 'Fût 200 L')) returning id`)
   const d = await order('PO-D6', cite, 1, 1)
   await expectRefus(db, `${t} : fiche d'un brouillon non supprimable`, `delete from ${s}.products where id = $1`, [cite], 'déjà été utilisée')
   await expectRefus(db, `${t} : fiche d'un brouillon non désactivable`, `update ${s}.products set is_active = false where id = $1`, [cite], 'brouillon')

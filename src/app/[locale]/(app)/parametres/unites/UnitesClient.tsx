@@ -1,181 +1,117 @@
 "use client"
 
 import { useState } from "react"
-import { Plus, Pencil, Trash2, Check, X } from "lucide-react"
+import Link from "next/link"
 import { Button } from "@/components/ui/Button"
-import { usePerms } from "@/components/PermissionsProvider"
+import { MEASURES, PACKAGING_KINDS, measuresOf, needsCapacity, packagingLabel, sortPackagings, type Packaging } from "@/lib/packaging"
 
-interface Unit {
-  id: string
-  name: string
-  type: string
+export interface CategoryRow { id: string; name: string; is_active: boolean; products: number; merged: string[] }
+type PackagingRow = Packaging & { products: number }
+const input = "mt-1 px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+const box = "bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm"
+const n = (x: number, one: string) => `${x.toLocaleString("fr")} ${one}${x > 1 ? "s" : ""}`
+
+async function send(url: string, method: "POST" | "PATCH", body: unknown) {
+  try {
+    const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    const json = await res.json().catch(() => ({}))
+    return res.ok ? { ok: true as const, data: json } : { ok: false as const, error: (json.error as string) ?? "Rien n'a été enregistré" }
+  } catch { return { ok: false as const, error: "Connexion impossible : rien n'a été enregistré" } }
+}
+function Message({ m }: { m: { ok: boolean; text: string } | null }) {
+  return m && <p role={m.ok ? "status" : "alert"} className={`mt-3 rounded-lg px-3 py-2 ${m.ok ? "text-emerald-800 bg-emerald-50" : "text-red-700 bg-red-50"}`}>{m.text}</p>
 }
 
-interface Props {
-  units: Unit[]
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  weight: "Poids",
-  volume: "Volume",
-  unit: "Unité",
-}
-
-const TYPE_OPTIONS = [
-  { value: "unit", label: "Unité" },
-  { value: "weight", label: "Poids" },
-  { value: "volume", label: "Volume" },
-]
-
-export default function UnitesClient({ units: initial }: Props) {
-  const { can } = usePerms()
-  // Display only (D2): POST/PATCH /api/units "parametres.gerer", DELETE (unlisted) "suppression"
-  const canManage = can("parametres.gerer")
-  const canDelete = can("suppression")
-  const [units, setUnits] = useState(initial)
-  const [newName, setNewName] = useState("")
-  const [newType, setNewType] = useState("unit")
-  const [adding, setAdding] = useState(false)
-  const [editId, setEditId] = useState<string | null>(null)
-  const [editName, setEditName] = useState("")
-  const [editType, setEditType] = useState("unit")
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-
-  async function handleAdd() {
-    if (!newName.trim()) return
-    setSaving(true)
-    setError("")
-    const res = await fetch("/api/units", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newName.trim(), type: newType }),
-    })
-    const json = await res.json()
-    if (!res.ok) { setError(json.error); setSaving(false); return }
-    setUnits(u => [...u, json.unit].sort((a, b) => a.name.localeCompare(b.name)))
-    setNewName("")
-    setNewType("unit")
-    setSaving(false)
-  }
-
-  async function handleSaveEdit(id: string) {
-    if (!editName.trim()) return
-    setSaving(true)
-    setError("")
-    const res = await fetch(`/api/units/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: editName.trim(), type: editType }),
-    })
-    const json = await res.json()
-    if (!res.ok) { setError(json.error); setSaving(false); return }
-    setUnits(u => u.map(x => x.id === id ? json.unit : x).sort((a, b) => a.name.localeCompare(b.name)))
-    setEditId(null)
-    setSaving(false)
-  }
-
-  async function handleDelete(id: string) {
-    if (!confirm("Supprimer cette unité ?")) return
-    const res = await fetch(`/api/units/${id}`, { method: "DELETE" })
-    if (!res.ok) { const j = await res.json(); setError(j.error); return }
-    setUnits(u => u.filter(x => x.id !== id))
-  }
-
-  function startEdit(unit: Unit) {
-    setEditId(unit.id)
-    setEditName(unit.name)
-    setEditType(unit.type)
-  }
-
+export default function UnitesClient({ locale, company, categories, packagings, toConfirm, missing }: {
+  locale: string; company: string; categories: CategoryRow[]; packagings: PackagingRow[]; toConfirm: number; missing: number
+}) {
   return (
-    <div className="max-w-xl">
-      <h2 className="text-lg font-semibold text-gray-800 mb-1">Unités / Formats de conditionnement</h2>
-      <p className="text-sm text-gray-500 mb-5">
-        Gérez les unités utilisées pour les produits (ex : Fût 180 kg, Bidon 20 L, Pièce…).
-      </p>
-
-      {error && (
-        <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
-      )}
-
-      {/* Add row */}
-      {canManage && <div className="flex gap-2 mb-4">
-        <input
-          type="text"
-          placeholder="Nom (ex : Fût 180 kg)"
-          value={newName}
-          onChange={e => setNewName(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && handleAdd()}
-          className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-        <select
-          value={newType}
-          onChange={e => setNewType(e.target.value)}
-          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-        <Button onClick={handleAdd} disabled={saving || !newName.trim()} size="sm">
-          <Plus className="w-4 h-4 mr-1" /> Ajouter
-        </Button>
-      </div>}
-
-      {/* List */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden">
-        {units.length === 0 && (
-          <p className="text-sm text-gray-400 text-center py-8">Aucune unité définie</p>
-        )}
-        {units.map((unit, i) => (
-          <div
-            key={unit.id}
-            className={`flex items-center gap-3 px-4 py-3 ${i < units.length - 1 ? "border-b border-gray-100" : ""}`}
-          >
-            {canManage && editId === unit.id ? (
-              <>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={e => setEditName(e.target.value)}
-                  onKeyDown={e => { if (e.key === "Enter") handleSaveEdit(unit.id); if (e.key === "Escape") setEditId(null) }}
-                  className="flex-1 border border-blue-400 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  autoFocus
-                />
-                <select
-                  value={editType}
-                  onChange={e => setEditType(e.target.value)}
-                  className="border border-gray-300 rounded-lg px-2 py-1 text-sm"
-                >
-                  {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                <button onClick={() => handleSaveEdit(unit.id)} disabled={saving} className="text-emerald-600 hover:text-emerald-700">
-                  <Check className="w-4 h-4" />
-                </button>
-                <button onClick={() => setEditId(null)} className="text-gray-400 hover:text-gray-600">
-                  <X className="w-4 h-4" />
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="flex-1 text-sm font-medium text-gray-800">{unit.name}</span>
-                <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                  {TYPE_LABELS[unit.type] ?? unit.type}
-                </span>
-                {canManage && (
-                  <button onClick={() => startEdit(unit)} className="text-gray-400 hover:text-blue-500 transition-colors">
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                {canDelete && (
-                  <button onClick={() => handleDelete(unit.id)} className="text-gray-400 hover:text-red-500 transition-colors">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <p className="text-sm text-gray-600">{company}. Réservé aux Admins et Super admins. Rien n&apos;est supprimé : une valeur désactivée quitte les listes, les fiches qui l&apos;utilisent la gardent.</p>
+      <Categories initial={categories} />
+      <Packagings initial={packagings} />
+      {toConfirm + missing > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900" data-testid="to-confirm">
+        <h2 className="font-semibold">Anciennes fiches à valider à la main</h2>
+        <p>{n(toConfirm, "fiche")} avec une ancienne valeur à confirmer, {n(missing, "fiche")} sans conditionnement. Rien n&apos;est converti automatiquement. <Link className="text-blue-700 hover:underline" href={`/${locale}/stock/produits`}>Ouvrir le catalogue</Link> et filtrer la colonne « Contrôle du conditionnement ».</p>
+      </section>}
     </div>
+  )
+}
+
+function Categories({ initial }: { initial: CategoryRow[] }) {
+  const [rows, setRows] = useState(initial)
+  const [name, setName] = useState("")
+  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [m, setM] = useState<{ ok: boolean; text: string } | null>(null)
+  const sort = (l: CategoryRow[]) => [...l].sort((a, b) => a.name.localeCompare(b.name, "fr"))
+  async function run(method: "POST" | "PATCH", body: Record<string, unknown>, done: (x: CategoryRow) => string) {
+    setBusy(true); setM(null)
+    const r = await send("/api/parametres/categories", method, body)
+    setBusy(false)
+    if (!r.ok) { setM({ ok: false, text: r.error }); return }
+    setRows(l => sort(method === "POST" ? [...l, { ...r.data, products: 0, merged: [] }] : l.map(x => x.id === r.data.id ? { ...x, ...r.data } : x)))
+    if (method === "POST") setName("")
+    setEdit(null); setM({ ok: true, text: done(r.data) })
+  }
+  return (
+    <section className={box} data-testid="categories">
+      <h2 className="text-lg font-semibold text-gray-900">Catégories de produits</h2>
+      <form className="flex flex-wrap items-end gap-2 mt-2" onSubmit={e => { e.preventDefault(); run("POST", { name }, x => `Catégorie « ${x.name} » ajoutée.`) }}>
+        <label className="font-medium text-gray-700">Nouvelle catégorie<input className={`${input} block w-72 font-normal`} maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
+        <Button type="submit" disabled={busy || !name.trim()}>Ajouter</Button>
+      </form>
+      <Message m={m} />
+      <ul className="mt-3 divide-y divide-gray-100">{rows.length === 0 && <li className="py-2 text-gray-500">Aucune catégorie</li>}{rows.map(c => (
+        <li key={c.id} className="flex flex-wrap items-center gap-3 py-2">
+          {edit?.id === c.id ? <form className="flex-1 flex gap-2" onSubmit={e => { e.preventDefault(); run("PATCH", { id: c.id, name: edit.name }, x => `Catégorie renommée « ${x.name} ».`) }}>
+            <input autoFocus aria-label="Nom de la catégorie" className={`${input} !mt-0 flex-1`} maxLength={60} value={edit.name} onChange={e => setEdit({ id: c.id, name: e.target.value })} /><Button size="sm" type="submit" disabled={busy || !edit.name.trim()}>Enregistrer</Button><Button size="sm" type="button" variant="secondary" onClick={() => setEdit(null)}>Annuler</Button></form> : <>
+            <span className={`flex-1 font-medium ${c.is_active ? "text-gray-900" : "text-gray-400"}`}>{c.name}{!c.is_active && " (désactivée)"}{c.merged.length > 0 && <span className="block text-xs font-normal text-gray-500">Regroupe l&apos;ancienne catégorie « {c.merged.join(" », « ")} »</span>}</span>
+            <span className="text-gray-500 tabular-nums">{n(c.products, "produit")}</span>
+            <button type="button" className="text-blue-700 hover:underline" disabled={busy} onClick={() => { setM(null); setEdit({ id: c.id, name: c.name }) }}>Renommer</button>
+            <button type="button" className="text-blue-700 hover:underline w-20 text-left" disabled={busy} onClick={() => run("PATCH", { id: c.id, is_active: !c.is_active }, x => `Catégorie « ${x.name} » ${x.is_active ? "réactivée" : "désactivée"}.`)}>{c.is_active ? "Désactiver" : "Réactiver"}</button></>}
+        </li>))}</ul>
+    </section>
+  )
+}
+
+function Packagings({ initial }: { initial: PackagingRow[] }) {
+  const [rows, setRows] = useState(initial)
+  const [kind, setKind] = useState(""), [capacity, setCapacity] = useState(""), [measure, setMeasure] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [m, setM] = useState<{ ok: boolean; text: string } | null>(null)
+  const label = packagingLabel(kind, capacity, measure)
+  const choose = (k: string) => { setKind(k); setM(null); if (!needsCapacity(k)) setCapacity(""); if (k === "piece" || !(measuresOf(k) as readonly string[]).includes(measure)) setMeasure("") }
+  async function add() {
+    setBusy(true); setM(null)
+    const r = await send("/api/units", "POST", { kind, capacity: needsCapacity(kind) ? capacity : null, measure: kind === "piece" ? "pcs" : measure })
+    setBusy(false)
+    if (!r.ok) { setM({ ok: false, text: r.error }); return }
+    setRows(l => sortPackagings([...l, { ...r.data, products: 0 }])); setKind(""); setCapacity(""); setMeasure(""); setM({ ok: true, text: `Conditionnement « ${r.data.name} » ajouté.` })
+  }
+  async function toggle(p: PackagingRow) {
+    setBusy(true); setM(null)
+    const r = await send(`/api/units/${p.id}`, "PATCH", { is_active: !p.is_active })
+    setBusy(false)
+    if (!r.ok) { setM({ ok: false, text: r.error }); return }
+    setRows(l => l.map(x => x.id === p.id ? { ...x, is_active: r.data.is_active } : x)); setM({ ok: true, text: `Conditionnement « ${p.name} » ${r.data.is_active ? "réactivé" : "désactivé"}.` })
+  }
+  return (
+    <section className={box} data-testid="packagings">
+      <h2 className="text-lg font-semibold text-gray-900">Conditionnements</h2>
+      <form className="flex flex-wrap items-end gap-3 mt-2 font-medium text-gray-700" onSubmit={e => { e.preventDefault(); add() }}>
+        <label>Type<select data-testid="pk-kind" className={`${input} block w-40 font-normal`} value={kind} onChange={e => choose(e.target.value)}><option value="">Choisir…</option>{PACKAGING_KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}</select></label>
+        {(!kind || needsCapacity(kind)) && <label>Contenance<input data-testid="pk-capacity" inputMode="decimal" className={`${input} block w-32 font-normal`} value={capacity} onChange={e => { setCapacity(e.target.value); setM(null) }} /></label>}
+        {kind !== "piece" && <label>Unité de mesure<select data-testid="pk-measure" className={`${input} block w-32 font-normal`} value={measure} onChange={e => { setMeasure(e.target.value); setM(null) }}><option value="">Choisir…</option>{(kind ? measuresOf(kind) : MEASURES).map(u => <option key={u}>{u}</option>)}</select></label>}
+        <p className="pb-2 font-normal text-gray-500">Libellé : <strong data-testid="pk-label" className="text-gray-900">{label ?? "à compléter"}</strong></p>
+        <Button type="submit" disabled={busy || !label}>Ajouter</Button>
+      </form>
+      <Message m={m} />
+      <ul className="mt-3 grid sm:grid-cols-2 gap-x-8">{rows.map(p => (
+        <li key={p.id} className="flex items-center gap-3 py-2 border-b border-gray-100">
+          <span className={`flex-1 font-medium ${p.is_active ? "text-gray-900" : "text-gray-400"}`}>{p.name}{!p.is_active && " (désactivé)"}</span><span className="text-gray-500 tabular-nums">{n(p.products, "produit")}</span>
+          <button type="button" className="text-blue-700 hover:underline w-20 text-left" disabled={busy} onClick={() => toggle(p)}>{p.is_active ? "Désactiver" : "Réactiver"}</button>
+        </li>))}</ul>
+    </section>
   )
 }

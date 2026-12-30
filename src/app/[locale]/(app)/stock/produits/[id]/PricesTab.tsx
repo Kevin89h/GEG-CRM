@@ -15,9 +15,9 @@ export interface Valuation { quantity: number; valued: number; cump: number | nu
 const card = "bg-white rounded-xl border border-gray-200 px-4 py-3"
 const input = "px-3 py-2 text-sm border border-gray-200 rounded-lg"
 
-/** Four separate figures: last purchase price, last landed cost, average cost, indicative selling price. */
-export default function PricesTab({ productId, locale, currency, seeBuy, last, valuation, sell, sellCurrency, children }: {
-  productId: string; locale: string; currency: string; seeBuy: boolean; last: LastPurchase | null; valuation: Valuation | null; sell: number | null; sellCurrency: string; children?: React.ReactNode
+/** Indicative prices typed on the sheet, kept apart from the real figures: last order, last landed cost, average cost. */
+export default function PricesTab({ productId, locale, currency, seeBuy, last, valuation, sell, sellCurrency, buy, buyCurrency, children }: {
+  productId: string; locale: string; currency: string; seeBuy: boolean; last: LastPurchase | null; valuation: Valuation | null; sell: number | null; sellCurrency: string; buy: number | null; buyCurrency: string; children?: React.ReactNode
 }) {
   const router = useRouter()
   const { can } = usePerms()
@@ -39,6 +39,7 @@ export default function PricesTab({ productId, locale, currency, seeBuy, last, v
   return (
     <div className="space-y-5">
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {seeBuy && <div className={card} data-testid="prix-achat"><p className="text-xs font-semibold text-gray-600">Prix d&apos;achat indicatif</p><p className="text-xl font-bold mt-1">{buy == null ? "Non renseigné" : formatCurrency(buy, buyCurrency)}</p><p className="text-xs text-gray-500">HT, saisi sur la fiche. Sans effet sur le coût réel.</p></div>}
         {seeBuy && <div className={card}><p className="text-xs font-semibold text-gray-600">Dernier prix d&apos;achat</p><p className="text-xl font-bold mt-1">{last ? formatCurrency(last.price, last.currency) : "Aucun achat"}</p>
           <p className="text-xs text-gray-500">{last ? <>Hors frais annexes, <Link className="text-blue-700 hover:underline" href={`/${locale}/achats/${last.orderId}`}>{last.order}</Link>, {dateFr(last.date)}</> : "Aucune commande validée"}</p></div>}
         {v && <div className={card}><p className="text-xs font-semibold text-gray-600">Dernier coût de réception</p><p className="text-xl font-bold mt-1">{lastCost ? formatCurrency(lastCost.unitCost!, currency) : "Non valorisé"}</p>

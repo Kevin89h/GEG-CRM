@@ -26,7 +26,7 @@ function kit(db, s, g) {
   }
   const fin = async (o, amount, preview = false) => (await one(db, `select ${s}.achats_finaliser_couts($1, '[]'::jsonb, $2::jsonb, $3, 'Factures', true, $4) r`, [o.po, amount == null ? null : J({ amount }), U.admin, preview])).r
   const value = p => one(db, `select quantity::float q, quantity_valued::float qv, unit_cost::float c from ${s}.stock_valuation where product_id = $1`, [p])
-  const prod = async (type = 'storable') => val(db, `insert into ${s}.products (name, product_type, is_active, product_code) values ('P', $1, true, $2) returning id`, [type, 'PRD-C' + ++seq])
+  const prod = async (type = 'storable') => val(db, `insert into ${s}.products (name, product_type, is_active, product_code, unit_id) values ('P', $1, true, $2, (select id from ${s}.units where name = 'Fût 200 L')) returning id`, [type, 'PRD-C' + ++seq])
   return { order, rec, move, fin, value, prod }
 }
 const held = r => r.lines.reduce((x, l) => x + Number(l.held), 0)

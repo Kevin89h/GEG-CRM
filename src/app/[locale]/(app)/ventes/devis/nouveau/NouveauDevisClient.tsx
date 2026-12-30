@@ -9,21 +9,20 @@ import { getCompanyClientBrowser } from "@/lib/supabase/company-client-browser"
 import { formatNumber } from "@/lib/utils"
 import { PROJECT_OPTIONS } from "@/lib/projects"
 import StockAlert from "@/components/sales/StockAlert"
+import ProductForm, { type CreatedProduct } from "@/components/stock/ProductForm"
 import { usePerms } from "@/components/PermissionsProvider"
 
 /* --- Types ----------------------------------------------- */
 interface Account  { id: string; name: string; salesperson_id: string | null; cgv_text?: string | null }
 interface Contact  { id: string; first_name: string; last_name: string; account_id: string | null }
-interface Product  { id: string; name: string; reference: string | null; sell_price: number | null; currency: string; unit: { id: string; name: string } | null; unit_ids: string[] | null; packaging: { unit_id: string; sell_price: number | null; currency: string }[] | null }
+interface Product  { id: string; name: string; reference: string | null; sell_price: number | null; currency: string; unit: { id: string; name: string } | null }
 interface Employee { id: string; full_name: string; commission_rate: number }
-interface Unit     { id: string; name: string; type: string }
 
 interface Props {
   accounts:  Account[]
   contacts:  Contact[]
   products:  Product[]
   employees: Employee[]
-  units:     Unit[]
   locale:    string
 }
 
@@ -218,11 +217,11 @@ function ProductPicker({ products, value, onChange, onCreateNew, lineIndex }: {
 }
 
 /* --- Modal wrapper ---------------------------------------- */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-2xl shadow-2xl w-full ${wide ? "max-w-2xl" : "max-w-md"} max-h-[90vh] overflow-y-auto p-6 z-10`}>
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-bold text-gray-900">{title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
@@ -235,7 +234,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 /* --- Composant principal ---------------------------------- */
 export default function NouveauDevisClient({
-  accounts: initAccounts, contacts, products: initProducts, employees, units, locale,
+  accounts: initAccounts, contacts, products: initProducts, employees, locale,
 }: Props) {
   const router = useRouter()
   const t = useTranslations("devis")
@@ -272,9 +271,6 @@ export default function NouveauDevisClient({
   /* Modal produit */
   const [showProductModal, setShowProductModal] = useState(false)
   const [pendingLineIndex,  setPendingLineIndex] = useState<number | null>(null)
-  const [pForm, setPForm] = useState({ name: "", reference: "", sell_price: "", unit_id: "", product_type: "storable", packaging: "", packaging_other: "" })
-  const [pSaving, setPSaving] = useState(false)
-  const [pError,  setPError]  = useState<string | null>(null)
 
   const PAYMENT_TERMS = [
     { value: "",          label: t("paymentTermImmediat") },
@@ -361,39 +357,14 @@ export default function NouveauDevisClient({
   /* -- Création produit -- */
   function openProductModal(lineIndex: number) {
     setPendingLineIndex(lineIndex)
-    setPForm({ name: "", reference: "", sell_price: "", unit_id: units[0]?.id ?? "", product_type: "storable", packaging: "", packaging_other: "" })
-    setPError(null)
     setShowProductModal(true)
   }
 
-  async function handleCreateProduct() {
-    if (!pForm.name.trim()) { setPError(t("erreurNomRequis")); return }
-    setPSaving(true); setPError(null)
-    const res = await fetch("/api/stock/produits", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: pForm.name.trim(), reference: pForm.reference || null, sell_price: pForm.sell_price ? parseFloat(pForm.sell_price) : null, currency: form.currency, unit_id: pForm.product_type === "storable" ? null : pForm.unit_id || null, is_active: true,
-        product_type: pForm.product_type, packaging: ["storable", "consumable"].includes(pForm.product_type) ? pForm.packaging || null : null, packaging_other: pForm.packaging === "Autre" ? pForm.packaging_other || null : null }),
-    })
-    const json = await res.json()
-    if (!res.ok) { setPError(json.error ?? t("erreur")); setPSaving(false); return }
-    const unitObj = units.find(u => u.id === json.unit_id) ?? null
-    const productWithUnit = { ...json, unit: unitObj ? { id: unitObj.id, name: unitObj.name } : null }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    setProducts(prev => [...prev, productWithUnit as any].sort((a, b) => a.name.localeCompare(b.name)))
-    if (pendingLineIndex !== null) {
-      const targetLine = lines[pendingLineIndex]
-      if (targetLine) {
-        updateLine(targetLine.id, {
-          product_id: json.id,
-          description: json.name,
-          unit_price: String(json.sell_price ?? 0),
-          unit_id: json.unit_id ?? "",
-        })
-      }
-    }
+  function onProductCreated(p: CreatedProduct) {
+    setProducts(prev => [...prev, { id: p.id, name: p.name, reference: p.reference, sell_price: p.sell_price, currency: p.currency, unit: p.unit }].sort((a, b) => a.name.localeCompare(b.name)))
+    const target = pendingLineIndex === null ? undefined : lines[pendingLineIndex]
+    if (target) updateLine(target.id, { product_id: p.id, description: p.name, unit_price: String(p.sell_price ?? 0), unit_id: p.unit?.id ?? "" })
     setShowProductModal(false)
-    setPSaving(false)
   }
 
   /* -- Enregistrement -- */
@@ -731,7 +702,7 @@ export default function NouveauDevisClient({
                           </td>
                           <td className="px-3 py-2">
                             {/* M5: the unit of the sheet, never another one (choose the sheet of the other packaging instead) */}
-                            <span className="text-sm text-gray-600" title="Unité de la fiche produit">{units.find(u => u.id === l.unit_id)?.name ?? "—"}</span>
+                            <span className="text-sm text-gray-600" title="Conditionnement de la fiche produit">{products.find(p => p.id === l.product_id)?.unit?.name ?? "—"}</span>
                           </td>
                           <td className="px-3 py-2">
                             <input
@@ -934,56 +905,8 @@ export default function NouveauDevisClient({
 
       {/* -- Modal Nouveau produit ------------------------------ */}
       {showProductModal && (
-        <Modal title={t("modalNouveauProduit")} onClose={() => setShowProductModal(false)}>
-          <div className="space-y-4">
-            <LabeledInput label={t("nomDuProduitLabel")} value={pForm.name} onChange={v => setPForm(f => ({ ...f, name: v }))} placeholder={t("nomDuProduitPlaceholder")} autoFocus />
-            <div className="grid grid-cols-2 gap-3">
-              <LabeledInput label={t("referenceLabel")} value={pForm.reference} onChange={v => setPForm(f => ({ ...f, reference: v }))} placeholder="LUB-20L" />
-              {/* goods are counted in packagings: no unit to choose (GEG 29/12/2026) */}
-              {pForm.product_type !== "storable" && <div>
-                <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">{t("uniteDeMesureLabel")}</label>
-                <select
-                  value={pForm.unit_id}
-                  onChange={e => setPForm(f => ({ ...f, unit_id: e.target.value }))}
-                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">—</option>
-                  {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
-              </div>}
-            </div>
-            {/* type and packaging of the new sheet (M5, M6): one sheet = one packaging; a discount never holds stock */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Type</label>
-                <select value={pForm.product_type} onChange={e => setPForm(f => ({ ...f, product_type: e.target.value }))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white">
-                  <option value="storable">Marchandise</option>
-                  <option value="service">Prestation</option>
-                  <option value="discount">Remise</option>
-                </select>
-              </div>
-              {pForm.product_type === "storable" && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Conditionnement *</label>
-                  <select value={pForm.packaging} onChange={e => setPForm(f => ({ ...f, packaging: e.target.value }))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white">
-                    <option value="">Choisir…</option>
-                    {["1 L", "4 L", "5 L", "20 L", "200 L", "208 L", "Autre"].map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                </div>
-              )}
-            </div>
-            {pForm.product_type === "storable" && pForm.packaging === "Autre" && (
-              <LabeledInput label="Préciser le conditionnement *" value={pForm.packaging_other} onChange={v => setPForm(f => ({ ...f, packaging_other: v }))} placeholder="ex : Fût 180 kg" />
-            )}
-            <LabeledInput label={t("prixDeVenteLabel", { currency: form.currency })} type="number" value={pForm.sell_price} onChange={v => setPForm(f => ({ ...f, sell_price: v }))} placeholder="0" />
-            {pError && <p className="text-sm text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">{pError}</p>}
-            <div className="flex gap-3 pt-2">
-              <button onClick={() => setShowProductModal(false)} className="flex-1 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">{t("annuler")}</button>
-              <button onClick={handleCreateProduct} disabled={pSaving || !pForm.name.trim()} className="flex-1 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-40">
-                {pSaving ? t("creationEnCours") : t("creerEtAjouter")}
-              </button>
-            </div>
-          </div>
+        <Modal title={t("modalNouveauProduit")} onClose={() => setShowProductModal(false)} wide>
+          <ProductForm locale={locale} currency={form.currency} submitLabel={t("creerEtAjouter")} onCreated={onProductCreated} onCancel={() => setShowProductModal(false)} />
         </Modal>
       )}
     </div>

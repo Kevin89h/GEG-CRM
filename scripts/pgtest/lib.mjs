@@ -61,6 +61,11 @@ export async function expectOk(db, name, sql, params = []) {
   }
 }
 
+/** A drum: from the referential when it exists (20261231120000), else an ordinary unit */
+export async function unit(db, s) {
+  return await val(db, `select id from ${s}.units where name = 'Fût 200 L'`) ?? await val(db, `insert into ${s}.units (name) values ('Fût') returning id`)
+}
+
 /** Seed: companies, users with roles, units, products, warehouses, a customer. Returns ids. */
 export async function seed(db) {
   await db.exec('begin')
@@ -80,7 +85,7 @@ export async function seed(db) {
   const ids = {}
   for (const s of ['geg_guinee', 'geg_singapore']) {
     const o = {}
-    o.unit = await val(db, `insert into ${s}.units (name) values ('Fût') returning id`)
+    o.unit = await unit(db, s)
     o.client = await val(db, `insert into ${s}.accounts (name) values ('TEST Client') returning id`)
     o.client2 = await val(db, `insert into ${s}.accounts (name) values ('TEST Client 2') returning id`)
     o.whA = await val(db, `insert into ${s}.warehouses (name, is_active, kind) values ('Dépôt A', true, 'physical') returning id`)
