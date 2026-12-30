@@ -141,6 +141,8 @@ export const API_RULES: ApiRule[] = [
   rule("inventaire/save", "*", "stock.inventaire"),
   rule("warehouses", W, "stock.entrepots"),
   rule(`stock/produits/${ID}`, ["DELETE"], "suppression"),
+  // Merging two sheets: Admin and Super admin only, checked again by the database (GEG 30/12/2026)
+  rule("stock/produits/fusion", "*", "catalogue.fusion"),
   { path: /^\/api\/stock\/produits(\/|$)/, methods: W, keys: ["produits.gerer"] },
   rule("projets", ["GET"], "projets.voir"),
 
@@ -150,7 +152,7 @@ export const API_RULES: ApiRule[] = [
   // Categories and packagings: Admin and Super admin only (GEG 30/12/2026)
   rule("units", ["POST"], "catalogue.referentiels"),
   rule(`units/${ID}`, ["PATCH"], "catalogue.referentiels"),
-  rule("parametres/categories", W, "catalogue.referentiels"),
+  rule("parametres/(categories|listes)", W, "catalogue.referentiels"),
   rule("exchange-rates/refresh", "*", "parametres.gerer"),
   { path: /^\/api\/parametres\//, methods: W, keys: ["parametres.gerer"] },
   rule("ai/chat", "*", "assistant_ia.utiliser"),
@@ -193,6 +195,7 @@ export const PAGE_RULES: Record<string, string[]> = {
   "stock": ["stock.voir"],
   "stock/produits": ["produits.voir"],
   "stock/produits/rattachements": ["produits.voir"],
+  "stock/produits/fusion": ["catalogue.fusion"],
   "stock/inventaire": ["stock.inventaire", "stock.inventaire_valider"],
   "stock/inventaire/ajustement": ["stock.inventaire_valider"],
   "stock/operations": ["stock.voir"],
@@ -229,4 +232,4 @@ export function pagePermissions(path: string): string[] | null {
 }
 
 /** Permissions that only come from the role (never granted nor removed by exception) */
-export const RESERVED_PERMISSIONS = ["utilisateurs.gerer", "journal.voir", "doublons.fusionner", "societes.gerer", "comptes_bancaires.supprimer", "catalogue.referentiels"]
+export const RESERVED_PERMISSIONS = ["utilisateurs.gerer", "journal.voir", "doublons.fusionner", "societes.gerer", "comptes_bancaires.supprimer", "catalogue.referentiels", "catalogue.fusion"]

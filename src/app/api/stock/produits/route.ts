@@ -24,7 +24,7 @@ const priceOf = (v: unknown): number | null | undefined => { if (v === null || v
 
 export async function POST(req: NextRequest)  {
   try {
-    const access = await requirePermission("produits.gerer")
+    await requirePermission("produits.gerer")
     const body = await req.json()
     const schema = await getSchemaFromRequest(req)
     const db = createSchemaClient(schema)
@@ -33,12 +33,13 @@ export async function POST(req: NextRequest)  {
 
     // Type of sheet: explicit choice (services and discounts never hold stock; only a discount may be negative — M6)
     const product_type: string = body.product_type ?? "storable"
-    if (!(PRODUCT_TYPES as readonly string[]).includes(product_type)) return NextResponse.json({ error: "Type de fiche invalide (marchandise, consommable, prestation ou remise)" }, { status: 400 })
+    if (!(PRODUCT_TYPES as readonly string[]).includes(product_type)) return NextResponse.json({ error: "Type d'article invalide (marchandise, consommable, service ou remise)" }, { status: 400 })
     const goods = PHYSICAL_TYPES.includes(product_type)
     // One sheet = one packaging of the referential, mandatory for goods; the database checks it again and writes its label
     const identity: SheetIdentity = { name: String(body.name ?? "").trim(), product_type, brand: typeof body.brand === "string" ? body.brand.trim() || null : null, unit_id: goods ? body.unit_id || null : null }
     if (!identity.name) return NextResponse.json({ error: "Nom du produit obligatoire" }, { status: 400 })
     if (goods && !identity.unit_id) return NextResponse.json({ error: "Conditionnement obligatoire pour une marchandise : choisissez-le dans la liste" }, { status: 400 })
+    if (!body.category_id) return NextResponse.json({ error: "Catégorie obligatoire : choisissez-la dans la liste" }, { status: 400 })
     if (!seeBuy && (body.buy_price ?? null) !== null) return NextResponse.json({ error: "Vos permissions ne permettent pas de saisir un prix d'achat" }, { status: 403 })
     const sell_price = priceOf(body.sell_price), buy_price = priceOf(body.buy_price)
     if (sell_price === undefined || buy_price === undefined) return NextResponse.json({ error: "Un prix ne peut pas être négatif" }, { status: 400 })
@@ -47,10 +48,10 @@ export async function POST(req: NextRequest)  {
     if (dup) return NextResponse.json({ error: duplicateMessage(dup), duplicate: dup }, { status: 409 })
 
     const currencyOf = (c: unknown) => ["GNF", "USD", "EUR"].includes(String(c)) ? String(c) : "GNF"
-    const { data: lastCode } = await db.from("products").select("product_code").like("product_code", "PRD-%").order("product_code", { ascending: false }).limit(1).maybeSingle()
-    const nextNum = lastCode?.product_code ? parseInt(lastCode.product_code.replace("PRD-", ""), 10) + 1 : 1
+    // The PRD code is given by the database (never reused, never typed). Brand, category, sub-category and grade are checked there too.
     const { data, error } = await db.from("products").insert([{
-      ...identity, product_code: `PRD-${String(nextNum).padStart(5, "0")}`, reference: body.reference || null, description: body.description || null, category_id: body.category_id || null,
+      ...identity, reference: typeof body.reference === "string" ? body.reference.trim() || null : null, description: body.description || null,
+      category_id: body.category_id, subcategory_id: body.subcategory_id || null, grade: body.grade || null,
       buy_price, buy_price_currency: currencyOf(body.buy_price_currency), sell_price, currency: currencyOf(body.currency),
       // no VAT rate on a new sheet: the column default (18) is no rule. The rate comes from the document and the tax settings of the company.
       tva_vente: null, tva_achat: null,

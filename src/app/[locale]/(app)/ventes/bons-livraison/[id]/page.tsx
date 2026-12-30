@@ -1,3 +1,4 @@
+import { activeSheets } from "@/lib/product-alias"
 import { labelDepots } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
 import { createClient } from "@/lib/supabase/server"
@@ -41,9 +42,12 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
 
   // A2: stock of each product per warehouse (quantities only), shown next to the warehouse choice — never printed
   const productIds = [...new Set((lines ?? []).map(l => l.product_id).filter(Boolean))] as string[]
-  const { data: levels } = productIds.length
-    ? await supabase.from("stock_levels").select("product_id, warehouse_id, quantity").in("product_id", productIds)
+  const active = await activeSheets(supabase, productIds)
+  const { data: held } = productIds.length
+    ? await supabase.from("stock_levels").select("product_id, warehouse_id, quantity").in("product_id", productIds.map(active))
     : { data: [] }
+  // a line written on a sheet merged since then is delivered from the stock of the kept sheet
+  const levels = productIds.flatMap(id => ((held ?? []) as { product_id: string; warehouse_id: string; quantity: number }[]).filter(l => l.product_id === active(id)).map(l => ({ ...l, product_id: id })))
   // A1: what remains to deliver on each invoice line; M3: what was received directly for it and not yet delivered
   const invLineIds = [...new Set((lines ?? []).map(l => (l as { invoice_line_id?: string | null }).invoice_line_id).filter(Boolean))] as string[]
   const directIds = ((warehouses ?? []) as { id: string; kind?: string }[]).filter(w => w.kind === "direct").map(w => w.id)

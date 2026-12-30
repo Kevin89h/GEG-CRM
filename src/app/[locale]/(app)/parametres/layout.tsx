@@ -19,7 +19,7 @@ export default function ParametresLayout({ children }: Props) {
     { label: "Taux de change", href: `/${locale}/parametres/taux-de-change` },
     { label: "Documents", href: `/${locale}/parametres/documents` },
     { label: "Fiscalité des achats", href: `/${locale}/parametres/fiscalite-achats` },
-    ...(can("catalogue.referentiels") ? [{ label: "Catégories et conditionnements", href: `/${locale}/parametres/unites` }] : []),
+    ...(can("catalogue.referentiels") ? [{ label: "Listes du catalogue", href: `/${locale}/parametres/unites` }] : []),
     { label: "Utilisateurs", href: `/${locale}/parametres/utilisateurs` },
     { label: "Journal d'activité", href: `/${locale}/parametres/activite` },
   ]

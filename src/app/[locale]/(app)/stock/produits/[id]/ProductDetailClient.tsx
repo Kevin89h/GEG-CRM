@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ChevronRight, ClipboardList, Download, FileText, Lock, Package, Pencil, Save, SlidersHorizontal, Trash2, Upload } from "lucide-react"
+import { ChevronRight, ClipboardList, Download, FileText, Lock, Package, Pencil, Save, Merge, SlidersHorizontal, Trash2, Upload } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/Button"
@@ -13,6 +13,9 @@ import { usePerms } from "@/components/PermissionsProvider"
 import MissingInfo, { type MissingPatch } from "@/components/stock/MissingInfo"
 import { AvailabilityBreakdown, AvailabilityCards } from "@/components/stock/Availability"
 import { stockOp } from "@/lib/stock-ops-client"
+import { SearchSelect } from "@/components/ui/SearchSelect"
+import ClassementFields from "@/components/stock/ClassementFields"
+import { GRADE, classementError, gradeRule, type CatalogLists, type Classement } from "@/lib/catalog-refs"
 import { TYPE_LABEL, isGoods, packagingState } from "@/lib/product-labels"
 import type { Packaging } from "@/lib/packaging"
 import type { AvailabilityDetail } from "@/lib/stock-availability"
@@ -26,12 +29,13 @@ export interface ProductSheet {
   id: string; name: string; image_url: string | null; product_code: string | null; reference: string | null; merchant_reference: string | null; sku: string | null; origin: string | null
   internal_notes: string | null; description: string | null; buy_price: number | null; buy_price_currency: string | null; sell_price: number | null; currency: string; is_active: boolean
   can_be_sold: boolean | null; can_be_purchased: boolean | null; product_type: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; packaging_status: string | null; to_complete: boolean | null; missing_info: string | null
-  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; unit: (Ref & { kind?: string | null }) | null
+  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; subcategory: Ref | null; grade: string | null; merged_into: string | null; merged_at: string | null; unit: (Ref & { kind?: string | null }) | null
 }
+interface Former { id: string; product_code: string | null; name: string; merged_at?: string | null }
 interface Doc { id: string; type: string; name: string; url: string; file_size: number | null; created_at: string }
 export interface ProductProps {
-  product: ProductSheet; availability: AvailabilityDetail; registry: RegistryRow[]; warehouses: { id: string; name: string; kind: string; is_active: boolean }[]; categories: Ref[]; packagings: Packaging[]; documents: Doc[]
-  locale: string; currency: string; canValidatePackaging: boolean; neverUsed: boolean; blockers: string[]; last: LastPurchase | null; valuation: Valuation | null; initialTab: string; initialDepot: string
+  product: ProductSheet; availability: AvailabilityDetail; registry: RegistryRow[]; warehouses: { id: string; name: string; kind: string; is_active: boolean }[]; lists: CatalogLists; packagings: Packaging[]; documents: Doc[]
+  locale: string; currency: string; keptBy: Former | null; former: Former[]; canValidatePackaging: boolean; neverUsed: boolean; blockers: string[]; last: LastPurchase | null; valuation: Valuation | null; initialTab: string; initialDepot: string
 }
 type Tab = "general" | "prix" | "stock" | "fiche" | "documents"
 const DOC_TYPES = [{ value: "technical_sheet", label: "Fiche technique" }, { value: "safety_data_sheet", label: "Fiche de données de sécurité" }, { value: "other", label: "Autre document" }]
@@ -45,17 +49,17 @@ const Missing = ({ f }: { f?: boolean }) => <span className="text-gray-400">{f ?
 
 const toForm = (p: ProductSheet) => ({
   name: p.name, reference: p.reference ?? "", merchant_reference: p.merchant_reference ?? "", sku: p.sku ?? "", origin: p.origin ?? "", internal_notes: p.internal_notes ?? "", description: p.description ?? "",
-  category_id: p.category?.id ?? "", unit_id: p.unit?.id ?? "", product_type: p.product_type ?? "storable", brand: p.brand ?? "",
+  cl: { product_type: p.product_type ?? "storable", category_id: p.category?.id ?? "", subcategory_id: p.subcategory?.id ?? "", grade: p.grade ?? "" } as Classement, unit_id: p.unit?.id ?? "", brand: p.brand ?? "",
   can_be_sold: p.can_be_sold ?? true, can_be_purchased: p.can_be_purchased ?? true, sell_price: String(p.sell_price ?? ""), currency: p.currency, buy_price: String(p.buy_price ?? ""), buy_price_currency: p.buy_price_currency ?? p.currency,
   tva_vente: String(p.tva_vente ?? ""), tva_achat: String(p.tva_achat ?? ""), barcode: p.barcode ?? "",
 })
 
 export default function ProductDetailClient(props: ProductProps) {
-  const { availability, registry, warehouses, categories, packagings, locale, currency, canValidatePackaging, last, valuation, initialDepot } = props
+  const { availability, registry, warehouses, lists, packagings, locale, currency, canValidatePackaging, last, valuation, initialDepot } = props
   const router = useRouter()
   // Display only (D2): every action is checked again by the API
   const { can } = usePerms()
-  const manage = can("produits.gerer"), seeBuy = can("produits.prix_achat"), canDelete = can("suppression")
+  const manage = can("produits.gerer") && !props.product.merged_into, canMerge = can("catalogue.fusion") && !props.product.merged_into, seeBuy = can("produits.prix_achat"), canDelete = can("suppression") && !props.product.merged_into
   const [product, setProduct] = useState(props.product)
   const [documents, setDocuments] = useState(props.documents)
   const [form, setForm] = useState(() => toForm(props.product))
@@ -88,16 +92,19 @@ export default function ProductDetailClient(props: ProductProps) {
   }
   async function save() {
     const n = (v: string) => (v === "" ? null : Number(v))
+    // classification sent only when a person changed it: an older sheet stays editable as it is
+    const before = toForm(product).cl, moved = (Object.keys(before) as (keyof Classement)[]).some(k => before[k] !== form.cl[k]), missing = moved ? classementError(lists.categories, form.cl) : null
+    if (missing) { setDone(null); return setError(missing) }
     const json = await patch({
-      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description || null, category_id: form.category_id || null,
-      product_type: form.product_type, brand: form.brand.trim() || null, can_be_sold: form.can_be_sold, can_be_purchased: form.can_be_purchased, sell_price: n(form.sell_price), currency: form.currency, barcode: form.barcode || null,
+      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description || null,
+      ...(moved ? { ...form.cl, category_id: form.cl.category_id || null, subcategory_id: form.cl.subcategory_id || null, grade: form.cl.grade || null } : {}), brand: form.brand.trim() || null, can_be_sold: form.can_be_sold, can_be_purchased: form.can_be_purchased, sell_price: n(form.sell_price), currency: form.currency, barcode: form.barcode || null,
       tva_vente: n(form.tva_vente), tva_achat: n(form.tva_achat),
       // packaging sent only when a person chose another one (an older sheet stays editable, nothing is converted)
-      ...(isGoods(form.product_type) && form.unit_id !== (product.unit?.id ?? "") ? { unit_id: form.unit_id || null } : {}),
+      ...(isGoods(form.cl.product_type) && form.unit_id !== (product.unit?.id ?? "") ? { unit_id: form.unit_id || null } : {}),
       // hidden fields are never sent back: they would erase the stored values
       ...(seeBuy ? { buy_price: n(form.buy_price), buy_price_currency: form.buy_price_currency, sku: form.sku || null, origin: form.origin || null, internal_notes: form.internal_notes || null } : {}),
     }, "Fiche enregistrée.")
-    if (json) { setProduct(p => ({ ...p, ...json })); setForm(toForm({ ...product, ...json })); setEditing(false); router.refresh() }
+    if (json) { json.subcategory = lists.categories.find(c => c.id === json.subcategory_id) ?? (json.subcategory_id === product.subcategory?.id ? product.subcategory : null); setProduct(p => ({ ...p, ...json })); setForm(toForm({ ...product, ...json })); setEditing(false); router.refresh() }
   }
   async function saveMissing(body: MissingPatch) {
     const json = await patch({ ...body }, "Fiche enregistrée.")
@@ -153,10 +160,11 @@ export default function ProductDetailClient(props: ProductProps) {
     setAsk(null)
     if (json) { setProduct(p => ({ ...p, is_active: json.is_active })); router.refresh() }
   }
-  const state = packagingState(product.product_type, product.unit?.kind, product.packaging, product.unit?.name)
+  const rule = gradeRule(lists.categories, product.category?.id ?? "", product.subcategory?.id ?? "")
+  const state = product.merged_into ? "sans" as const : packagingState(product.product_type, product.unit?.kind, product.packaging, product.unit?.name)
   const oldUnit = !product.unit?.kind && product.unit && product.unit.name !== packaging ? product.unit.name : null
 
-  const text = (k: "reference" | "merchant_reference" | "brand" | "barcode" | "sku" | "origin", feminine = false, placeholder = "") =>
+  const text = (k: "reference" | "merchant_reference" | "barcode" | "sku" | "origin", feminine = false, placeholder = "") =>
     editing ? <input className={input} value={form[k]} placeholder={placeholder} onChange={e => f(k, e.target.value)} /> : product[k] || <Missing f={feminine} />
   const money = (k: "sell_price" | "buy_price", c: "currency" | "buy_price_currency") => <span className="flex gap-2"><input type="number" min="0" step="any" className={input} value={form[k]} onChange={e => f(k, e.target.value)} /><select aria-label="Devise" className={`${input} !w-24`} value={form[c]} onChange={e => f(c, e.target.value)}>{["GNF", "USD", "EUR"].map(x => <option key={x}>{x}</option>)}</select></span>
   const link = "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
@@ -172,7 +180,7 @@ export default function ProductDetailClient(props: ProductProps) {
         </div>
         <div className="flex-1 min-w-[260px]">
           {editing ? <input aria-label="Désignation" className={`${input} text-lg font-bold`} value={form.name} onChange={e => f("name", e.target.value)} /> : <h1 className="text-2xl font-bold text-gray-900">{product.name}</h1>}
-          <p className="text-sm text-gray-600 mt-0.5">{[product.product_code, product.brand, packaging, (TYPE_LABEL[product.product_type ?? "storable"] ?? "").replace(/ \(.*/, ""), product.is_active ? null : "Fiche inactive"].filter(Boolean).join(" · ")}</p>
+          <p className="text-sm text-gray-600 mt-0.5">{[product.product_code, product.brand, packaging, product.grade, TYPE_LABEL[product.product_type ?? "storable"], product.merged_into ? "Fiche fusionnée" : product.is_active ? null : "Fiche inactive"].filter(Boolean).join(" · ")}</p>
           {manage && <><button type="button" className="text-xs text-blue-700 hover:underline mt-1" disabled={busy} onClick={() => imageRef.current?.click()}>{product.image_url ? "Changer la photo" : "Ajouter une photo"}</button>
             <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={e => { if (e.target.files?.[0]) addImage(e.target.files[0]) }} /></>}
         </div>
@@ -185,6 +193,9 @@ export default function ProductDetailClient(props: ProductProps) {
       </div>
       {error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">{error}</p>}
       {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">{done}</p>}
+
+      {props.keptBy && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5" data-testid="merged-banner">Fiche en double, fusionnée{product.merged_at && <> le {dateFr(product.merged_at)}</>} dans <Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/stock/produits/${props.keptBy.id}`}>{[props.keptBy.product_code, props.keptBy.name].filter(Boolean).join(" - ")}</Link>. Son stock et ses réservations sont sur cette fiche. Ses documents et ses anciens mouvements restent consultables ici.</p>}
+      {props.former.length > 0 && <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5" data-testid="former-sheets">Regroupe {props.former.length > 1 ? "les anciennes fiches" : "l'ancienne fiche"} {props.former.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/stock/produits/${x.id}?onglet=fiche`}>{x.product_code ?? x.name}</Link></span>)}, avec {props.former.length > 1 ? "leurs mouvements" : "ses mouvements"} d&apos;avant la fusion.</p>}
 
       {goods && <AvailabilityCards values={availability.totals} onOpen={() => open("stock")}
         extra={valuation ? { label: "Valeur du stock", value: valuation.cump == null ? "Non valorisé" : `${Math.round(valuation.cump * valuation.valued).toLocaleString("fr")} ${currency}`, hint: "Au coût moyen (CUMP)" } : undefined} />}
@@ -199,14 +210,17 @@ export default function ProductDetailClient(props: ProductProps) {
         <div className="grid lg:grid-cols-3 gap-4 items-start">
           <section className="lg:col-span-2 bg-white rounded-xl border border-gray-200 px-5 py-4 grid sm:grid-cols-2 gap-x-8 gap-y-4">
             <Field label="Code interne" hint="Attribué automatiquement, unique">{product.product_code ?? <Missing />}</Field>
-            <Field label="Type">{editing ? <select className={input} value={form.product_type} onChange={e => f("product_type", e.target.value)}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> : TYPE_LABEL[product.product_type ?? "storable"]}</Field>
-            <Field label="Marque">{text("brand", true)}</Field>
-            {isGoods(editing ? form.product_type : product.product_type) && <Field label="Conditionnement" hint={editing ? "Une fiche = un conditionnement. Aucune quantité n'est convertie" : "Stock, achats et ventes se comptent en nombre de conditionnements"}>
+            <Field label="Marque">{editing ? <SearchSelect label="Marque" testId="edit-brand" className={input} value={form.brand} options={lists.brands} onChange={v => f("brand", v)} placeholder="Rechercher une marque…" empty="Marque absente de la liste : un Admin peut l'ajouter dans les paramètres." /> : product.brand || <Missing f />}</Field>
+            {editing ? <div className="sm:col-span-2 grid sm:grid-cols-2 gap-x-8 gap-y-4"><ClassementFields lists={lists} value={form.cl} onChange={c => { f("cl", c); setError(null) }} className={`${input} mt-1 font-normal text-gray-900`} labelClass="block text-xs font-semibold text-gray-600" keep={[product.category, product.subcategory]} /></div> : <>
+              <Field label="Type d'article">{TYPE_LABEL[product.product_type ?? "storable"]}</Field>
+              <Field label="Catégorie">{product.category?.name ?? <Missing f />}</Field>
+              {(product.subcategory || lists.categories.some(c => c.parent_id === product.category?.id)) && <Field label="Sous-catégorie">{product.subcategory?.name ?? <Missing f />}</Field>}
+              {(product.grade || rule) && <Field label={rule ? GRADE[rule.list].label : "Grade"}>{product.grade ?? <Missing />}</Field>}</>}
+            {isGoods(editing ? form.cl.product_type : product.product_type) && <Field label="Conditionnement" hint={editing ? "Une fiche = un conditionnement. Aucune quantité n'est convertie" : "Stock, achats et ventes se comptent en nombre de conditionnements"}>
               {editing ? <select className={input} data-testid="packaging-select" value={form.unit_id} onChange={e => f("unit_id", e.target.value)}>
                 {!product.unit?.kind && <option value={product.unit?.id ?? ""}>{state === "a_confirmer" ? `Ancienne valeur « ${packaging ?? product.unit?.name} », à confirmer` : "À renseigner"}</option>}{product.unit?.kind && !packagings.some(p => p.id === product.unit!.id) && <option value={product.unit.id}>{product.unit.name} (désactivé)</option>}{packagings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
                 : <>{packaging ?? (state === "a_confirmer" ? product.unit?.name : <Missing />)}{state === "a_confirmer" && <span className="block text-xs text-amber-700" data-testid="packaging-check">Ancienne valeur à confirmer{oldUnit && packaging && <>, ancienne unité « {oldUnit} »</>}. {manage && "Modifiez la fiche et choisissez le conditionnement exact."}</span>}{product.packaging_status === "a_valider" && <span className="block text-xs text-amber-700">À valider par un Manager avant utilisation{canValidatePackaging && <button type="button" data-testid="validate-packaging" className="ml-2 text-blue-700 hover:underline" onClick={async () => { if (await patch({ validate_packaging: true }, "Conditionnement validé.")) setProduct(p => ({ ...p, packaging_status: "valide" })) }}>Valider</button>}</span>}</>}</Field>}
-            <Field label="Catégorie">{editing ? <select className={input} value={form.category_id} onChange={e => f("category_id", e.target.value)}><option value="">Aucune</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : product.category?.name ?? <Missing f />}</Field>
-            <Field label="Référence commerciale" hint="Imprimée sur les devis et factures">{text("reference", true)}</Field>
+            <Field label="Référence commerciale" hint="Facultative : seulement si une référence existe. Imprimée sur les devis et factures">{text("reference", true)}</Field>
             <Field label="Référence du fabricant" hint="Visible des clients">{text("merchant_reference", true)}</Field>
             <Field label="Code-barres">{text("barcode")}</Field>
             <Field label="Proposé dans les achats" hint="Si non, la fiche n'apparaît plus dans les commandes fournisseurs">{editing ? <label className="inline-flex gap-2"><input type="checkbox" checked={form.can_be_purchased} onChange={e => f("can_be_purchased", e.target.checked)} /> Oui</label> : product.can_be_purchased === false ? "Non" : "Oui"}</Field>
@@ -229,6 +243,7 @@ export default function ProductDetailClient(props: ProductProps) {
                 : props.blockers.length > 0 ? <div className="text-gray-600"><p>Désactivation impossible pour le moment :</p><ul className="list-disc pl-5">{props.blockers.map(b => <li key={b}>{b}</li>)}</ul></div>
                 : <p className="text-gray-600">Sans stock ni opération en cours : elle peut être désactivée.</p>}
               {manage && (product.is_active ? <Button size="sm" variant="secondary" disabled={busy || props.blockers.length > 0} onClick={() => setAsk("off")}>Désactiver la fiche</Button> : <Button size="sm" variant="secondary" disabled={busy} onClick={() => setAsk("on")}>Réactiver la fiche</Button>)}
+              {canMerge && <p><Link className="text-blue-700 hover:underline inline-flex items-center gap-1" href={`/${locale}/stock/produits/fusion?garder=${product.id}`}><Merge className="w-3.5 h-3.5" /> Fusionner un doublon dans cette fiche</Link></p>}
               {canDelete && (props.neverUsed ? <button type="button" className="text-xs text-red-600 hover:underline flex items-center gap-1" onClick={() => setConfirmDelete(true)}><Trash2 className="w-3.5 h-3.5" /> Supprimer la fiche, jamais utilisée</button> : <p className="text-xs text-gray-500">Cette fiche a déjà été utilisée : elle ne peut pas être supprimée.</p>)}
             </section>}
           </div>

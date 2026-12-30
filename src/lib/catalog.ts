@@ -80,11 +80,11 @@ export async function invalidSalesLines(db: Db, lines: SalesLineInput[]): Promis
   }
   if (!sales.length) return null
   const ids = [...new Set(sales.map(x => x.l.product_id as string))]
-  const { data } = await db.from("products").select("id, name, is_active, product_type, packaging_status").in("id", ids)
-  const found = new Map<string, { name: string; is_active: boolean; product_type: string | null; packaging_status?: string | null }>((data ?? []).map((p: { id: string; name: string; is_active: boolean; product_type: string | null; packaging_status?: string | null }) => [p.id, p]))
+  const { data } = await db.from("products").select("id, name, is_active, merged_into, product_type, packaging_status").in("id", ids)
+  const found = new Map<string, { name: string; is_active: boolean; merged_into: string | null; product_type: string | null; packaging_status?: string | null }>((data ?? []).map((p: { id: string; name: string; is_active: boolean; merged_into: string | null; product_type: string | null; packaging_status?: string | null }) => [p.id, p]))
   const unknown = ids.filter(id => !found.has(id))
   if (unknown.length) return "Produit introuvable dans le catalogue."
-  const inactive = ids.map(id => found.get(id)!).filter(p => !p.is_active)
+  const inactive = ids.map(id => found.get(id)!).filter(p => !p.is_active && !p.merged_into)   // a merged sheet: the database moves the new line to the kept one
   if (inactive.length) return `Produit désactivé, il ne peut plus être vendu : ${inactive.map(p => p.name).join(", ")}.`
   // M5: a sheet whose packaging « Autre » is not validated yet cannot be used
   const pending = ids.map(id => found.get(id)!).filter(p => p.packaging_status === "a_valider")

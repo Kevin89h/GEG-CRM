@@ -2,7 +2,7 @@
 // régime fiscal, confidentialité, catégories.
 import fs from 'node:fs'
 import { openSnapshot } from './q.mjs'
-import { MIGRATIONS, seed, expectRefus, expectOk, report, results, val, one, stockAt, U } from './lib.mjs'
+import { MIGRATIONS, seed, categorieDefaut, expectRefus, expectOk, report, results, val, one, stockAt, U } from './lib.mjs'
 
 const NEW = MIGRATIONS.find(f => f.includes('20261229120000'))
 const db = await openSnapshot(MIGRATIONS.filter(f => f < NEW))
@@ -17,6 +17,7 @@ const before = {}
 for (const s of Object.keys(cat)) before[s] = Number(await val(db, `select count(*) from ${s}.products`))
 for (const f of MIGRATIONS.filter(f => f >= NEW)) await db.exec(fs.readFileSync(f, 'utf8'))
 await db.exec('begin')
+await categorieDefaut(db)
 await db.query(`update public.companies set currency = 'GNF' where schema_name in ('geg_guinee', 'geg_singapore')`)
 const near = (a, b) => Math.abs(Number(a) - b) < 0.01
 const J = JSON.stringify

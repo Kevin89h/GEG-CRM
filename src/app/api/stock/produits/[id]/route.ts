@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const ALLOWED_FIELDS = [
-      "name", "reference", "merchant_reference", "description", "category_id", "unit_id",
+      "name", "reference", "merchant_reference", "description", "category_id", "subcategory_id", "grade", "unit_id",
       "product_type", "can_be_sold", "can_be_purchased",
       "sell_price", "currency", "buy_price", "buy_price_currency",
       "tva_vente", "tva_achat", "barcode", "sku", "origin", "internal_notes", "is_active",
@@ -50,12 +50,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (IDENTITY.some(k => k in update)) {
       const next = { ...current, ...update } as { name: string; brand: string | null; product_type: string; packaging: string | null; packaging_other: string | null; unit_id: string | null; reference: string | null }
       if (!(PRODUCT_TYPES as readonly string[]).includes(next.product_type ?? "storable")) {
-        return NextResponse.json({ error: "Type de fiche invalide (marchandise, consommable, prestation ou remise)" }, { status: 400 })
+        return NextResponse.json({ error: "Type d'article invalide (marchandise, consommable, service ou remise)" }, { status: 400 })
       }
       // a sheet that still holds stock cannot become a service or a discount (its stock would disappear from view)
       if ("product_type" in update && ["service", "discount"].includes(String(update.product_type)) && !["service", "discount"].includes(current.product_type ?? "")) {
         const { data: held } = await db.from("stock_levels").select("quantity").eq("product_id", id).neq("quantity", 0).limit(1)
-        if ((held ?? []).length) return NextResponse.json({ error: "Cette fiche a encore du stock : elle ne peut pas devenir une prestation ni une remise" }, { status: 409 })
+        if ((held ?? []).length) return NextResponse.json({ error: "Cette fiche a encore du stock : elle ne peut pas devenir un service ni une remise" }, { status: 409 })
       }
       const goods = PHYSICAL_TYPES.includes(next.product_type ?? "storable")
       // an OLDER sheet stays editable without choosing a packaging; a new value always comes from the referential (checked by the database)
@@ -80,6 +80,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .select("*, category:product_categories(id, name, color), unit:units!products_unit_id_fkey(id, name, kind)")
       .single()
 
+    if (error?.message.includes("products_reference_key")) return NextResponse.json({ error: "Cette référence commerciale est déjà utilisée par une autre fiche." }, { status: 409 })
     if (error) return NextResponse.json(dbErrorBody(error), { status: error.hint === "GEG_REFUS" ? 409 : 400 })
     return NextResponse.json(seeBuy ? data : { ...data, buy_price: null, sku: null, internal_notes: null })
   } catch (err) {

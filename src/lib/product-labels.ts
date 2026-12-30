@@ -1,6 +1,6 @@
 // Words shown for the type and the packaging of a sheet
 export const TYPE_LABEL: Record<string, string> = {
-  storable: "Marchandise (suivie en stock)", consumable: "Consommable (suivi en stock)", service: "Prestation (sans stock)", discount: "Remise (sans stock)",
+  storable: "Marchandise", consumable: "Consommable", service: "Service", discount: "Remise",
 }
 export const isGoods = (type: string | null | undefined) => !["service", "discount"].includes(type ?? "storable")
 

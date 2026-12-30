@@ -11,7 +11,10 @@ type Db = any
 export interface RegistryRow {
   id: string; at: string
   reference: string | null; docType: string; docHref: string | null
-  type: string; sens: "Entrée" | "Sortie" | "Sens inconnu"
+  type: string
+  /** Adjustments only: physical count, one-off adjustment, or an older record without origin */
+  origin: string | null
+  sens: "Entrée" | "Sortie" | "Sens inconnu"
   productId: string; code: string | null; product: string; packaging: string | null
   depotId: string; depot: string; depotKind: string
   entree: number | null; sortie: number | null; inconnu: number | null
@@ -26,20 +29,23 @@ export interface RegistryRow {
 type Move = {
   id: string; type: string; product_id: string; from_warehouse_id: string | null; to_warehouse_id: string | null; quantity: number
   reference: string | null; notes: string | null; user_id: string | null; created_at: string; doc_type: string | null; doc_id: string | null
-  reason: string | null; direction: string | null; unit_cost: number | null
+  reason: string | null; direction: string | null; unit_cost: number | null; source_product_id: string | null
 }
-const COLS = "id, type, product_id, from_warehouse_id, to_warehouse_id, quantity, reference, notes, user_id, created_at, doc_type, doc_id, reason, direction, unit_cost"
+const COLS = "id, type, product_id, from_warehouse_id, to_warehouse_id, quantity, reference, notes, user_id, created_at, doc_type, doc_id, reason, direction, unit_cost, source_product_id"
 
+/** One single type for every adjustment (GEG 30/12/2026); the origin tells a count from a one-off adjustment */
+const ADJUSTMENT = "Ajustement de stock"
 const DOC: Record<string, { doc: string; type: string }> = {
   reception: { doc: "Bon de réception", type: "Réception achat" },
   delivery_note: { doc: "Bon de livraison", type: "Livraison client" },
-  inventory: { doc: "PV d'inventaire", type: "Ajustement d'inventaire" },
+  inventory: { doc: "PV d'inventaire", type: ADJUSTMENT },
   transfer_out: { doc: "Bon de transfert", type: "Transfert, départ" },
   transfer_in: { doc: "Bon de transfert", type: "Transfert, arrivée" },
   internal_consumption: { doc: "Bon de sortie interne", type: "Consommation interne" },
   customer_return: { doc: "Bon de retour client", type: "Retour client" },
   supplier_return: { doc: "Bon de retour fournisseur", type: "Retour fournisseur" },
   exceptional: { doc: "Bon de mouvement exceptionnel", type: "Mouvement exceptionnel" },
+  fusion: { doc: "Fusion de fiches", type: "Fusion de fiches" },
   scrap: { doc: "PV de rebut", type: "Mise au rebut" },
 }
 const LOSS: Record<string, string> = { damaged: "Casse", lost: "Perte", destroyed: "Mise au rebut" }
@@ -79,7 +85,7 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
   type Po = { id: string; number: string; supplier_name: string | null }
   const BLC = "id, number, invoice_id, order_id, account_id", POC = "id, number, supplier_name"
   const [products, recs, bls, blsByNumber, posByNumber, custRet, suppRet, cons] = await Promise.all([
-    fetchByIds<{ id: string; name: string; product_code: string | null; packaging: string | null; packaging_other: string | null }>(moves.map(m => m.product_id), p => db.from("products").select("id, name, product_code, packaging, packaging_other").in("id", p).order("id")),
+    fetchByIds<{ id: string; name: string; product_code: string | null; packaging: string | null; packaging_other: string | null }>([...moves.map(m => m.product_id), ...moves.map(m => m.source_product_id)], p => db.from("products").select("id, name, product_code, packaging, packaging_other").in("id", p).order("id")),
     fetchByIds<{ id: string; order_id: string }>(ids("reception"), p => db.from("purchase_receptions").select("id, order_id").in("id", p).order("id")),
     fetchByIds<Bl>([...ids("delivery_note"), ...moves.map(blIdIn)], p => db.from("delivery_notes").select(BLC).in("id", p).order("id")),
     fetchByIds<Bl>(blNumbers, p => db.from("delivery_notes").select(BLC).in("number", p).order("id")),
@@ -117,7 +123,7 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
     switch (m.doc_type) {
       case "reception": { const o = O.get(R.get(m.doc_id ?? "")?.order_id ?? ""); fromPo(o); if (o) href = `${L}/achats/${o.id}?onglet=receptions`; break }
       case "delivery_note": fromBl(B.get(m.doc_id ?? "")); break
-      case "inventory": if (m.reason === "ajustement") d = { doc: "PV d'ajustement", type: "Ajustement de stock" }; href = m.doc_id && m.reference ? `${L}/stock/inventaire?session=${m.doc_id}` : null; break
+      case "inventory": if (m.reason === "ajustement") d = { doc: "PV d'ajustement", type: ADJUSTMENT }; href = m.doc_id && m.reference ? `${L}/stock/inventaire?session=${m.doc_id}` : null; break
       case "transfer_out": case "transfer_in": href = `${L}/stock/operations?onglet=transferts&piece=${m.doc_id}`; break
       case "internal_consumption": href = `${L}/stock/operations?onglet=consommations&piece=${m.doc_id}`; tiers = C.get(m.doc_id ?? "")?.beneficiary ?? null; break
       case "exceptional": href = `${L}/stock/operations?onglet=exceptionnels&piece=${m.doc_id}`; break
@@ -130,7 +136,7 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
         else if (m.type === "out" && (bl || blIn(m))) { d = DOC.delivery_note; if (bl) fromBl(bl); else ref = blIn(m) }
       }
     }
-    const type = d?.type ?? (LOSS[m.type] ?? (m.type === "transfer" ? "Transfert" : m.type === "adjustment" ? "Ancien ajustement" : m.type === "in" ? "Entrée manuelle" : "Sortie manuelle"))
+    const type = d?.type ?? (LOSS[m.type] ?? (m.type === "transfer" ? "Transfert" : m.type === "adjustment" ? ADJUSTMENT : m.type === "in" ? "Entrée manuelle" : "Sortie manuelle"))
     const docType = d ? (ref ? d.doc : `${d.doc} (numéro non enregistré)`) : "Mouvement sans document"
     const q = Number(m.quantity), unknown = m.type === "adjustment" && !m.direction
     // one row per depot: an old transfer without a transfer note moves two depots in a single record
@@ -144,13 +150,14 @@ export async function loadRegistry(db: Db, opt: { locale: string; productId?: st
       const cost = m.unit_cost == null ? null : Number(m.unit_cost)
       rows.push({
         id: `${m.id}${sides.length > 1 ? (s.sign > 0 ? "+" : "-") : ""}`, at: m.created_at, reference: ref, docType, docHref: href,
-        type: sides.length > 1 ? (s.sign > 0 ? "Transfert, arrivée" : "Transfert, départ") : s.sign === 0 ? `${type}, sens inconnu` : type,
+        type: sides.length > 1 ? (s.sign > 0 ? "Transfert, arrivée" : "Transfert, départ") : type,
+        origin: type !== ADJUSTMENT ? null : m.doc_type !== "inventory" ? "Non enregistrée (ancien)" : m.reason === "ajustement" ? "Ajustement ponctuel" : "Inventaire",
         sens: s.sign > 0 ? "Entrée" : s.sign < 0 ? "Sortie" : "Sens inconnu",
         productId: m.product_id, code: p?.product_code ?? null, product: p?.name ?? "-", packaging: (p?.packaging === "Autre" ? p.packaging_other : p?.packaging) ?? null,
         depotId: s.wid, depot: w?.name ?? "-", depotKind: w?.kind ?? "physical",
         entree: s.sign > 0 ? q : null, sortie: s.sign < 0 ? q : null, inconnu: s.sign === 0 ? q : null, solde: balance.get(key)!,
         linked, linkedHref, tiers, user: who.get(m.user_id ?? "") ?? "-",
-        detail: [cleanMoveNote(m.notes), m.reason && m.reason !== m.notes ? m.reason : null].filter(Boolean).join(" - ") || null,
+        detail: [cleanMoveNote(m.notes), m.reason && m.reason !== m.notes && m.reason !== "ajustement" ? m.reason : null, m.source_product_id && m.doc_type !== "fusion" ? `pièce établie sur l'ancienne fiche ${P.get(m.source_product_id)?.product_code ?? ""}`.trim() : null].filter(Boolean).join(" - ") || null,
         ...(opt.seeValue ? { unitCost: cost, amount: cost == null || s.sign === 0 ? null : s.sign * q * cost } : {}),
       })
     }

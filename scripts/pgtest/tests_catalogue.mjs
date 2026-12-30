@@ -49,8 +49,9 @@ await db.exec('begin')
 for (const s of SCHEMAS) {
   const add = (k, c, m) => [`insert into ${s}.units (name, type, kind, capacity, measure) values ('texte libre', 'unit', $1, $2, $3) returning name`, [k, c, m]]
   const label = async (k, c, m) => val(db, ...add(k, c, m))
-  report(`${s} : liste de départ sans doublon`, Number(await val(db, `select count(*) from ${s}.units where kind is not null`)) === 14)
-  for (const [k, c, m, want] of [['carton', 12, 'pcs', 'Carton 12 pcs'], ['seau', 20, 'L', 'Seau 20 L'], ['sac', '25.50', 'kg', 'Sac 25,5 kg'], ['cartouche', 400, 'g', 'Cartouche 400 g'], ['fut', 1, 't', 'Fût 1 t'], ['vrac', 99, 'L', 'Vrac L'], ['vrac', null, 'kg', 'Vrac kg'], ['ibc', 1200, 'L', 'IBC 1200 L']]) {
+  await db.query(`insert into ${s}.catalog_values (list, name, capacity, measure) values ('contenance', '', 25.5, 'kg'), ('contenance', '', 300, 'g'), ('contenance', '', 1, 't'), ('contenance', '', 1200, 'L')`)
+  report(`${s} : liste de départ sans doublon`, Number(await val(db, `select count(*) from ${s}.units where kind is not null`)) === 22)
+  for (const [k, c, m, want] of [['carton', 12, 'pcs', 'Carton 12 unités'], ['seau', 20, 'L', 'Seau 20 L'], ['sac', '25.50', 'kg', 'Sac 25,5 kg'], ['cartouche', 300, 'g', 'Cartouche 300 g'], ['fut', 1, 't', 'Fût 1 t'], ['vrac', 99, 'g', 'Vrac g'], ['ibc', 1200, 'L', 'IBC 1200 L']]) {
     const got = await label(k, c, m); report(`${s} : libellé automatique « ${want} », texte saisi ignoré`, got === want, got)
   }
   await expectRefus(db, `${s} : doublon exact refusé (Bidon 20 L)`, ...add('bidon', 20, 'L'), 'Doublon refusé.*Bidon 20 L')

@@ -1,3 +1,4 @@
+import { activeSheets } from "@/lib/product-alias"
 import { NextRequest, NextResponse } from "next/server"
 import { depotLabel } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
@@ -22,12 +23,13 @@ export async function GET(req: NextRequest) {
     const first = await db.from("products").select("id, name, product_type, product_code, brand, packaging, packaging_other, unit:units(name)").in("id", ids)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const products: any[] | null = first.error ? (await db.from("products").select("id, name, product_type, brand, packaging, packaging_other, unit:units(name)").in("id", ids)).data : first.data
+    const active = await activeSheets(db, ids), held = ids.map(active)   // merged sheet: stock and reservations of the kept one
     const quoteId = uuid("devis"), invoiceId = uuid("facture")
     const [{ data: levels }, { data: warehouses }, { data: dispo }, { data: engaged }, { data: inv }] = await Promise.all([
-      db.from("stock_levels").select("product_id, warehouse_id, quantity").in("product_id", ids),
+      db.from("stock_levels").select("product_id, warehouse_id, quantity").in("product_id", held),
       db.from("warehouses").select("id, name").eq("is_active", true).eq("kind", "physical").order("name"),
-      db.from("stock_disponibilite").select("product_id, physique, en_transit, achats_a_recevoir").in("product_id", ids),
-      db.from("stock_engagements").select("product_id, source, document_id, quantite").in("product_id", ids),
+      db.from("stock_disponibilite").select("product_id, physique, en_transit, achats_a_recevoir").in("product_id", held),
+      db.from("stock_engagements").select("product_id, source, document_id, quantite").in("product_id", held),
       invoiceId ? db.from("invoices").select("order_id").eq("id", invoiceId).maybeSingle() : Promise.resolve({ data: null }),
     ])
     const own = new Set([quoteId && `devis:${quoteId}`, invoiceId && `facture:${invoiceId}`, inv?.order_id && `devis:${inv.order_id}`])
@@ -36,11 +38,11 @@ export async function GET(req: NextRequest) {
     for (const p of (products ?? []) as any[]) {
       const ws = ((warehouses ?? []) as { id: string; name: string }[]).map(w => ({
         id: w.id, name: depotLabel(w.name),
-        quantity: Number((levels ?? []).find(l => l.product_id === p.id && l.warehouse_id === w.id)?.quantity ?? 0),
+        quantity: Number((levels ?? []).find(l => l.product_id === active(p.id) && l.warehouse_id === w.id)?.quantity ?? 0),
       }))
       const unit = Array.isArray(p.unit) ? p.unit[0] : p.unit
-      const d = (dispo ?? []).find(x => x.product_id === p.id)
-      const autres = (engaged ?? []).filter(e => e.product_id === p.id && !own.has(`${e.source}:${e.document_id}`)).reduce((s, e) => s + Number(e.quantite), 0)
+      const d = (dispo ?? []).find(x => x.product_id === active(p.id))
+      const autres = (engaged ?? []).filter(e => e.product_id === active(p.id) && !own.has(`${e.source}:${e.document_id}`)).reduce((s, e) => s + Number(e.quantite), 0)
       const attendu = Number(d?.en_transit ?? 0) + Number(d?.achats_a_recevoir ?? 0)
       out[p.id] = {
         autres, attendu, immediat: Number(d?.physique ?? 0) - autres, commercial: Number(d?.physique ?? 0) + attendu - autres,

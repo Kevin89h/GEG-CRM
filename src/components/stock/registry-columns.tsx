@@ -18,6 +18,7 @@ export function registryColumns(opt: { locale: string; currency: string; seeValu
     ...(card ? [] : [{ key: "product", label: "Produit", value: (r: RegistryRow) => [r.code, r.product].filter(Boolean).join(" - "),
       render: (r: RegistryRow) => <span><Link className={link} href={`/${opt.locale}/stock/produits/${r.productId}?onglet=fiche`}>{r.code ?? "Sans code"}</Link><span className="block text-xs text-gray-600">{r.product}</span></span> }]),
     { key: "type", label: "Type", type: "list", value: r => r.type },
+    { key: "origin", label: "Origine", type: "list", hint: "Pour un ajustement de stock : inventaire physique ou ajustement ponctuel", value: r => r.origin, render: r => r.origin ?? <span className="text-gray-300">-</span> },
     { key: "depot", label: "Dépôt", type: "list", value: r => r.depot },
     { key: "entree", label: "Entrée", type: "number", total: true, value: r => r.entree, render: r => r.entree == null ? <span className="text-gray-300">-</span> : <span className="text-emerald-700 font-medium">{n(r.entree)}</span> },
     { key: "sortie", label: "Sortie", type: "number", total: true, value: r => r.sortie, render: r => r.sortie == null ? r.inconnu != null ? <span className="text-amber-700" title="Ancien ajustement dont le sens n'a pas été enregistré : compté ni en entrée ni en sortie">{n(r.inconnu)} (sens inconnu)</span> : <span className="text-gray-300">-</span> : <span className="text-red-700 font-medium">{n(r.sortie)}</span> },

@@ -6,6 +6,7 @@
 import { fetchAll, joinOne } from "@/lib/fetch-all"
 import { capacityIn, normalize } from "@/lib/similar-items"
 import { sortPackagings, type Packaging } from "@/lib/packaging"
+import { sortValues, type CatalogLists, type CatalogValue, type Category } from "@/lib/catalog-refs"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = { from: (t: string) => any }
@@ -14,10 +15,21 @@ export const PRODUCT_TYPES = ["storable", "consumable", "service", "discount"] a
 export const PHYSICAL_TYPES = ["storable", "consumable"]
 export const MANAGER_ROLES = ["manager", "admin", "super_admin"]
 
-export const loadCategories = (db: Db) => fetchAll<{ id: string; name: string }>(() => db.from("product_categories").select("id, name").is("merged_into", null).eq("is_active", true).order("name").order("id"))
+export const PACKAGING_COLS = "id, name, kind, capacity, measure, unit_count, is_active"
+export const VALUE_COLS = "id, list, name, cle, label, capacity, measure, family, factor, is_active"
+export const CATEGORY_COLS = "id, name, parent_id, product_types, grade_list, grade_required, sub_required, is_active"
+/** Categories and sub-categories: the active ones, or all of them for the settings */
+export const loadCategories = (db: Db, all = false) => fetchAll<Category>(() => { const q = db.from("product_categories").select(CATEGORY_COLS).is("merged_into", null); return (all ? q : q.eq("is_active", true)).order("name").order("id") })
+export const loadValues = (db: Db, all = false) => fetchAll<CatalogValue>(() => { const q = db.from("catalog_values").select(VALUE_COLS); return (all ? q : q.eq("is_active", true)).order("name").order("id") })
+/** Every controlled list a person chooses from on a sheet */
+export async function loadLists(db: Db): Promise<CatalogLists> {
+  const [categories, values] = await Promise.all([loadCategories(db), loadValues(db)])
+  const names = (l: string) => sortValues(values.filter(v => v.list === l)).map(v => v.name)
+  return { categories: categories.filter(c => !c.parent_id || categories.some(p => p.id === c.parent_id)), brands: names("marque"), grades: { sae: names("sae"), sae_trans: names("sae_trans"), iso_vg: names("iso_vg"), nlgi: names("nlgi") } }
+}
 /** Packagings of the referential: the active ones, or all of them for the settings */
 export async function loadPackagings(db: Db, all = false): Promise<Packaging[]> {
-  const rows = await fetchAll<Packaging>(() => { const q = db.from("units").select("id, name, kind, capacity, measure, is_active").not("kind", "is", null); return (all ? q : q.eq("is_active", true)).order("id") })
+  const rows = await fetchAll<Packaging>(() => { const q = db.from("units").select(PACKAGING_COLS).not("kind", "is", null); return (all ? q : q.eq("is_active", true)).order("id") })
   return sortPackagings(rows)
 }
 
@@ -33,7 +45,7 @@ export async function findDuplicate(db: Db, s: SheetIdentity, excludeId?: string
   const name = normalize(s.name)
   if (!name) return null
   const [rows, { data: chosen }] = await Promise.all([
-    fetchAll<Sheet>(() => db.from("products").select("id, name, product_type, brand, packaging, packaging_other, unit_id, product_code, unit:units!products_unit_id_fkey(name, kind)").order("id")),
+    fetchAll<Sheet>(() => db.from("products").select("id, name, product_type, brand, packaging, packaging_other, unit_id, product_code, unit:units!products_unit_id_fkey(name, kind)").is("merged_into", null).order("id")),
     s.unit_id ? db.from("units").select("name, kind").eq("id", s.unit_id).maybeSingle() : Promise.resolve({ data: null }),
   ])
   const mine: SheetIdentity = chosen?.kind ? { ...s, packaging: chosen.name } : s

@@ -66,9 +66,20 @@ export async function unit(db, s) {
   return await val(db, `select id from ${s}.units where name = 'Fût 200 L'`) ?? await val(db, `insert into ${s}.units (name) values ('Fût') returning id`)
 }
 
+/** Since 20270103120000 every new sheet needs a category: tests that are not about the catalogue get one that accepts everything. */
+export async function categorieDefaut(db) {
+  for (const s of ['geg_guinee', 'geg_singapore']) {
+    if (!await val(db, `select 1 from information_schema.columns where table_schema = $1 and table_name = 'product_categories' and column_name = 'product_types'`, [s])) continue
+    const id = await val(db, `insert into ${s}.product_categories (name, product_types) select 'Catégorie des tests', array['storable','consumable','service','discount']
+      where not exists (select 1 from ${s}.product_categories where name = 'Catégorie des tests') returning id`)
+    if (id) await db.exec(`alter table ${s}.products alter column category_id set default '${id}'`)
+  }
+}
+
 /** Seed: companies, users with roles, units, products, warehouses, a customer. Returns ids. */
 export async function seed(db) {
   await db.exec('begin')
+  await categorieDefaut(db)
   await db.exec(`
     insert into public.companies (id, name, schema_name, is_active) values
       ('10000000-0000-0000-0000-000000000001', 'GEG Guinée', 'geg_guinee', true),

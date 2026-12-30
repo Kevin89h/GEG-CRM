@@ -22,6 +22,7 @@ const LISTS: [RegExp, string, string, string][] = [
   [/^deals\/[^/]+$/, "deals", "Opportunités", "Deals"],
   [/^stock\/entrepots\/[^/]+$/, "stock/entrepots", "Dépôts", "Depots"],
   [/^stock\/produits\/rattachements$/, "stock/produits", "Catalogue", "Catalogue"],
+  [/^stock\/produits\/fusion$/, "stock/produits", "Catalogue", "Catalogue"],
   [/^stock\/inventaire\/ajustement$/, "stock/inventaire", "Inventaires", "Stock counts"],
 ]
 const NOT_A_TARGET = /\/(nouveau|modifier|pdf|acces-refuse|bon-livraison|ajustement)$/

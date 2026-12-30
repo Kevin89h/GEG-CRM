@@ -4,18 +4,22 @@ import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/Button"
 import { usePerms } from "@/components/PermissionsProvider"
-import { TYPE_LABEL, isGoods } from "@/lib/product-labels"
+import { SearchSelect } from "@/components/ui/SearchSelect"
+import { isGoods } from "@/lib/product-labels"
+import { classementError, type CatalogLists, type Classement } from "@/lib/catalog-refs"
 import { similarItems, type CatalogItem } from "@/lib/similar-items"
 import type { Packaging } from "@/lib/packaging"
+import ClassementFields from "./ClassementFields"
 import SimilarItems from "./SimilarItems"
 
-interface Refs { categories: { id: string; name: string }[]; packagings: Packaging[]; items: CatalogItem[] }
+interface Refs extends CatalogLists { packagings: Packaging[]; items: CatalogItem[] }
 export interface CreatedProduct { id: string; name: string; reference: string | null; sell_price: number | null; currency: string; unit_id: string | null; unit: { id: string; name: string } | null }
 const CURRENCIES = ["GNF", "USD", "EUR"]
 const input = "mt-1 w-full px-3 py-2 text-sm font-normal border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
 const title = "text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2"
 
-/** The ONLY creation form of a sheet: catalogue, new quote and new invoice. One sheet = one packaging of the referential. */
+/** The ONLY creation form of a sheet: catalogue, new quote and new invoice. One sheet = one packaging of the referential.
+ *  Every list is controlled: a missing value is added by an Admin in the settings, never typed here. */
 export default function ProductForm({ locale, currency, initialName = "", submitLabel = "Créer la fiche", onCreated, onCancel }: {
   locale: string; currency: string; initialName?: string; submitLabel?: string; onCreated: (p: CreatedProduct) => void; onCancel: () => void
 }) {
@@ -23,12 +27,13 @@ export default function ProductForm({ locale, currency, initialName = "", submit
   const seeBuy = can("produits.prix_achat"), canRefs = can("catalogue.referentiels")   // display only: checked again by the API
   const cur = CURRENCIES.includes(currency) ? currency : "GNF"
   const [refs, setRefs] = useState<Refs | null>(null)
-  const [f, setF] = useState({ name: initialName, brand: "", reference: "", product_type: "storable", category_id: "", unit_id: "", buy_price: "", buy_price_currency: cur, sell_price: "", currency: cur, description: "" })
+  const [f, setF] = useState({ name: initialName, brand: "", reference: "", unit_id: "", buy_price: "", buy_price_currency: cur, sell_price: "", currency: cur, description: "" })
+  const [cl, setCl] = useState<Classement>({ product_type: "storable", category_id: "", subcategory_id: "", grade: "" })
   const [checked, setChecked] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string) => { setF(x => ({ ...x, [k]: v })); setError(null) }
-  const goods = isGoods(f.product_type)
+  const goods = isGoods(cl.product_type), discount = cl.product_type === "discount"
   useEffect(() => {
     let live = true
     fetch("/api/stock/produits/referentiels").then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error); if (live) setRefs(j) })
@@ -37,20 +42,22 @@ export default function ProductForm({ locale, currency, initialName = "", submit
   }, [])
 
   const packaging = goods ? refs?.packagings.find(p => p.id === f.unit_id)?.name ?? null : null
-  const similar = useMemo(() => similarItems({ name: f.name, brand: f.brand, packaging }, refs?.items ?? []), [f.name, f.brand, packaging, refs])
+  const similar = useMemo(() => similarItems({ name: f.name, brand: f.brand, packaging, grade: cl.grade || null }, refs?.items ?? []), [f.name, f.brand, packaging, cl.grade, refs])
   const close = similar.filter(s => s.active && !s.distinct)
   // the confirmation is given for the articles shown: a new similar article asks again
   const seen = close.map(s => s.id).sort().join(), confirmed = checked === seen
 
   async function save() {
+    const missing = classementError(refs?.categories ?? [], cl)
+    if (missing) return setError(missing)
     if (goods && !f.unit_id) return setError("Choisissez le conditionnement.")
     if (close.length && !confirmed) return setError("Des articles similaires existent déjà : vérifiez la liste, puis cochez la case.")
     setBusy(true); setError(null)
     try {
       const n = (v: string) => (v === "" ? null : Number(v))
       const res = await fetch("/api/stock/produits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        name: f.name, brand: f.brand, reference: f.reference.trim() || null, product_type: f.product_type, category_id: f.category_id || null, unit_id: goods ? f.unit_id : null, description: f.description.trim() || null,
-        sell_price: n(f.sell_price), currency: f.currency, ...(seeBuy ? { buy_price: n(f.buy_price), buy_price_currency: f.buy_price_currency } : {}),
+        name: f.name, brand: goods ? f.brand : "", reference: f.reference.trim() || null, ...cl, unit_id: goods ? f.unit_id : null, description: f.description.trim() || null,
+        sell_price: discount ? null : n(f.sell_price), currency: f.currency, ...(seeBuy && !discount ? { buy_price: n(f.buy_price), buy_price_currency: f.buy_price_currency } : {}),
       }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) { setError(json.error ?? "Fiche non créée"); return }
@@ -64,31 +71,29 @@ export default function ProductForm({ locale, currency, initialName = "", submit
 
   return (
     <form className="space-y-5 text-sm font-medium text-gray-700" onSubmit={e => { e.preventDefault(); e.stopPropagation(); save() }}>
-      <section><h3 className={title}>Produit</h3>
+      <section><h3 className={title}>Identification</h3>
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="sm:col-span-2">Nom du produit *<input required autoFocus data-testid="new-name" className={input} value={f.name} onChange={e => set("name", e.target.value)} /></label>
-          <label>Marque<input data-testid="new-brand" className={input} value={f.brand} onChange={e => set("brand", e.target.value)} /></label>
-          <label>Référence commerciale<input data-testid="new-reference" className={input} value={f.reference} onChange={e => set("reference", e.target.value)} /><span className="block text-xs font-normal text-gray-500 mt-1">Imprimée sur les devis et factures</span></label>
+          {goods && <div>Marque<SearchSelect label="Marque" testId="new-brand" className={input} value={f.brand} options={refs?.brands ?? []} onChange={v => set("brand", v)} placeholder={refs ? "Rechercher une marque…" : "Chargement…"} empty="Marque absente de la liste : un Admin peut l'ajouter dans les paramètres." /></div>}
+          <label>Référence commerciale<input data-testid="new-reference" className={input} value={f.reference} onChange={e => set("reference", e.target.value)} /><span className="block text-xs font-normal text-gray-500 mt-1">Facultative : seulement si une référence existe déjà</span></label>
+          <label>Code interne<input readOnly tabIndex={-1} data-testid="new-code" className={`${input} !bg-gray-50 text-gray-500`} value="PRD attribué à l'enregistrement" /><span className="block text-xs font-normal text-gray-500 mt-1">Automatique, unique, non modifiable</span></label>
           <div className="sm:col-span-2 empty:hidden"><SimilarItems items={similar} locale={locale} confirmed={confirmed} onConfirm={v => { setChecked(v ? seen : null); setError(null) }} /></div>
         </div></section>
-      <section><h3 className={title}>Classement</h3>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <label>Type d&apos;article *<select className={input} data-testid="new-type" value={f.product_type} onChange={e => set("product_type", e.target.value)}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>Catégorie<select className={input} data-testid="new-category" value={f.category_id} onChange={e => set("category_id", e.target.value)}><option value="">Aucune</option>{refs?.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        </div></section>
+      <section><h3 className={title}>Classification</h3>
+        <div className="grid sm:grid-cols-2 gap-4"><ClassementFields lists={refs} value={cl} className={input} onChange={c => { setCl(c); setError(null) }} /></div></section>
       {goods && <section><h3 className={title}>Conditionnement</h3>
         <div className="grid sm:grid-cols-2 gap-4">
           <label>Conditionnement *<select className={input} data-testid="new-packaging" value={f.unit_id} onChange={e => set("unit_id", e.target.value)}><option value="">{refs ? "Choisir…" : "Chargement…"}</option>{refs?.packagings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <p className="self-end pb-1 text-xs font-normal text-gray-500">Une fiche = un conditionnement. 10 bidons de 20 L se comptent 10. {canRefs ? <Link href={`/${locale}/parametres/unites`} target="_blank" className="text-blue-700 hover:underline">Gérer la liste</Link> : "S'il manque dans la liste, demandez à un Admin de l'ajouter."}</p>
+          <p className="self-end pb-1 text-xs font-normal text-gray-500">Une fiche = un conditionnement. 10 bidons de 20 L se comptent 10. {canRefs ? <Link href={`/${locale}/parametres/unites`} target="_blank" className="text-blue-700 hover:underline">Gérer les listes</Link> : "S'il manque dans la liste, demandez à un Admin de l'ajouter."}</p>
         </div></section>}
-      <section><h3 className={title}>Prix indicatifs hors taxes</h3>
+      {!discount && <section><h3 className={title}>Prix indicatifs</h3>
         <div className="grid sm:grid-cols-2 gap-4">
-          {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", "Repère. Le coût réel vient des réceptions.")}
+          {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", goods ? "Repère. Le coût réel vient des réceptions." : "Repère saisi à la main.")}
           {money("Prix de vente HT", "sell_price", "currency", "Proposé sur les devis, modifiable à chaque vente.")}
-        </div></section>
+        </div></section>}
       <section><h3 className={title}>Description</h3><textarea aria-label="Description" rows={2} className={input} value={f.description} onChange={e => set("description", e.target.value)} /></section>
       {error && <p role="alert" className="font-normal text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-      <div className="flex items-center justify-end gap-2"><span className="flex-1 text-xs font-normal text-gray-500">Le code PRD est attribué automatiquement.</span><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy || !refs || !f.name.trim()}>{busy ? "Création…" : submitLabel}</Button></div>
+      <div className="flex items-center justify-end gap-2"><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy || !refs || !f.name.trim()}>{busy ? "Création…" : submitLabel}</Button></div>
     </form>
   )
 }
