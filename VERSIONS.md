@@ -5,5 +5,6 @@ le détail technique est dans l'historique Git (`git log`). Rien n'est affiché 
 
 | Version | Date | Contenu | Code |
 |---|---|---|---|
+| 1.2.1 | 30/12/2026 | Message d'accès refusé : il nomme la page, plus le module entier | tag `recette-1.2.1` |
 | 1.2 | 30/12/2026 | Parcours 1, lot 2 : barre de retour commune, filtres conservés, navigation Stock avec icônes, dépôts en cartes et fiche de dépôt, ajustements de stock réservés aux Admins et validés par un autre Admin, opérations à traiter, tableau du catalogue, TVA de la fiche, tirets courts, version affichée | tag `recette-1.2` |
 | 1.1 | 30/12/2026 | Site de test unique : parcours 1, parcours 2 et référentiels du catalogue réunis | `5c22a94` |

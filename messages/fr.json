@@ -798,6 +798,7 @@
   },
   "access": {
     "title": "Accès non autorisé",
+    "pageMessage": "Votre rôle {role} ne donne pas accès à cette page du module « {module} ».",
     "message": "Votre rôle {role} ne donne pas accès au module « {module} ».",
     "companyMessage": "Votre compte n'a pas accès à GEG Singapore, nécessaire pour « {module} ».",
     "adminMessage": "Cette page est réservée aux administrateurs.",

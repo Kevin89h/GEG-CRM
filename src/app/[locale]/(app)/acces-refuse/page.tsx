@@ -20,7 +20,7 @@ export default async function AccessDeniedPage({ params, searchParams }: {
     ? t("adminMessage")
     : item.company
       ? t("companyMessage", { module: moduleLabel })
-      : t("message", { module: moduleLabel, role: roleLabel(access?.role) })
+      : t(p ? "pageMessage" : "message", { module: moduleLabel, role: roleLabel(access?.role) })
 
   return (
     <div className="max-w-lg mx-auto mt-16 bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center">
