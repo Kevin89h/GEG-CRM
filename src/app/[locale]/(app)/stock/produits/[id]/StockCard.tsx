@@ -34,6 +34,8 @@ export default function StockCard({ rows, warehouses, availability, locale, curr
   const box = "flex-1 min-w-[130px] px-4 py-2.5 rounded-lg border border-gray-200 bg-white"
   const field = "px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg bg-white"
   const n = (v: number) => v.toLocaleString("fr", { maximumFractionDigits: 3 })
+  // nothing ever moved and nothing in stock: one sentence, no empty table
+  if (!rows.length && availability.depots.every(d => !d.quantity)) return <p className="bg-white rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-500" data-testid="fiche-stock">Aucun mouvement de stock pour ce produit.</p>
   return (
     <div className="space-y-4" data-testid="fiche-stock">
       <div className="flex flex-wrap items-end gap-3 text-xs text-gray-600">

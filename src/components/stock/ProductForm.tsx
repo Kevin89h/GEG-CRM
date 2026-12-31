@@ -93,7 +93,7 @@ export default function ProductForm({ locale, currency, initialName = "", submit
         </div></section>}
       <section><h3 className={title}>Description</h3><textarea aria-label="Description" aria-describedby="new-description-hint" data-testid="new-description" rows={2} className={`${input} placeholder:text-gray-400`} placeholder={DESCRIPTION_EXAMPLE} value={f.description} onChange={e => set("description", e.target.value)} /><span id="new-description-hint" className="block text-xs font-normal text-gray-500 mt-1">{DESCRIPTION_HINT}</span></section>
       {error && <p role="alert" className="font-normal text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-      <div className="flex items-center justify-end gap-2"><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy || !refs || !f.name.trim()}>{busy ? "Création…" : submitLabel}</Button></div>
+      <div className="flex items-center justify-end gap-2 pr-14 sm:pr-0"><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy || !refs || !f.name.trim()}>{busy ? "Création…" : submitLabel}</Button></div>
     </form>
   )
 }

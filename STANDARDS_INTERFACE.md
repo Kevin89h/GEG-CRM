@@ -1,4 +1,4 @@
-# Standards d'interface du CRM GEG (décision du 30/12/2026)
+# Standards d'interface du CRM GEG (décisions des 30 et 31/12/2026)
 
 À respecter pour toute page créée ou modifiée, dans tous les modules.
 
@@ -12,3 +12,14 @@
 8. **Stock** : aucune quantité modifiable directement. Toute correction passe par un inventaire ou un ajustement justifié, validé par une autre personne.
 9. **Avant livraison** : règles métier, mise en page, boutons, listes déroulantes, libellés, droits de chaque rôle, ordinateur et mobile, régressions. La réussite des tests automatisés ne vaut pas validation de l'interface.
 10. **Livraison** : augmenter `VERSION` dans `src/lib/version.ts`, ajouter une ligne à `VERSIONS.md`, poser le tag `recette-x.y`.
+
+## Simplicité et cohérence (décision du 31/12/2026, tout le CRM)
+
+11. **L'essentiel d'abord** : les informations essentielles sont visibles immédiatement, sans défiler ni ouvrir un onglet.
+12. **Le secondaire à portée** : il reste facilement accessible (onglet, menu « Actions » de `ActionMenu`, section repliable, infobulle `InfoTip`). Pas de texte explicatif permanent si une infobulle suffit.
+13. **Pas de redondance** : une information ou un tableau n'est pas répété dans plusieurs onglets sans utilité.
+14. **Formulaires et fiches cohérents** : création, modification et fiche enregistrée montrent les mêmes champs, dans le même ordre. Un ancien champ qui contient une donnée passe dans « Informations historiques » : il n'est ni effacé, ni renvoyé par le formulaire.
+15. **Pas de nouveau champ** sans besoin métier identifié et validé par GEG.
+16. **Navigation** : conserver les boutons de navigation ergonomiques et les flèches de retour.
+17. **Pas de grand tableau vide** : une phrase simple lorsqu'il n'y a aucune donnée.
+18. **Simplifier n'est pas supprimer** : aucune fonctionnalité, donnée historique ni contrôle métier ne disparaît.

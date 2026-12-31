@@ -44,7 +44,7 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
       ] : [
         num("physique", "Physique", "Présent dans les dépôts actifs"), num("reserve", "Réservé", "Ventes engagées non livrées"), num("immediat", "Disponible", "Physique moins réservé"),
         num("achats", "À recevoir", "Commandes fournisseurs validées, reste à recevoir"), num("transit", "En transit", "Parti d'un dépôt, pas encore arrivé dans l'autre"),
-        num("commerciale", "Dispo. commerciale", "Physique + transit + achats à recevoir - réservé"),
+        num("commerciale", "Disponible à terme", "Physique + transit + achats à recevoir - réservé"),
         ...(rows.some(r => r.a.isole) ? [num("isole", "Isolé", "Marchandise endommagée mise à part, hors physique")] : []),
       ]),
       { key: "threshold", label: "Seuil", type: "list", hint: "Seuil minimum du produit (20 par défaut)", value: r => r.thresholdState,
