@@ -6,12 +6,14 @@
 // ANO-001: a line WITHOUT a catalogue sheet is never a service: it must be linked to its sheet before delivery.
 //     Only a line linked to a SERVICE sheet (e.g. FRAIS DE TRANSPORT) never moves stock.
 
-export type DeliveryLineKind = "comment" | "product" | "service" | "unlinked"
+/** "consumable": delivered with its quantity, but without warehouse nor stock move (GEG 31/12/2026) */
+export type DeliveryLineKind = "comment" | "product" | "consumable" | "service" | "unlinked"
 
 export function deliveryLineKind(l: { line_type?: string | null; product_id?: string | null; product_type?: string | null }): DeliveryLineKind {
   if (l.line_type === "comment") return "comment"
   if (!l.product_id) return "unlinked"
   // services and discounts (« Remise », M6) never move stock
+  if (l.product_type === "consumable") return "consumable"
   return l.product_type === "service" || l.product_type === "discount" ? "service" : "product"
 }
 
@@ -53,7 +55,7 @@ export async function deliveryShortages(db: Db, lines: { product_id: string | nu
     db.from("warehouses").select("id, name, kind").in("id", whs),
   ])
   const prod = new Map<string, { name: string; product_type: string | null }>((products ?? []).map((p: { id: string; name: string; product_type: string | null }) => [p.id, p]))
-  const stockLines = withProduct.filter(l => prod.get(l.product_id as string)?.product_type !== "service")
+  const stockLines = withProduct.filter(l => isStocked(prod.get(l.product_id as string)?.product_type))
   const need = new Map<string, number>()
   for (const l of stockLines) need.set(`${l.product_id}|${l.warehouse_id}`, (need.get(`${l.product_id}|${l.warehouse_id}`) ?? 0) + Number(l.quantity))
   const shortages: Shortage[] = []
@@ -79,6 +81,7 @@ export function derogationReason(body: { derogation?: { reason?: string; confirm
 
 /** Only an administrator may deliver beyond the available stock (production role model) */
 export const canOverrideStock = (role: string | null | undefined) => role === "admin"
+import { isStocked } from "@/lib/product-labels"
 import { labelDepots } from "@/lib/depots"
 
 

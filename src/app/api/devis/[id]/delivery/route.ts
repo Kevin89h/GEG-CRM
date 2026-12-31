@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const schema = await getCompanySchema()
     const access = await requireSchemaAccess(schema)
     const body = await req.json()
-    const { warehouse_id, notes } = body as { warehouse_id?: string; notes?: string }
+    const { warehouse_id, notes } = body as { warehouse_id?: string | null; notes?: string }
     const db = createSchemaClient(schema)
 
     const { data: order } = await db.from("sales_orders").select("status, account_id").eq("id", id).maybeSingle()

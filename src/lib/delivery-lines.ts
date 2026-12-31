@@ -5,11 +5,13 @@
 // => A line WITHOUT a catalogue sheet is never treated as a service: it must be linked (or explicitly linked to a
 //    service sheet) before the delivery note can be validated. Only a line linked to a SERVICE sheet skips the stock.
 
-export type DeliveryLineKind = "comment" | "product" | "service" | "unlinked"
+/** "consumable": delivered with its quantity, but without warehouse nor stock move (GEG 31/12/2026) */
+export type DeliveryLineKind = "comment" | "product" | "consumable" | "service" | "unlinked"
 
 export function deliveryLineKind(l: { line_type?: string | null; product_id?: string | null; product_type?: string | null }): DeliveryLineKind {
   if (l.line_type === "comment") return "comment"
   if (!l.product_id) return "unlinked"
+  if (l.product_type === "consumable") return "consumable"
   return l.product_type === "service" || l.product_type === "discount" ? "service" : "product"
 }
 

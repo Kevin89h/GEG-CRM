@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import { Button } from "@/components/ui/Button"
 import type { CatalogValue } from "@/lib/catalog-refs"
@@ -35,7 +36,7 @@ export default function PackagingsList({ rows, values, onChange }: { rows: Packa
   }
   return (
     <section className={box} data-testid="packagings">
-      <h2 className="text-lg font-semibold text-gray-900">Conditionnements validés</h2><p className="text-gray-500">La seule liste proposée sur les fiches. Un carton de 12 bidons de 1 L : contenant Carton, 12 unités, 1 L. Aucune conversion n&apos;est faite entre deux conditionnements.</p>
+      <h2 className="text-lg font-semibold text-gray-900">Conditionnements validés<InfoTip text="Seule liste proposée sur les fiches. Exemple, un carton de 12 bidons de 1 L : contenant Carton, 12 unités, 1 L. Aucune conversion entre conditionnements." /></h2>
       <form className="flex flex-wrap items-end gap-3 mt-2 font-medium text-gray-700" onSubmit={e => { e.preventDefault(); add() }}>
         <label>Contenant<select data-testid="pk-kind" className={`${input} block w-40`} value={kind} onChange={e => { setKind(e.target.value); setSize(""); setCount("1"); setM(null) }}><option value="">Choisir…</option>{kinds.map(k => <option key={k.id} value={k.cle}>{k.name}</option>)}</select></label>
         {!plain && <label>Nombre d&apos;unités<input data-testid="pk-count" type="number" min="1" step="1" className={`${input} block w-28`} value={count} onChange={e => { setCount(e.target.value); setM(null) }} /></label>}

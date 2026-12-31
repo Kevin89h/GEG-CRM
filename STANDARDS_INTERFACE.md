@@ -23,3 +23,8 @@
 16. **Navigation** : conserver les boutons de navigation ergonomiques et les flèches de retour.
 17. **Pas de grand tableau vide** : une phrase simple lorsqu'il n'y a aucune donnée.
 18. **Simplifier n'est pas supprimer** : aucune fonctionnalité, donnée historique ni contrôle métier ne disparaît.
+19. **Textes sous les titres** (décision du 31/12/2026) : aucune phrase qui répète le titre ou explique une évidence.
+    - Visible sous le titre : seulement ce qu'il faut pour lire les données (société, période, nombre) et les restrictions (« Soumis à la validation d'un autre Admin »), en quelques mots, sans point final.
+    - Explication utile mais secondaire : icône d'information (`InfoTip`, ou `info` de `StockTitle`) à côté du titre concerné.
+    - Alertes, refus et conséquences irréversibles : toujours visibles, jamais dans une infobulle.
+    - Libellés courts, naturels et professionnels. La règle vaut pour tout nouvel écran.

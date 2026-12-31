@@ -59,7 +59,7 @@ export default function ProduitsClient({ rows, locale, company, currency, seeBuy
 
   return (
     <div className="space-y-4">
-      <StockTitle title="Catalogue produits" subtitle={`${company} · ${rows.length.toLocaleString("fr")} fiches${toCheck ? `, dont ${toCheck.toLocaleString("fr")} actives au conditionnement à valider` : ""}`}>
+      <StockTitle title="Catalogue produits" subtitle={`${company} · ${rows.length.toLocaleString("fr")} fiches${toCheck ? ` · ${toCheck.toLocaleString("fr")} conditionnement${toCheck > 1 ? "s" : ""} à valider` : ""}`}>
         <Link href={`/${locale}/stock/produits/rattachements`} title="Relier les anciennes lignes libres des devis et factures aux fiches du catalogue" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"><Link2 className="w-4 h-4" /> Lignes historiques à rattacher</Link>
         {can("catalogue.fusion") && <Link href={`/${locale}/stock/produits/fusion`} title="Réunir deux fiches du même produit, sans perdre leur historique" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"><Merge className="w-4 h-4" /> Fusionner des doublons{merges > 0 && ` (${merges} à valider)`}</Link>}
         {incomplete > 0 && <Button variant="secondary" aria-pressed={onlyIncomplete} onClick={() => setOnlyIncomplete(v => !v)}>{onlyIncomplete ? "Toutes les fiches" : `À compléter (${incomplete})`}</Button>}

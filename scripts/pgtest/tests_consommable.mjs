@@ -1,0 +1,108 @@
+// Consommable = article non suivi en stock (migration 20270105120000) : achat, réception, vente, livraison, retour, avoir, coûts, et changement de type.
+import { newDb, seed, expectRefus, expectOk, report, results, val, one, U, stockIn, stockAt, quote, invoice } from './lib.mjs'
+const db = await newDb(), ids = await seed(db)
+await db.exec('begin')
+await db.query(`update public.companies set currency = 'GNF' where schema_name in ('geg_guinee', 'geg_singapore')`)
+const J = JSON.stringify, n = async (sql, p = []) => Number(await val(db, sql, p))
+for (const s of ['geg_guinee', 'geg_singapore']) {
+  const g = ids[s], T = m => `${s === 'geg_guinee' ? 'Guinée' : 'Singapour'} : ${m}`
+  const prod = (name, type) => val(db, `insert into ${s}.products (name, product_type, is_active, unit_id, packaging, packaging_status, sell_price, buy_price) values ($1, $2, true, $3, '200 L', 'valide', 1000, 600) returning id`, [name, type, g.unit])
+  const C = await prod('Chiffons test', 'consumable'), M = await prod('Huile mixte test', 'storable')
+  const moves = p => n(`select count(*) from ${s}.stock_moves where product_id = $1`, [p])
+  const levels = p => n(`select count(*) from ${s}.stock_levels where product_id = $1 and quantity <> 0`, [p])
+  // ---------------------------------------------------------------- achat et réception
+  const order = async (no, lines, fees = []) => {
+    const po = await val(db, `insert into ${s}.purchase_orders (number, supplier_name, status, currency, order_date) values ($1, 'F', 'draft', 'GNF', current_date) returning id`, [no]), l = []
+    for (const [i, [p, q, price]] of lines.entries()) l.push(await val(db, `insert into ${s}.purchase_order_lines (order_id, product_id, description, quantity, fob_unit_price, position) values ($1, $2, 'x', $3, $4, $5) returning id`, [po, p, q, price, i]))
+    for (const a of fees) await db.query(`insert into ${s}.purchase_costs (order_id, type, label, amount, currency) values ($1, 'douane', 'douane', $2, 'GNF')`, [po, a])
+    await db.query(`update ${s}.purchase_orders set status = 'ordered', tax_regime = 'sans_taxe', tax_justification = 'Test' where id = $1`, [po])
+    return { po, l }
+  }
+  const rec = (o, no, L) => [`select ${s}.achat_receptionner($1, $2, $3::jsonb, $4) r`, [o.po, no, J(L), U.manager]]
+  const a = await order('PO-CONSO', [[M, 10, 100], [C, 50, 100]], [1000])
+  report(T('un achat de consommable n\'est pas un stock à recevoir'), await one(db, `select 1 from ${s}.stock_disponibilite where product_id = $1`, [C]) === undefined)
+  await expectRefus(db, T('réception : la marchandise exige toujours un dépôt'), ...rec(a, 'BR/C0', [{ order_line_id: a.l[0], quantity: 1 }]), 'dépôt')
+  await expectOk(db, T('réception partielle du consommable sans dépôt'), ...rec(a, 'BR/C1', [{ order_line_id: a.l[1], quantity: 20 }]))
+  await expectRefus(db, T('réception : jamais plus que le reste à recevoir'), ...rec(a, 'BR/C2', [{ order_line_id: a.l[1], quantity: 31 }]), 'reste')
+  await expectOk(db, T('solde, avec un dépôt envoyé par erreur sur le consommable'), ...rec(a, 'BR/C2', [{ order_line_id: a.l[0], quantity: 10, warehouse_id: g.whA }, { order_line_id: a.l[1], quantity: 30, warehouse_id: g.whA }]))
+  report(T('quantité reçue enregistrée (50/50), commande reçue'), await n(`select qty_received from ${s}.purchase_order_lines where id = $1`, [a.l[1]]) === 50 && await val(db, `select status from ${s}.purchase_orders where id = $1`, [a.po]) === 'received')
+  report(T('aucun mouvement, aucun stock, aucun dépôt sur la réception'), await moves(C) === 0 && await levels(C) === 0 && await n(`select count(*) from ${s}.purchase_reception_lines where product_id = $1 and warehouse_id is not null`, [C]) === 0)
+  report(T('la marchandise de la même commande entre en stock'), await stockAt(db, s, M, g.whA) === 10 && await moves(M) === 1)
+  const vu = await n(`select unit_cost from ${s}.stock_valuation where product_id = $1`, [M])
+  report(T('coût de revient : les frais portent sur la marchandise seule (100 + 100)'), vu === 200, String(vu))
+  report(T('aucune valorisation du consommable'), await n(`select count(*) from ${s}.stock_valuation where product_id = $1 and (quantity <> 0 or unit_cost is not null)`, [C]) === 0)
+  const only = await order('PO-CONSO2', [[C, 5, 10]])
+  await expectOk(db, T('commande de consommable seul réceptionnée'), ...rec(only, 'BR/C3', [{ order_line_id: only.l[0], quantity: 5 }]))
+  // ---------------------------------------------------------------- vente
+  const q = await quote(db, s, g, [[C, 40]])
+  report(T('devis : aucun manque de stock'), J(await val(db, `select ${s}.controle_disponibilite('devis', $1)`, [q.id])) === '[]')
+  await expectOk(db, T('devis de consommable confirmé sans stock'), `update ${s}.sales_orders set status = 'confirmed' where id = $1`, [q.id])
+  await expectOk(db, T('quantité augmentée sur un devis confirmé'), `update ${s}.sales_order_lines set quantity = 60 where id = $1`, [q.lids[0]])
+  report(T('aucune réservation (devis)'), await n(`select count(*) from ${s}.stock_engagements where product_id = $1`, [C]) === 0)
+  const qm = await quote(db, s, g, [[M, 11]])
+  await expectRefus(db, T('devis de marchandise au-delà du disponible : toujours refusé'), `update ${s}.sales_orders set status = 'confirmed' where id = $1`, [qm.id], 'disponib')
+  const f = await invoice(db, s, g, [[C, 30], [M, 4]])
+  await expectOk(db, T('facture mixte émise'), `update ${s}.invoices set status = 'sent' where id = $1`, [f.id])
+  report(T('aucune réservation du consommable (facture), 4 marchandises réservées'), await n(`select count(*) from ${s}.stock_engagements where product_id = $1`, [C]) === 0 && await n(`select sum(quantite) from ${s}.stock_engagements where product_id = $1 and source = 'facture'`, [M]) === 4)
+  report(T('contrôle achat / vente : consommable ignoré'), J(await val(db, `select ${s}.controle_achat_vente($1)`, [f.id])) === '[]')
+  // ---------------------------------------------------------------- livraison
+  const prep = await val(db, `select ${s}.livraison_preparer($1, $2, $3)`, [f.id, 'BL-C1', U.admin])
+  const lines = async dn => (await db.query(`select id, product_id, quantity from ${s}.delivery_note_lines where delivery_note_id = $1 order by position`, [dn])).rows
+  let dl = await lines(prep.id)
+  report(T('bon de livraison préparé avec le consommable et la marchandise'), dl.length === 2 && Number(dl.find(x => x.product_id === C).quantity) === 30)
+  const conf = (dn, L) => [`select ${s}.livraison_confirmer($1, $2::jsonb, $3) r`, [dn, J(L), U.admin]]
+  const lc = dl.find(x => x.product_id === C), lm = dl.find(x => x.product_id === M)
+  await expectRefus(db, T('livraison : la marchandise exige toujours un dépôt'), ...conf(prep.id, [{ id: lc.id, quantity: 12 }, { id: lm.id, quantity: 4 }]), 'dépôt de sortie')
+  await expectRefus(db, T('livraison : jamais plus que le facturé'), ...conf(prep.id, [{ id: lc.id, quantity: 31 }, { id: lm.id, quantity: 4, warehouse_id: g.whA }]), 'reste')
+  await expectOk(db, T('livraison confirmée : consommable sans dépôt ni stock'), ...conf(prep.id, [{ id: lc.id, quantity: 12, warehouse_id: g.whB }, { id: lm.id, quantity: 4, warehouse_id: g.whA }]))
+  report(T('aucun mouvement ni stock négatif du consommable'), await moves(C) === 0 && await levels(C) === 0 && await n(`select count(*) from ${s}.delivery_note_lines where product_id = $1 and warehouse_id is not null`, [C]) === 0)
+  report(T('la marchandise sort normalement (10 - 4 = 6)'), await stockAt(db, s, M, g.whA) === 6)
+  const ild = await one(db, `select delivered, remaining from ${s}.invoice_line_delivery where invoice_line_id = $1`, [f.lids[0]])
+  report(T('quantité livrée 12, reste 18, facture partiellement livrée'), Number(ild.delivered) === 12 && Number(ild.remaining) === 18 && await val(db, `select delivery_state from ${s}.invoice_delivery_status where invoice_id = $1`, [f.id]) === 'partielle')
+  const p2 = await val(db, `select ${s}.livraison_preparer($1, $2, $3)`, [f.id, 'BL-C2', U.admin]); dl = await lines(p2.id)
+  await expectOk(db, T('solde livré'), ...conf(p2.id, [{ id: dl[0].id, quantity: 18 }]))
+  report(T('facture livrée en totalité'), await val(db, `select delivery_state from ${s}.invoice_delivery_status where invoice_id = $1`, [f.id]) === 'livree')
+  // ---------------------------------------------------------------- retours
+  const cr = await val(db, `insert into ${s}.customer_returns (invoice_id, warehouse_id, reason, created_by) values ($1, $2, 'x', $3) returning id`, [f.id, g.whA, U.manager])
+  const rl = (p, q2, li, d) => db.query(`insert into ${s}.customer_return_lines (return_id, invoice_line_id, delivery_note_line_id, product_id, quantity, condition) values ($1, $2, $3, $4, $5, 'bon')`, [cr, li, d, p, q2])
+  await rl(C, 3, f.lids[0], lc.id); await rl(M, 1, f.lids[1], lm.id)
+  await expectOk(db, T('retour client mixte validé'), `select ${s}.retour_client_valider($1, $2)`, [cr, U.admin])
+  report(T('retour : le consommable n\'entre pas en stock, la marchandise oui'), await moves(C) === 0 && await levels(C) === 0 && await stockAt(db, s, M, g.whA) === 7)
+  const rcv = await val(db, `select x.id from ${s}.purchase_reception_lines x join ${s}.purchase_receptions r on r.id = x.reception_id where x.product_id = $1 and r.order_id = $2 order by x.quantity limit 1`, [C, a.po])
+  const sr = await val(db, `insert into ${s}.supplier_returns (order_id, warehouse_id, reason, created_by) values ($1, $2, 'x', $3) returning id`, [a.po, g.whA, U.manager])
+  await db.query(`insert into ${s}.supplier_return_lines (return_id, reception_line_id, product_id, quantity) values ($1, $2, $3, 2)`, [sr, rcv, C])
+  await expectOk(db, T('retour fournisseur de consommable validé sans stock'), `select ${s}.retour_fournisseur_valider($1, $2)`, [sr, U.admin])
+  report(T('retour fournisseur : aucun mouvement'), await moves(C) === 0)
+  // ---------------------------------------------------------------- opérations de stock
+  await expectRefus(db, T('mouvement manuel refusé'), `select ${s}.stock_appliquer('in', $1, null, $2, 5, $3, 'x', 'y')`, [C, g.whA, U.admin], 'pas suivi en stock')
+  await expectRefus(db, T('ajustement refusé'), `select ${s}.ajustement_soumettre($1, $2::jsonb, $3, null)`, [g.whA, J([{ product_id: C, counted: 5, shown: 0, justification: 'test' }]), U.admin], 'pas suivi en stock')
+  const inv = await val(db, `select ${s}.inventaire_ouvrir($1, 'intermediaire', 'partiel', $2::uuid[], $3, null)`, [g.whB, [C, M], U.admin])
+  report(T('inventaire partiel : le consommable n\'est pas proposé'), await n(`select count(*) from ${s}.inventory_counts where session_id = $1 and product_id = $2`, [inv.session_id, C]) === 0)
+  await db.query(`update ${s}.inventory_sessions set status = 'annule' where id = $1`, [inv.session_id])
+  const co = await val(db, `insert into ${s}.internal_consumptions (warehouse_id, reason, beneficiary_type, beneficiary, responsible_user, created_by) values ($1, 'x', 'service', 'Atelier', $2, $2) returning id`, [g.whA, U.admin])
+  await db.query(`insert into ${s}.internal_consumption_lines (consumption_id, product_id, quantity) values ($1, $2, 1)`, [co, C])
+  await expectRefus(db, T('consommation interne : refus clair'), `select ${s}.consommation_valider($1, $2)`, [co, U.admin], 'pas suivi en stock')
+  await db.query(`update ${s}.products set min_stock_alert = true, min_stock = 5 where id = $1`, [C])
+  report(T('aucune alerte de seuil'), await n(`select count(*) from ${s}.stock_alertes_seuil where product_id = $1`, [C]) === 0)
+  // ---------------------------------------------------------------- changement de type
+  const type = (p, t) => [`update ${s}.products set product_type = $2 where id = $1`, [p, t]]
+  for (const t of ['consumable', 'service']) await expectRefus(db, T(`marchandise avec stock vers « ${t} » refusée`), ...type(M, t), 'Changement de type impossible.*stock dans')
+  const R = await prod('Réservé', 'storable'), A = await prod('Attendu', 'storable'), B = await prod('Brouillon BL', 'storable'), V = await prod('Vierge', 'storable'), H = await prod('Historique', 'storable')
+  await order('PO-ATT', [[A, 8, 1]]); await order('PO-RES', [[R, 8, 1]])
+  const qr = await quote(db, s, g, [[R, 3]]); await db.query(`update ${s}.sales_orders set status = 'confirmed' where id = $1`, [qr.id])
+  await expectRefus(db, T('réservé par un devis confirmé : refusé'), ...type(R, 'consumable'), 'réservé par des ventes : 3')
+  await expectRefus(db, T('achat à recevoir : refusé'), ...type(A, 'consumable'), 'à recevoir sur des achats : 8')
+  const pd = await val(db, `insert into ${s}.purchase_orders (number, supplier_name, status, currency, order_date) values ('PO-BR', 'F', 'draft', 'GNF', current_date) returning id`)
+  await db.query(`insert into ${s}.purchase_order_lines (order_id, product_id, description, quantity, fob_unit_price, position) values ($1, $2, 'x', 1, 1, 0)`, [pd, B])
+  await expectRefus(db, T('brouillon de commande fournisseur : refusé'), ...type(B, 'service'), 'brouillon')
+  await expectOk(db, T('autre modification de la fiche avec stock : acceptée'), `update ${s}.products set name = name || ' bis', product_type = 'storable' where id = $1`, [M])
+  await stockIn(db, s, H, g.whA, 5); await db.query(`select ${s}.stock_appliquer('out', $1, $2, null, 5, $3, 'x', 'Sortie de test')`, [H, g.whA, U.admin])
+  const hist = async () => J((await db.query(`select * from ${s}.stock_moves where product_id = $1 order by id`, [H])).rows), before = await hist()
+  await expectOk(db, T('stock à zéro, rien en cours : passage en consommable accepté'), ...type(H, 'consumable'))
+  report(T('mouvements historiques intacts'), before === await hist() && await moves(H) === 2)
+  await expectOk(db, T('fiche jamais utilisée : passage accepté'), ...type(V, 'consumable'))
+  await expectOk(db, T('retour en marchandise accepté'), ...type(V, 'storable'))
+}
+await db.exec('rollback')
+const ko = results.filter(r => !r.ok).length
+console.log(`\n${results.length - ko}/${results.length} OK`); process.exit(ko ? 1 : 0)

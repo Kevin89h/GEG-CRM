@@ -46,7 +46,7 @@ export default function AjustementClient({ depots, products, counting, waiting, 
 
   return (
     <div className="space-y-4">
-      <StockTitle title="Ajuster le stock" subtitle="Saisissez la quantité réellement présente dans le dépôt, pas la différence. Le stock ne change qu'après la validation par un autre Admin." />
+      <StockTitle title="Ajuster le stock" subtitle="Soumis à la validation d'un autre Admin" info="Saisissez la quantité réellement présente dans le dépôt, pas la différence." />
       <label className="block text-sm font-medium text-gray-700 max-w-sm">Dépôt
         <select aria-label="Dépôt" className="w-full mt-1 px-3 py-2 text-sm font-normal border border-gray-200 rounded-lg bg-white" value={depot} onChange={e => change(e.target.value)}>
           <option value="">Choisir un dépôt…</option>{depots.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>

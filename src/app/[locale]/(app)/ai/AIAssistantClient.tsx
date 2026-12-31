@@ -144,7 +144,6 @@ export default function AIAssistantClient() {
         </div>
         <div>
           <h1 className="font-semibold text-gray-900">Assistant IA - GEG Guinée</h1>
-          <p className="text-xs text-gray-500">Créez des devis, consultez vos données, posez vos questions</p>
         </div>
         <div className="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200">
           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />

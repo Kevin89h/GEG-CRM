@@ -21,7 +21,7 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectRefus(db, N('sans écart'), ...call(U.admin, [L(g.pA, 25, 25)]), 'Aucun écart')
   await expectRefus(db, N('stock affiché périmé'), ...call(U.admin, [L(g.pA, 22, 24)]), 'a changé')
   await expectRefus(db, N('produit en double'), ...call(U.admin, [L(g.pA, 22, 25), L(g.pA, 21, 25)]), 'deux fois')
-  await expectRefus(db, N('prestation'), ...call(U.admin, [L(g.pS, 2, 0)]), 'marchandise')
+  await expectRefus(db, N('prestation'), ...call(U.admin, [L(g.pS, 2, 0)]), 'pas suivi en stock')
   await expectRefus(db, N('aucune ligne'), ...call(U.admin, []), 'Aucun écart')
   report(N('refus sans trace ni effet'), Number(await val(db, `select count(*) from ${s}.inventory_sessions`)) === 0 && await stockAt(db, s, g.pA, g.whA) === 25)
 

@@ -40,7 +40,7 @@ export default function DocumentsClient({ docs, focus }: { docs: Doc[]; focus: s
   const btn = "inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 whitespace-nowrap"
   return (
     <div className="space-y-4">
-      <StockTitle title="Documents" subtitle="Chaque document validé attend son exemplaire signé, puis il est clôturé. Sans signature, une relance part chaque jour à partir du lendemain." />
+      <StockTitle title="Documents" info="Un document validé est clôturé par son exemplaire signé. Sans signature, une relance part chaque jour à partir du lendemain." />
       {open > 0 && <p className={`text-sm rounded-lg px-4 py-2.5 border ${late ? "text-amber-900 bg-amber-50 border-amber-200" : "text-gray-700 bg-gray-50 border-gray-200"}`}>{open} document(s) à signer, dont {late} en retard.</p>}
       {error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5">{error}</p>}
       {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">{done}</p>}

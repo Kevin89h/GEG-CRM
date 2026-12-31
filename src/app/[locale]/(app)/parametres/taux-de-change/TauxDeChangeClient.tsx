@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import { Plus, TrendingUp, RefreshCw } from "lucide-react"
 import { formatDate, shortDash } from "@/lib/utils"
@@ -106,7 +107,7 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
   return (
     <div className="max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <p className="text-sm text-gray-500">Gérez les taux de change de cette société ({CURRENCIES.join(", ")}) pour les achats et les paiements en devise</p>
+        <div className="flex items-center gap-1"><h2 className="text-lg font-semibold text-gray-900">Taux de change ({CURRENCIES.join(", ")})</h2><InfoTip text="Proposés pour les nouvelles opérations. Un taux bancaire ou contractuel peut toujours être saisi. Les taux déjà appliqués ne sont jamais recalculés." /></div>
         {canManage && (
           <button
             onClick={refreshRates}
@@ -125,7 +126,7 @@ export default function TauxDeChangeClient({ rates: initialRates, schema }: Prop
         {lastRate ? (
           <p>{lastAge !== null && lastAge > DOC_RATES_STALE_DAYS ? <strong>⚠ Taux anciens : </strong> : null}Dernière actualisation : <strong>{formatDate(lastRate.effective_date, "fr")}</strong> ({rateOrigin(lastRate.notes)}){lastAge !== null && lastAge > DOC_RATES_STALE_DAYS ? ` - il y a ${lastAge} jours. Ces derniers taux restent proposés ; actualisez-les ou saisissez le taux appliqué.` : "."}</p>
         ) : <p><strong>⚠ Aucun taux de référence enregistré.</strong></p>}
-        <p className="mt-1 text-xs text-gray-500">Source : open.er-api.com (ExchangeRate-API). Actualisation automatique chaque jour vers 5 h (UTC){lastAuto ? `, dernière le ${formatDate(lastAuto.effective_date, "fr")}` : ""} ; bouton d&apos;actualisation manuelle conservé. Ces taux sont proposés pour les <strong>nouvelles</strong> opérations ; un taux bancaire ou contractuel peut toujours être saisi, et les taux déjà appliqués aux documents et paiements ne sont jamais recalculés.</p>
+        <p className="mt-1 text-xs text-gray-500">Source : open.er-api.com, actualisée chaque jour vers 5 h (UTC){lastAuto ? `, dernière le ${formatDate(lastAuto.effective_date, "fr")}` : ""}.</p>
       </div>
 
       {/* Current rates */}

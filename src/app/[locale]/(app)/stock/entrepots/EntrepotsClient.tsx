@@ -28,7 +28,7 @@ export default function EntrepotsClient({ cards, locale }: { cards: DepotCard[];
 
   return (
     <div className="space-y-4">
-      <StockTitle title="Dépôts" subtitle="Choisissez un dépôt pour voir son stock, ses mouvements et ses opérations.">
+      <StockTitle title="Dépôts">
         {can("stock.entrepots") && <Button onClick={() => setCreating(true)}><Plus className="w-4 h-4" /> Nouveau dépôt</Button>}
       </StockTitle>
       <div role="group" aria-label="Statut des dépôts" className="flex gap-1">

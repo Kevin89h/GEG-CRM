@@ -94,7 +94,6 @@ export default function DealsDashboardClient({ allDeals, wonDeals }: Props) {
       <div className="flex items-center gap-3 mb-6">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Dashboard Profit</h1>
-          <p className="text-sm text-gray-500">Analyse financière des opportunités commerciales</p>
         </div>
       </div>
 

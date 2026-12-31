@@ -1,6 +1,7 @@
 import { activeSheets } from "@/lib/product-alias"
 import { NextRequest, NextResponse } from "next/server"
 import { depotLabel } from "@/lib/depots"
+import { isStocked, TYPE_LABEL } from "@/lib/product-labels"
 import { createCompanyClient } from "@/lib/company"
 import { errorResponse, requirePermission } from "@/lib/access"
 
@@ -8,7 +9,7 @@ import { errorResponse, requirePermission } from "@/lib/access"
 // GET ?ids=a,b[&devis=id|&facture=id] — stock per warehouse and commercial availability (AR-1) of the given products.
 // With a document, "autres" is what the OTHER documents reserve: exactly the figure checked when it is confirmed or emitted
 // (an invoice also takes over the reservation of its quote).
-// Used on quotes, invoices (R3 alerts and A2 availability). Services and discounts are flagged and never checked (R5).
+// Used on quotes, invoices (R3 alerts and A2 availability). Only goods are followed in stock: consumables, services and discounts are flagged and never checked (R5, GEG 31/12/2026).
 // Only ACTIVE PHYSICAL warehouses count (the non-physical "Livraison directe" location is not a stock).
 // A2 (GEG 24/11/2026): PRD code, brand, packaging and unit of each sheet are returned for display — internal screens only,
 // warehouses are never printed on customer documents.
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
       invoiceId ? db.from("invoices").select("order_id").eq("id", invoiceId).maybeSingle() : Promise.resolve({ data: null }),
     ])
     const own = new Set([quoteId && `devis:${quoteId}`, invoiceId && `facture:${invoiceId}`, inv?.order_id && `devis:${inv.order_id}`])
-    const out: Record<string, { name: string; service: boolean; total: number; autres: number; attendu: number; immediat: number; commercial: number; warehouses: { id: string; name: string; quantity: number }[]; product_code: string | null; brand: string | null; packaging: string | null; unit: string | null }> = {}
+    const out: Record<string, { name: string; service: boolean; type: string; total: number; autres: number; attendu: number; immediat: number; commercial: number; warehouses: { id: string; name: string; quantity: number }[]; product_code: string | null; brand: string | null; packaging: string | null; unit: string | null }> = {}
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const p of (products ?? []) as any[]) {
       const ws = ((warehouses ?? []) as { id: string; name: string }[]).map(w => ({
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
       const attendu = Number(d?.en_transit ?? 0) + Number(d?.achats_a_recevoir ?? 0)
       out[p.id] = {
         autres, attendu, immediat: Number(d?.physique ?? 0) - autres, commercial: Number(d?.physique ?? 0) + attendu - autres,
-        name: p.name, service: ["service", "discount"].includes(p.product_type), total: ws.reduce((s, w) => s + w.quantity, 0), warehouses: ws,
+        name: p.name, service: !isStocked(p.product_type), type: TYPE_LABEL[p.product_type ?? "storable"] ?? "Service", total: ws.reduce((s, w) => s + w.quantity, 0), warehouses: ws,
         product_code: p.product_code ?? null, brand: p.brand ?? null,
         packaging: p.packaging === "Autre" ? p.packaging_other ?? "Autre" : p.packaging ?? null, unit: unit?.name ?? null,
       }

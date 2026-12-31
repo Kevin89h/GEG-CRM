@@ -53,7 +53,7 @@ export default function InventaireClient({ warehouses, products, sessions, missi
     const field = "w-full mt-1 px-3 py-2 text-sm font-normal border border-gray-200 rounded-lg bg-white"
     return (
       <div className="space-y-4">
-        <StockTitle title="Inventaires" subtitle="Comptages physiques, contrôle des écarts et ajustements. Le stock ne change qu'à la validation par un autre Admin.">
+        <StockTitle title="Inventaires" subtitle="Écarts soumis à la validation d'un autre Admin">
           {canValidate && <Link href={`/${locale}/stock/inventaire/ajustement`} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 shadow-sm hover:bg-gray-50"><SlidersHorizontal className="w-4 h-4" /> Ajuster le stock</Link>}
           {canCount && !opening && <Button onClick={() => setOpening(true)}><ClipboardCheck className="w-4 h-4" /> Nouvel inventaire</Button>}
         </StockTitle>
@@ -70,7 +70,7 @@ export default function InventaireClient({ warehouses, products, sessions, missi
               <ProductSelect label="Ajouter un produit" products={products.filter(p => !picked.includes(p.id))} value={null} onPick={p => setPicked(x => [...x, p.id])} />
               <ul className="font-normal divide-y divide-gray-100">{picked.map(id => { const p = products.find(x => x.id === id); return <li key={id} className="flex justify-between py-1.5"><span>{p && productText(p)}</span><button type="button" aria-label="Retirer" className="text-gray-400 hover:text-red-600" onClick={() => setPicked(x => x.filter(i => i !== id))}><X className="w-4 h-4" /></button></li> })}</ul></div>}
             {error && <p role="alert" className="font-normal text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-            <p className="font-normal text-gray-600">Le stock du CRM reste masqué pendant le comptage. Il s&apos;affiche après la soumission, pour contrôler les écarts.</p>
+            <p className="font-normal text-gray-600">Le stock du CRM reste masqué pendant le comptage.</p>
             <div className="flex justify-end"><Button disabled={busy || !wh || (scope === "partiel" && !picked.length)} onClick={() => run("inventaire.ouvrir", { warehouse_id: wh, kind, scope, products: scope === "partiel" ? picked : null }, d => go(d.session_id as string))}>Commencer le comptage</Button></div>
           </section>
         )}

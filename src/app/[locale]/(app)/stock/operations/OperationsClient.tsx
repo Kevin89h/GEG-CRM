@@ -187,7 +187,7 @@ export default function OperationsClient({ todo, todoCount, initialDepot, tab, o
   const tabCls = (on: boolean) => cn("px-3.5 py-2 text-sm font-medium rounded-lg whitespace-nowrap", on ? "bg-blue-50 text-blue-700" : "text-gray-600 hover:bg-gray-50")
   return (
     <div className="space-y-4">
-      <StockTitle title="Opérations" subtitle="Ce qui reste à faire, est en cours ou attend une validation. Ce qui est déjà réalisé se lit dans les mouvements.">
+      <StockTitle title="Opérations" info="Opérations à effectuer, en cours ou à valider. Les opérations réalisées se lisent dans les mouvements.">
         {!onTodo && canCreate && !creating && <Button onClick={() => { setDone(null); setError(null); setCreating(true) }}><Plus className="w-4 h-4" /> {cur.create}</Button>}
       </StockTitle>
       <div className="flex flex-wrap gap-1">
@@ -207,7 +207,7 @@ export default function OperationsClient({ todo, todoCount, initialDepot, tab, o
             {source && <p className="text-sm font-medium text-gray-800">{source.label}</p>}
             {kind === "exceptionnel" && <div className="space-y-2"><F label="De quoi s'agit-il ?"><select aria-label="De quoi s'agit-il ?" className={input} value={f.situation ?? ""} onChange={e => set("situation", e.target.value)}><option value="">Choisir…</option>{PROCEDURES.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}<option value="aucun">Aucun de ces cas : aucune procédure ne s&apos;applique</option></select></F>
               {proc && <p role="alert" className="text-sm text-amber-900 bg-amber-50 rounded-lg px-3 py-2">{proc.how} <Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/${proc.path}`}>{proc.go}</Link></p>}
-              <p className="text-sm text-gray-600">Un Admin doit valider la demande. La référence est attribuée par le CRM à ce moment-là.</p></div>}
+              <p className="text-sm text-gray-600">Un Admin doit valider la demande.</p></div>}
             {!proc && <>
             <div className="grid sm:grid-cols-2 gap-4">
               {kind === "exceptionnel" && <F label="Sens du mouvement"><select aria-label="Sens du mouvement" className={input} value={f.direction ?? ""} onChange={e => set("direction", e.target.value)}><option value="">Choisir…</option><option value="in">Entrée en stock</option><option value="out">Sortie de stock</option></select></F>}
@@ -258,7 +258,6 @@ export default function OperationsClient({ todo, todoCount, initialDepot, tab, o
         { key: "by", label: "Saisi par", type: "list", value: o => o.createdBy },
         { key: "status", label: "Statut", type: "list", value: o => status(o).label, render: o => <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${status(o).cls}`}>{status(o).label}</span> },
       ]} />
-      <p className="text-xs text-gray-500">Cliquez sur une ligne pour voir ses produits et les actions possibles.</p>
       </>}
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={ask?.title ?? ""}>

@@ -59,7 +59,6 @@ export default async function VentesPage({ params }: { params: Promise<{ locale:
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900">Ventes</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Devis, commandes et factures</p>
         </div>
         <Link
           href={`/${locale}/ventes/devis/nouveau`}

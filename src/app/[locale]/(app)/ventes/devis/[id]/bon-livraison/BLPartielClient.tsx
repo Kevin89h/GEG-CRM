@@ -14,6 +14,8 @@ interface OrderLine {
   qty_delivered: number
   product_id: string | null
   product: { name: string; reference: string | null } | null
+  /** followed in stock: a warehouse is needed (goods and older lines without a sheet) */
+  stocked: boolean
   position: number
 }
 
@@ -56,6 +58,8 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
   const [derogationError, setDerogationError] = useState<string | null>(null)
   const canOverride = serverCanOverride && can("stock.livraison_hors_stock")
 
+  const needsWarehouse = lines.some(l => l.stocked && (qtys[l.id] ?? 0) > 0)
+
   const handleQtyChange = (lineId: string, value: string) => {
     const line = lines.find(l => l.id === lineId)
     if (!line) return
@@ -74,7 +78,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
   }
 
   const handleSubmit = async (derogation?: { reason: string; confirmed: true }) => {
-    if (!warehouseId) {
+    if (needsWarehouse && !warehouseId) {
       setError("Sélectionnez un dépôt")
       return
     }
@@ -103,7 +107,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           lines: linesToDeliver,
-          warehouse_id: warehouseId,
+          warehouse_id: warehouseId || null,
           notes: notes || undefined,
           user_id: null,
           ...(derogation ? { derogation } : {}),
@@ -149,7 +153,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
       </div>
 
       {/* Warehouse selector */}
-      <div className="mb-6">
+      {lines.some(l => l.stocked) && <div className="mb-6">
         <label className="block text-sm font-medium mb-1.5">Dépôt de sortie</label>
         <select
           value={warehouseId}
@@ -161,7 +165,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
             <option key={w.id} value={w.id}>{w.name}</option>
           ))}
         </select>
-      </div>
+      </div>}
 
       {/* Lines table */}
       <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-x-auto mb-6">
@@ -194,6 +198,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
                         {line.product?.reference && (
                           <p className="text-xs text-gray-400">{line.product.reference}</p>
                         )}
+                        {!line.stocked && <p className="text-xs text-gray-500">Non suivi en stock</p>}
                       </div>
                     </div>
                   </td>
@@ -260,7 +265,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
             </div>
           ) : (
             <p className="mt-3 text-xs">
-              La livraison est impossible tant que le stock est insuffisant. Réapprovisionnez le dépôt, changez d&apos;entrepôt ou de quantité,
+              La livraison est impossible tant que le stock est insuffisant. Réapprovisionnez le dépôt, changez de dépôt ou de quantité,
               ou enregistrez d&apos;abord la réception de la marchandise (aucun stock négatif).
             </p>
           )}
@@ -284,7 +289,7 @@ export default function BLPartielClient({ orderId, orderNumber, locale, lines, w
         {canCreate ? (
           <Button
             onClick={() => handleSubmit()}
-            disabled={loading || totalToDeliver === 0 || !warehouseId}
+            disabled={loading || totalToDeliver === 0 || (needsWarehouse && !warehouseId)}
             className="flex items-center gap-2"
           >
             <Truck className="w-4 h-4" />

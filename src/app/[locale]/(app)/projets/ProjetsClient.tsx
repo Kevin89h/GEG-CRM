@@ -128,7 +128,6 @@ export default function ProjetsClient() {
         <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
           <Layers className="w-6 h-6 text-blue-600" /> Projets
         </h1>
-        <p className="text-sm text-gray-500 mt-1">Agrégation Ventes · Achats par projet</p>
       </div>
 
       {/* KPIs globaux */}

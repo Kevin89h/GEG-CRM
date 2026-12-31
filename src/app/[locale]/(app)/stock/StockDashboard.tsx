@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { AlertTriangle } from "lucide-react"
@@ -67,7 +68,7 @@ export default function StockDashboard({ locale, company, currency, seeValue, ro
       <DataTable key={`${depot}${alertsOnly}`} name={alertsOnly ? "stock-sous-seuil" : place ? `stock-${place.name}` : "stock"} rows={shown} rowKey={r => r.id} columns={columns} pageSize={50} empty="Aucun produit en stock ici" searchPlaceholder="Code, produit, catégorie…"
         initialSort={{ key: "code", dir: "desc" }} initialFilters={alertsOnly ? { threshold: { list: ["Seuil atteint"] } } : {}}
         summary={list => {
-          if (place) return <p className="text-sm text-gray-600 bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">{place.name} : <strong>{list.reduce((s, r) => s + (r.depots[place.id] ?? 0), 0).toLocaleString("fr")}</strong> unités présentes. Les réservations et les achats à recevoir ne sont rattachés à aucun dépôt : ils se lisent sur « Tous les dépôts ».</p>
+          if (place) return <p className="text-sm text-gray-600 bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">{place.name} : <strong>{list.reduce((s, r) => s + (r.depots[place.id] ?? 0), 0).toLocaleString("fr")}</strong> unités présentes.<InfoTip text="Les réservations et les achats à recevoir ne sont rattachés à aucun dépôt : ils se lisent sur « Tous les dépôts »." /></p>
           const sum = (k: keyof Availability) => list.reduce((s, r) => s + r.a[k], 0)
           const valued = list.filter(r => r.a.physique + r.a.isole > 0), missing = valued.filter(r => r.value == null || r.unvalued).length
           return <AvailabilityCards values={{ physique: sum("physique"), isole: sum("isole"), transit: sum("transit"), achats: sum("achats"), reserve: sum("reserve"), immediat: sum("immediat"), commerciale: sum("commerciale") }}

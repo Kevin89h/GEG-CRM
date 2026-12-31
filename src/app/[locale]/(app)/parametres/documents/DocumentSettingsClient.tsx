@@ -248,7 +248,7 @@ export default function DocumentSettingsClient({ settings: initial, companyId }:
   return (
     <div className="max-w-5xl">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <p className="text-sm text-gray-500">Configurez l'en-tête et le pied de page de vos documents imprimés</p>
+        <h2 className="text-lg font-semibold text-gray-900">En-tête et pied de page des documents</h2>
         {canManage && <div className="flex gap-2">
           <button
             onClick={() => {

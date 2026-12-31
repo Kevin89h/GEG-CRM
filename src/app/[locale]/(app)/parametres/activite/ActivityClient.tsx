@@ -132,7 +132,6 @@ export default function ActivityClient({ users, lastLogins }: Props) {
           </div>
           <div>
             <h1 className="text-xl font-bold text-gray-900">Journal d'activité</h1>
-            <p className="text-sm text-gray-500">Suivi des actions et connexions des utilisateurs</p>
           </div>
         </div>
         <button onClick={() => fetchLogs(page)} className="flex items-center gap-2 px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition">

@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Plus, Trash2, FileText, ChevronDown, X } from "lucide-react"
@@ -187,8 +188,8 @@ export default function NouvelleFactureFournisseurClient({ locale, treasuryAccou
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Enregistrer une facture fournisseur</h1>
-      <p className="text-sm text-gray-500 mb-6">Recopie de la facture reçue du fournisseur. GEG n'émet pas ce document et le stock n'est pas modifié.</p>
+      <div className="flex items-center gap-1"><h1 className="text-2xl font-bold text-gray-900">Enregistrer une facture fournisseur</h1><InfoTip text="Recopie de la facture reçue : GEG n'émet pas ce document." /></div>
+      <p className="text-sm text-gray-500 mb-6">Sans effet sur le stock</p>
 
       {prefill && (
         <div className="flex items-center gap-2 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800 mb-2">

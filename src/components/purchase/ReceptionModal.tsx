@@ -65,7 +65,7 @@ export function ReceptionModal({ o, today, onClose, onDone }: { o: OrderView; to
       answered = true
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error ?? `Erreur ${res.status}`)
-      let message = `${json.receptionNumber} enregistré : le stock est à jour.`
+      let message = `${json.receptionNumber} enregistré${taken.some(l => !l.service) ? " : le stock est à jour" : ""}.`
       if (file) {
         const fd = new FormData(); fd.append("file", file)
         const up = await fetch(`/api/achats/${o.id}/receptions/${json.receptionId}/bl-fournisseur`, { method: "POST", body: fd }).catch(() => null)
@@ -88,14 +88,14 @@ export function ReceptionModal({ o, today, onClose, onDone }: { o: OrderView; to
         <div className="space-y-4">
           <div className="grid sm:grid-cols-3 gap-3">
             <L label="Date de réception *"><input type="date" className={field} max={today} value={date} onChange={e => setDate(e.target.value)} /></L>
-            <L label="Type de réception"><select className={field} value={kind} onChange={e => setKind(e.target.value as "depot" | "direct")}><option value="depot">Entrée dans un dépôt</option>{o.directId && <option value="direct" disabled={!o.directTargets.length}>Livraison directe au client{o.directTargets.length ? "" : " (aucune facture à livrer)"}</option>}</select></L>
+            {hasStock && <L label="Type de réception"><select className={field} value={kind} onChange={e => setKind(e.target.value as "depot" | "direct")}><option value="depot">Entrée dans un dépôt</option>{o.directId && <option value="direct" disabled={!o.directTargets.length}>Livraison directe au client{o.directTargets.length ? "" : " (aucune facture à livrer)"}</option>}</select></L>}
             {kind === "depot" && hasStock && <L label="Dépôt de réception *"><select className={field} value={depot} onChange={e => setDepot(e.target.value)}><option value="">Choisir le dépôt…</option>{o.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></L>}
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
             <thead><tr className="bg-gray-50 text-xs text-gray-600"><th className="text-left px-3 py-2">Produit</th><th className="text-right px-3 py-2">Commandé</th><th className="text-right px-3 py-2">Déjà reçu</th><th className="text-right px-3 py-2">Reste</th><th className="text-right px-3 py-2 w-36">Quantité reçue maintenant</th>{(kind === "direct" || o.warehouses.length > 1 && todo.length > 1) && <th className="text-left px-3 py-2 w-56">{kind === "direct" ? "Facture client livrée" : "Autre dépôt pour cette ligne"}</th>}</tr></thead>
             <tbody className="divide-y divide-gray-100">{lines.map(l => (
               <tr key={l.id}>
-                <td className="px-3 py-2"><span className="font-mono text-xs text-gray-500 block">{l.code ?? "Sans code"}</span>{l.name}{l.service && <span className="block text-xs text-gray-500">{l.productId ? "Prestation" : "Ligne sans fiche produit"} : aucune entrée en stock</span>}</td>
+                <td className="px-3 py-2"><span className="font-mono text-xs text-gray-500 block">{l.code ?? "Sans code"}</span>{l.name}{l.service && <span className="block text-xs text-gray-500">{l.kind} : aucune entrée en stock</span>}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{l.ordered.toLocaleString("fr")}</td><td className="px-3 py-2 text-right tabular-nums">{l.received.toLocaleString("fr")}</td><td className="px-3 py-2 text-right tabular-nums font-semibold">{l.rest.toLocaleString("fr")}</td>
                 <td className="px-3 py-2"><input aria-label={`Quantité reçue maintenant ${l.name}`} type="number" min="0" max={l.rest} step="any" className={`${field} text-right ${l.now > l.rest ? "border-red-400" : ""}`} value={qty[l.id] ?? ""} onChange={e => setQty({ ...qty, [l.id]: e.target.value })} />{l.now > l.rest && <span className="block text-xs text-red-600 text-right">Maximum {l.rest}</span>}</td>
                 {(kind === "direct" || o.warehouses.length > 1 && todo.length > 1) && <td className="px-3 py-2">{l.service ? "-" : kind === "direct"
@@ -115,7 +115,7 @@ export function ReceptionModal({ o, today, onClose, onDone }: { o: OrderView; to
         <div className="space-y-4 text-sm">
           <p className="text-gray-600">Vous allez enregistrer un bon de réception daté du <strong>{new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Africa/Conakry" })}</strong>.{taken.some(l => !l.service) && kind === "depot" && " Le stock physique augmente immédiatement."}{kind === "direct" && " La marchandise est livrée au client sans passer par un dépôt."} Une réception validée ne se modifie plus : une erreur se corrige par un retour fournisseur ou un inventaire.</p>
           <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg">{taken.map(l => (
-            <li key={l.id} className="flex flex-wrap justify-between gap-2 px-4 py-2.5"><span><strong>{l.code}</strong> {l.name}<span className="block text-xs text-gray-500">{l.service ? (l.productId ? "Prestation, sans stock" : "Ligne sans fiche produit, sans stock") : kind === "direct" ? o.directTargets.find(t => t.id === target[l.id])?.label : depotName(l.depotId)}{o.prices && l.costPerUnit != null && !l.service && ` · coût de revient prévu ${formatCurrency(l.costPerUnit, o.companyCurrency)} par unité`}</span></span>
+            <li key={l.id} className="flex flex-wrap justify-between gap-2 px-4 py-2.5"><span><strong>{l.code}</strong> {l.name}<span className="block text-xs text-gray-500">{l.service ? `${l.kind}, sans stock` : kind === "direct" ? o.directTargets.find(t => t.id === target[l.id])?.label : depotName(l.depotId)}{o.prices && l.costPerUnit != null && !l.service && ` · coût de revient prévu ${formatCurrency(l.costPerUnit, o.companyCurrency)} par unité`}</span></span>
               <span className="text-right"><strong className="text-emerald-700">+{l.now.toLocaleString("fr")}</strong><span className="block text-xs text-gray-500">Restera {(l.rest - l.now).toLocaleString("fr")} à recevoir</span></span></li>))}</ul>
           {(bl || file || reserves) && <p className="text-gray-600">{[bl && `BL fournisseur ${bl}`, file && `fichier « ${file.name} »`, reserves && `réserves : ${reserves}`].filter(Boolean).join(" · ")}</p>}
           <div className="flex justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={() => setStep("saisie")}>Corriger</Button><Button disabled={busy} onClick={submit}>{busy ? "Enregistrement…" : "Confirmer la réception"}</Button></div>

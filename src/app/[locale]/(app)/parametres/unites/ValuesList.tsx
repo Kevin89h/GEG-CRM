@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import { Button } from "@/components/ui/Button"
 import { LISTS, sortValues, type CatalogValue, type ListName } from "@/lib/catalog-refs"
@@ -29,7 +30,7 @@ export default function ValuesList({ list, rows: all, measures, onChange }: { li
   const ready = list === "contenance" ? capacity.trim() && measure : list === "mesure" ? name.trim() && family && factor.trim() : name.trim()
   return (
     <section className={box} data-testid={`list-${list}`}>
-      <h2 className="text-lg font-semibold text-gray-900">{def.label}</h2><p className="text-gray-500">{def.hint}</p>
+      <h2 className="text-lg font-semibold text-gray-900">{def.label}{def.hint && <InfoTip text={def.hint} />}</h2>
       <form className="flex flex-wrap items-end gap-3 mt-2 font-medium text-gray-700" onSubmit={e => { e.preventDefault(); run("POST", { list, name, capacity, measure, family, factor, label }, v => `« ${full(v)} » ajouté à la liste.`) }}>
         {list === "contenance" ? <>
           <label>Contenance<input data-testid="v-capacity" inputMode="decimal" className={`${input} block w-32`} value={capacity} onChange={e => setCapacity(e.target.value)} /></label>

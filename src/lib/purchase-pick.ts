@@ -1,6 +1,7 @@
-// Lists offered by the purchase entry form (server only): goods and services that can be bought, active suppliers.
+// Lists offered by the purchase entry form (server only): goods, consumables and services that can be bought, active suppliers.
 import { createCompanyClient } from "@/lib/company"
 import { fetchAll } from "@/lib/fetch-all"
+import { isStocked } from "@/lib/product-labels"
 import type { PickProduct } from "@/components/purchase/ProductSelect"
 import { loadTaxParams } from "@/lib/purchase-server"
 import type { TaxParam } from "@/lib/purchase"
@@ -17,7 +18,7 @@ export async function purchaseLists(): Promise<{ products: PickProduct[]; suppli
   return {
     schema, taxParams, today: new Date().toISOString().slice(0, 10),
     products: p.filter(x => x.can_be_purchased !== false && x.product_type !== "discount" && x.packaging_status !== "a_valider")
-      .map(x => ({ id: x.id, name: x.name, code: x.product_code, reference: x.reference, brand: x.brand, packaging: x.packaging === "Autre" ? x.packaging_other : x.packaging, service: x.product_type === "service" })),
+      .map(x => ({ id: x.id, name: x.name, code: x.product_code, reference: x.reference, brand: x.brand, packaging: x.packaging === "Autre" ? x.packaging_other : x.packaging, service: !isStocked(x.product_type), type: x.product_type })),
     suppliers: s.map(x => ({ id: x.id, name: x.name, currency: x.currency ?? "GNF", payment_terms: x.payment_terms })),
   }
 }

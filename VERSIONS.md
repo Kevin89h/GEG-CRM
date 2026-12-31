@@ -5,6 +5,7 @@ le détail technique est dans l'historique Git (`git log`). Rien n'est affiché 
 
 | Version | Date | Contenu | Code |
 |---|---|---|---|
+| 1.6 | 31/12/2026 | Parcours 1 : consommable hors stock dans toutes les opérations (achat, réception, vente, livraison, retour, coûts), changement de type bloqué tant que l'article a du stock, des réservations ou des opérations en cours, phrases grises sous les titres supprimées, raccourcies ou placées en infobulle dans tout le CRM. Migration `20270105120000` | tag `recette-1.6` |
 | 1.5.1 | 31/12/2026 | Parcours 1 : le type Consommable s'affiche comme un article non suivi en stock (fiche, formulaires, tableau de bord du stock, dépôts, choix des ajustements et des inventaires). Le moteur de stock n'est pas modifié | tag `recette-1.5.1` |
 | 1.5 | 31/12/2026 | Fiche produit simplifiée : quatre indicateurs, onglets Aperçu, Prix et valorisation, Disponibilité, Fiche de stock et Documents, menu Actions, formulaire de modification identique à la création, anciennes données dans « Informations historiques », valeur du stock à 0 sans stock | tag `recette-1.5` |
 | 1.4.2 | 31/12/2026 | Formulaire produit : description indiquée comme facultative, avec un exemple grisé, à la création et à la modification | tag `recette-1.4.2`. Le tag `recette-1.4.1`, posé par erreur sur le code de la 1.4, n'est pas une livraison |

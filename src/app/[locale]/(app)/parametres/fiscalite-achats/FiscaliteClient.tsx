@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/Button"
@@ -26,8 +27,8 @@ export default function FiscaliteClient({ rows, company, editable }: { rows: Tax
   const label = "block text-sm font-medium text-gray-700 space-y-1"
   return (
     <div className="space-y-5">
-      <div><h2 className="text-lg font-semibold text-gray-900">Fiscalité des achats, {company}</h2>
-        <p className="text-sm text-gray-600">Seuls les taux confirmés par le comptable sont proposés dans les commandes fournisseurs.{!editable && " Lecture seule : les taux sont enregistrés par un Admin ou un Super admin."}</p></div>
+      <div><div className="flex items-center gap-1"><h2 className="text-lg font-semibold text-gray-900">Fiscalité des achats, {company}</h2><InfoTip text="Seuls les taux confirmés par le comptable sont proposés dans les commandes fournisseurs." /></div>
+        {!editable && <p className="text-sm text-gray-600">Lecture seule : réservé aux Admins et Super admins.</p>}</div>
       {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-4 py-2.5">{error}</p>}
       {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 rounded-lg px-4 py-2.5">{done}</p>}
       <section className="bg-white border border-gray-200 rounded-xl overflow-x-auto">

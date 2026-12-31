@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button"
 import { Select } from "@/components/ui/Select"
 import { Modal } from "@/components/ui/Modal"
 import { formatDate, shortDash } from "@/lib/utils"
+import { offStockLabel } from "@/lib/product-labels"
 import { deliveryLineKind, mergeDeliveryParts, suggestProducts } from "@/lib/delivery-rules"
 import { usePerms } from "@/components/PermissionsProvider"
 
@@ -73,7 +74,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
   const warehouses = allWarehouses.filter(w => w.kind !== "direct" && w.kind !== "isolated")
   const directWarehouse = allWarehouses.find(w => w.kind === "direct") ?? null
   const [lines, setLines] = useState<DNLine[]>(() =>
-    initialLines.map(l => ({ ...l, warehouse_id: isComment(l) ? null : (l.warehouse_id || null) }))
+    initialLines.map(l => ({ ...l, warehouse_id: isComment(l) || deliveryLineKind(l) === "consumable" ? null : (l.warehouse_id || null) }))
   )
   const qtyIn = (productId: string | null | undefined, warehouseId: string) => stock.find(s => s.product_id === productId && s.warehouse_id === warehouseId)?.quantity ?? 0
   const totalStock = (productId: string | null | undefined) => warehouses.reduce((s, w) => s + qtyIn(productId, w.id), 0)
@@ -107,6 +108,10 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
   const kind = (l: DNLine) => deliveryLineKind(l)
   const unlinkedLines = lines.filter(l => kind(l) === "unlinked" && Number(l.quantity) > 0)
   const stockLines = lines.filter(l => kind(l) === "product")
+  /** consumables: delivered with their quantity, never from a warehouse */
+  const freeLines = lines.filter(l => kind(l) === "consumable" && Number(l.quantity) > 0)
+  const inNote = (l: DNLine) => kind(l) === "product" || kind(l) === "consumable"
+  const hasStock = stockLines.length > 0
   const [linking, setLinking] = useState<string | null>(null)
   const [linkInfo, setLinkInfo] = useState<string | null>(null)
 
@@ -137,7 +142,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
   // Appliquer le dépôt par défaut à toutes les lignes sans dépôt
   function applyDefaultWarehouse(wid: string) {
     setDefaultWarehouse(wid)
-    setLines(prev => prev.map(l => isComment(l) ? l : ({ ...l, warehouse_id: l.warehouse_id || wid })))
+    setLines(prev => prev.map(l => kind(l) !== "product" ? l : ({ ...l, warehouse_id: l.warehouse_id || wid })))
   }
 
   async function confirmDelivery() {
@@ -261,7 +266,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
           )}
           {dn.status === "delivered" && (
             <div className="flex items-center gap-2 text-emerald-600 font-medium text-sm px-3 py-2 bg-emerald-50 rounded-lg">
-              <CheckCircle className="w-4 h-4" /> Livraison confirmée - stock sorti
+              <CheckCircle className="w-4 h-4" /> {hasStock ? "Livraison confirmée - stock sorti" : "Livraison confirmée"}
             </div>
           )}
         </div>
@@ -270,7 +275,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
       {proof && dn.status === "delivered" && <SignedCopy proof={proof} number={dn.number} locale={locale} />}
 
       {/* Dépôt par défaut (draft seulement) */}
-      {canConfirm && warehouses.length > 0 && (
+      {canConfirm && hasStock && warehouses.length > 0 && (
         <div className="bg-blue-50 border border-blue-100 rounded-xl px-5 py-4 mb-6 flex items-center gap-4">
           <Truck className="w-4 h-4 text-blue-500 flex-shrink-0" />
           <p className="text-sm text-blue-700 flex-1">Appliquer un dépôt aux lignes qui n&apos;en ont pas encore (choix manuel) :</p>
@@ -343,7 +348,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
               <tr key={l.id} className={kind(l) === "unlinked" ? "bg-amber-50/60" : kind(l) === "service" ? "opacity-60" : ""} data-kind={kind(l)}>
                 <td className="px-4 py-3 font-medium text-gray-900">
                   {l.split_of ? <span className="text-xs text-gray-500 font-normal">↳ suite de la ligne (autre dépôt)</span> : l.description}
-                  {kind(l) === "product" && !l.split_of && (
+                  {inNote(l) && !l.split_of && (
                     <div className="mt-0.5 text-xs font-normal text-gray-500" data-testid="product-details">
                       {[l.product_code, l.brand, l.packaging, !l.packaging && l.unit ? `unité : ${l.unit}` : null].filter(Boolean).join(" · ") || "-"}
                     </div>
@@ -354,13 +359,13 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                       {warehouses.map(w => ` · ${w.name} : ${fmtQ(qtyIn(l.product_id, w.id))}`).join("")}
                     </div>
                   )}
-                  {kind(l) === "product" && !l.split_of && l.invoice_line_id && remaining[l.invoice_line_id] && (
+                  {inNote(l) && !l.split_of && l.invoice_line_id && remaining[l.invoice_line_id] && (
                     <div className="mt-0.5 text-xs font-normal text-gray-500">
                       Facturé {fmtQ(remaining[l.invoice_line_id].invoiced)} · déjà livré {fmtQ(remaining[l.invoice_line_id].delivered)} · reste {fmtQ(remaining[l.invoice_line_id].remaining)}
                     </div>
                   )}
                   {kind(l) === "service" && (
-                    <span className="ml-2 text-xs text-gray-400 font-normal">(prestation - pas de stock)</span>
+                    <span className="ml-2 text-xs text-gray-400 font-normal">({offStockLabel(l.product_id, l.product_type).toLowerCase()}, sans stock)</span>
                   )}
                   {kind(l) === "unlinked" && (
                     <div className="mt-1 font-normal">
@@ -376,11 +381,11 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                           <option value="">{linking === l.id ? "Rattachement…" : "Rattacher à la fiche…"}</option>
                           {suggestProducts(l.description, products).length > 0 && (
                             <optgroup label="Suggestions (à vérifier)">
-                              {suggestProducts(l.description, products).map(p => <option key={`s-${p.id}`} value={p.id}>{p.name}{p.reference ? ` - ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : ""}</option>)}
+                              {suggestProducts(l.description, products).map(p => <option key={`s-${p.id}`} value={p.id}>{p.name}{p.reference ? ` - ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : p.product_type === "consumable" ? " (consommable)" : ""}</option>)}
                             </optgroup>
                           )}
                           <optgroup label="Toutes les fiches actives">
-                            {products.map(p => <option key={p.id} value={p.id}>{p.name}{p.reference ? ` - ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : ""}</option>)}
+                            {products.map(p => <option key={p.id} value={p.id}>{p.name}{p.reference ? ` - ${p.reference}` : ""}{p.product_type === "service" ? " (prestation)" : p.product_type === "consumable" ? " (consommable)" : ""}</option>)}
                           </optgroup>
                         </select>
                       )}
@@ -388,7 +393,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  {canConfirm && kind(l) === "product" ? (
+                  {canConfirm && inNote(l) ? (
                     <input
                       type="number" min="0" step="any"
                       value={l.quantity}
@@ -427,7 +432,7 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
                       <span className="text-gray-600 text-xs">{warehouseLabel(l.warehouse_id)}</span>
                     )
                   ) : (
-                    <span className="text-gray-300 text-xs">-</span>
+                    <span className="text-gray-500 text-xs">{kind(l) === "consumable" ? "Non suivi en stock" : "-"}</span>
                   )}
                 </td>
               </tr>
@@ -454,9 +459,10 @@ export default function BonLivraisonClient({ dn, proof = null, lines: initialLin
           <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
             <Truck className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold mb-1">Sortie de stock définitive</p>
+              <p className="font-semibold mb-1">{hasStock ? "Sortie de stock définitive" : "Livraison définitive"}</p>
               <p>
-                {stockLines.length} produit(s) seront retirés du stock.
+                {hasStock && `${stockLines.length} produit${stockLines.length > 1 ? "s seront retirés" : " sera retiré"} du stock. `}
+                {freeLines.length > 0 && `${freeLines.length} consommable${freeLines.length > 1 ? "s livrés" : " livré"} sans mouvement de stock. `}
                 Cette action est irréversible.
               </p>
             </div>

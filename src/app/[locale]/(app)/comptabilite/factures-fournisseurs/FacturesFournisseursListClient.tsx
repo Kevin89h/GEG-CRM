@@ -199,7 +199,6 @@ export default function FacturesFournisseursListClient({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Factures fournisseurs</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Gérez vos achats et dépenses directement</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canPay && (

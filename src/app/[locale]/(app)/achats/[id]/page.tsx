@@ -6,6 +6,7 @@ import { depotLabel } from "@/lib/depots"
 import { fetchAll, fetchByIds, joinOne } from "@/lib/fetch-all"
 import { readEvents, loadTaxParams, loadTerms, seesPurchasePrices } from "@/lib/purchase-server"
 import { EXCLUDED_COSTS, PRICE_GAP, entersStock, purchaseAmounts, purchaseStage } from "@/lib/purchase"
+import { offStockLabel } from "@/lib/product-labels"
 import AchatDetailClient, { type OrderView } from "./AchatDetailClient"
 
 type Ev = { id: string; event_type: string; payload: Record<string, unknown> | null; created_at: string; user_id: string | null }
@@ -78,7 +79,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
       const got = receptions.flatMap(r => r.purchase_reception_lines).filter(r => r.order_line_id === l.id)
       return {
         id: l.id, productId: l.product_id, code: (p?.product_code as string) ?? null, reference: (p?.reference as string) ?? null, name: (p?.name as string) ?? l.description, description: l.description,
-        packaging: ((p?.packaging === "Autre" ? p?.packaging_other : p?.packaging) as string) ?? null, unit: (joinOne(p?.unit as { name: string } | null)?.name) ?? null, service: !entersStock(l.product_id, p?.product_type as string | null),
+        packaging: ((p?.packaging === "Autre" ? p?.packaging_other : p?.packaging) as string) ?? null, unit: (joinOne(p?.unit as { name: string } | null)?.name) ?? null, service: !entersStock(l.product_id, p?.product_type as string | null), kind: offStockLabel(l.product_id, p?.product_type as string | null), type: (p?.product_type as string) ?? null,
         ordered: Number(l.quantity), received: Math.max(Number(l.qty_received ?? 0), got.reduce((s, r) => s + Number(r.quantity), 0)),
         price: prices ? Number(l.fob_unit_price) : null, feePerUnit: prices && c?.company != null && goods != null ? Number(c.company) - goods : null, costPerUnit: prices && c?.company != null ? Number(c.company) : null,
       }
@@ -90,7 +91,7 @@ export default async function AchatDetailPage({ params, searchParams }: { params
         id: r.id, number: r.number, date: (q?.date as string) ?? r.received_at.slice(0, 10), recordedAt: r.received_at, by: who.get(r.user_id ?? "") ?? "-",
         supplierBl: (q?.supplier_bl as string) ?? null, supplierBlDate: (q?.supplier_bl_date as string) ?? null, reserves: (q?.reserves as string) ?? r.notes, supplierFile: supplierFile.get(r.id) ?? null,
         documentId: d?.id ?? null, signed: d?.status === "cloture", proofName: d?.proof_name ?? null, provisional: r.purchase_reception_lines.some(l => l.cost_provisional),
-        lines: r.purchase_reception_lines.map(l => ({ description: l.description, ...productOf(l.order_line_id), quantity: Number(l.quantity), warehouse: l.warehouse_id ? wh.get(l.warehouse_id) ?? "-" : "Sans stock (service)", cost: prices && l.cost_unit != null ? Number(l.cost_unit) : null, costInitial: prices && l.cost_unit_initial != null ? Number(l.cost_unit_initial) : null })),
+        lines: r.purchase_reception_lines.map(l => ({ description: l.description, ...productOf(l.order_line_id), quantity: Number(l.quantity), warehouse: l.warehouse_id ? wh.get(l.warehouse_id) ?? "-" : "Sans stock", cost: prices && l.cost_unit != null ? Number(l.cost_unit) : null, costInitial: prices && l.cost_unit_initial != null ? Number(l.cost_unit_initial) : null })),
       }
     }),
     invoices: invoices.map(i => ({

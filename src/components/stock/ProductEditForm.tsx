@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import { Save } from "lucide-react"
 import { Button } from "@/components/ui/Button"
@@ -20,13 +21,15 @@ const toForm = (p: ProductSheet) => ({
 })
 
 /** Same fields, same order as the creation form (GEG 31/12/2026). A stored value that is no longer in the form is never sent back, so never erased. */
-export default function ProductEditForm({ product, lists, packagings, seeBuy, oldPackaging, busy, error, onError, onSave, onCancel }: {
-  product: ProductSheet; lists: CatalogLists; packagings: Packaging[]; seeBuy: boolean; oldPackaging: string | null; busy: boolean; error: string | null
+export default function ProductEditForm({ product, lists, packagings, seeBuy, oldPackaging, blockers, busy, error, onError, onSave, onCancel }: {
+  product: ProductSheet; lists: CatalogLists; packagings: Packaging[]; seeBuy: boolean; oldPackaging: string | null; /** stock, reservations and operations in progress: the type cannot leave the stock follow-up */ blockers: string[]; busy: boolean; error: string | null
   onError: (e: string | null) => void; onSave: (body: Record<string, unknown>) => void; onCancel: () => void
 }) {
   const [form, setForm] = useState(() => toForm(product))
   const f = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => { setForm(x => ({ ...x, [k]: v })); onError(null) }
   const goods = isGoods(form.cl.product_type), discount = form.cl.product_type === "discount"
+
+  const stuck = isStocked(product.product_type) && !isStocked(form.cl.product_type) && blockers.length > 0
 
   function save() {
     const n = (v: string) => (v === "" ? null : Number(v))
@@ -56,13 +59,13 @@ export default function ProductEditForm({ product, lists, packagings, seeBuy, ol
           <label>Référence commerciale<input data-testid="edit-reference" className={input} value={form.reference} onChange={e => f("reference", e.target.value)} /><span className={hint}>Facultative : seulement si une référence existe déjà</span></label>
         </div></section>
       <section><h3 className={title}>Classification</h3>
-        <div className="grid sm:grid-cols-2 gap-4"><ClassementFields lists={lists} value={form.cl} onChange={c => f("cl", c)} className={input} keep={[product.category, product.subcategory]} /></div></section>
-      {goods && <section><h3 className={title}>Conditionnement</h3>
+        <div className="grid sm:grid-cols-2 gap-4"><ClassementFields lists={lists} value={form.cl} onChange={c => f("cl", c)} className={input} keep={[product.category, product.subcategory]} /></div>
+        {stuck && <div role="alert" data-testid="type-bloque" className="mt-3 font-normal text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><p className="font-medium">Changement de type impossible tant que cet article est suivi en stock :</p><ul className="list-disc pl-5">{blockers.map(b => <li key={b}>{b}</li>)}</ul></div>}</section>
+      {goods && <section><h3 className={title}>Conditionnement<InfoTip text="Une fiche correspond à un seul conditionnement. Aucune quantité n'est convertie." /></h3>
         <div className="grid sm:grid-cols-2 gap-4"><label>Conditionnement *<select className={input} data-testid="packaging-select" value={form.unit_id} onChange={e => f("unit_id", e.target.value)}>
           {!product.unit?.kind && <option value={product.unit?.id ?? ""}>{oldPackaging ? `Ancienne valeur « ${oldPackaging} », à confirmer` : "À renseigner"}</option>}
           {product.unit?.kind && !packagings.some(p => p.id === product.unit!.id) && <option value={product.unit.id}>{product.unit.name} (désactivé)</option>}
-          {packagings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <p className="self-end pb-1 text-xs font-normal text-gray-500">Une fiche = un conditionnement. Aucune quantité n&apos;est convertie.</p></div></section>}
+          {packagings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div></section>}
       {!discount && <section><h3 className={title}>Prix indicatifs</h3>
         <div className="grid sm:grid-cols-2 gap-4">
           {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", isStocked(form.cl.product_type) ? "Repère. Le coût réel vient des réceptions." : "Repère saisi à la main.")}
@@ -70,7 +73,7 @@ export default function ProductEditForm({ product, lists, packagings, seeBuy, ol
         </div></section>}
       <section><h3 className={title}>Description</h3><textarea aria-label="Description" aria-describedby="edit-description-hint" data-testid="edit-description" rows={2} className={`${input} placeholder:text-gray-400`} placeholder={DESCRIPTION_EXAMPLE} value={form.description} onChange={e => f("description", e.target.value)} /><span id="edit-description-hint" className={hint}>{DESCRIPTION_HINT}</span></section>
       {error && <p role="alert" className="font-normal text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-      <div className="flex flex-wrap items-center justify-end gap-2 pr-14 sm:pr-0"><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy || !form.name.trim()}><Save className="w-4 h-4" /> {busy ? "Enregistrement…" : "Enregistrer"}</Button></div>
+      <div className="flex flex-wrap items-center justify-end gap-2 pr-14 sm:pr-0"><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy || stuck || !form.name.trim()}><Save className="w-4 h-4" /> {busy ? "Enregistrement…" : "Enregistrer"}</Button></div>
     </form>
   )
 }

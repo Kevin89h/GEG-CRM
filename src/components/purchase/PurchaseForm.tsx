@@ -1,5 +1,7 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
+import { offStockLabel } from "@/lib/product-labels"
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertTriangle, Plus, Trash2 } from "lucide-react"
@@ -7,7 +9,7 @@ import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { usePerms } from "@/components/PermissionsProvider"
 import { formatCurrency } from "@/lib/utils"
-import { COST_TYPES, EXCLUDED_COSTS, INCOTERMS, costLabel, doubleEntryWarnings, incotermWarnings, purchaseAmounts, type PurchaseTerms, type TaxParam } from "@/lib/purchase"
+import { COST_TYPES, EXCLUDED_COSTS, INCOTERMS, costLabel, doubleEntryWarnings, incotermWarnings, purchaseAmounts, type PurchaseTerms, type TaxParam, OFF_STOCK_LABEL } from "@/lib/purchase"
 import { ProductSelect, type PickProduct } from "./ProductSelect"
 import { TaxFields, taxMissing, type TaxValue } from "./TaxFields"
 
@@ -64,12 +66,13 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
     included_costs: costs.filter(c => c.treatment === "included").map(c => ({ type: c.type, label: c.label || costLabel(c.type), amount: c.amount === "" ? null : num(c.amount) })),
     supplier_cost_ids: costs.filter(c => c.treatment === "supplier").map(c => String(c.key)),
   }), [f, costs, taxParam])
+  const typeOf = (l: LineRow) => products.find(p => p.id === l.product_id)?.type
   const isService = (l: LineRow) => products.find(p => p.id === l.product_id)?.service === true
   const added = costs.filter(c => c.treatment === "supplier" || c.treatment === "third")
   const a = purchaseAmounts({ discountPct: num(f.discount) || 0, currency: f.currency },
     lines.map(l => ({ quantity: num(l.quantity) || 0, price: num(l.price) || 0, stock: !!l.product_id && !isService(l) })),
     added.map(c => ({ id: String(c.key), type: c.type, amount: num(c.amount) || 0, currency: c.currency })), terms)
-  const warnings = [...incotermWarnings(f.incoterm, added.map(c => c.type)), ...doubleEntryWarnings(lines.filter(isService).map(l => ({ label: l.description, amount: (num(l.quantity) || 0) * (num(l.price) || 0) })), added.filter(c => c.currency === f.currency).map(c => ({ label: c.label || costLabel(c.type), amount: num(c.amount) || 0 })))]
+  const warnings = [...incotermWarnings(f.incoterm, added.map(c => c.type)), ...doubleEntryWarnings(lines.filter(l => typeOf(l) === "service").map(l => ({ label: l.description, amount: (num(l.quantity) || 0) * (num(l.price) || 0) })), added.filter(c => c.currency === f.currency).map(c => ({ label: c.label || costLabel(c.type), amount: num(c.amount) || 0 })))]
 
   function check(): string | null {
     if (!supplierName) return "Choisissez le fournisseur"
@@ -143,8 +146,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">{initial ? `Modifier le brouillon ${initial.number}` : "Nouvelle commande fournisseur"}</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Un brouillon n&apos;engage à rien : aucun effet sur le stock ni sur les prévisions, rien n&apos;est envoyé au fournisseur.</p>
+          <div className="flex items-center gap-1"><h1 className="text-2xl font-bold text-gray-900">{initial ? `Modifier le brouillon ${initial.number}` : "Nouvelle commande fournisseur"}</h1><InfoTip text="Un brouillon n'a aucun effet sur le stock ni sur les prévisions, et rien n'est envoyé au fournisseur." /></div>
         </div>
         {buttons}
       </div>
@@ -177,7 +179,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
 
         <Card title="Montants">
           <Row label="Marchandises HT" value={money(a.goods)} />
-          {a.services > 0 && <Row label="Prestations HT, hors stock" value={money(a.services)} />}
+          {a.services > 0 && <Row label={OFF_STOCK_LABEL} value={money(a.services)} />}
           {a.discount > 0 && <Row label={`Remise (${f.discount} %)`} value={`- ${money(a.discount)}`} />}
           {a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} />
@@ -196,18 +198,19 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
             <tr key={l.key}>
               <td className="py-1"><ProductSelect label={`Produit ligne ${i + 1}`} products={products} value={l.product_id} onPick={p => setLine(l.key, { product_id: p.id, description: p.name })} />
                 {!l.product_id && l.description && <span className="text-xs text-amber-700">Ligne libre « {l.description} » : choisissez sa fiche du catalogue</span>}</td>
-              <td className="py-1 pl-2 text-gray-600">{isService(l) ? <span className="text-xs">Prestation, sans stock</span> : products.find(p => p.id === l.product_id)?.packaging ?? "-"}</td>
+              <td className="py-1 pl-2 text-gray-600">{isService(l) ? <span className="text-xs">{offStockLabel(l.product_id, typeOf(l))}, sans stock</span> : products.find(p => p.id === l.product_id)?.packaging ?? "-"}</td>
               <td className="py-1 pl-2"><input aria-label={`Quantité ligne ${i + 1}`} type="number" min="0" step="any" className={field + " text-right"} value={l.quantity} onChange={e => setLine(l.key, { quantity: e.target.value })} /></td>
               <td className="py-1 pl-2"><input aria-label={`Prix ligne ${i + 1}`} type="number" min="0" step="any" className={field + " text-right"} value={l.price} onChange={e => setLine(l.key, { price: e.target.value })} /></td>
               <td className="py-1 pl-2 text-right tabular-nums">{money((num(l.quantity) || 0) * (num(l.price) || 0))}</td>
               <td className="py-1 pl-2"><button type="button" title="Retirer cette ligne" aria-label={`Retirer la ligne ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter(x => x.key !== l.key))} className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-30"><Trash2 className="w-4 h-4" /></button></td>
             </tr>))}</tbody>
         </table></div>
-        {lines.some(isService) && <p className="mt-2 text-xs text-gray-600">Une prestation n&apos;entre ni en stock, ni dans le coût des marchandises. Un transport, une douane ou une manutention lié à ces marchandises se saisit dans « Frais annexes ».</p>}
+        {lines.some(l => typeOf(l) === "consumable") && <p className="mt-2 text-xs text-gray-600">Un consommable n&apos;entre ni en stock, ni dans le coût des marchandises.</p>}
+        {lines.some(l => typeOf(l) === "service") && <p className="mt-2 text-xs text-gray-600">Une prestation n&apos;entre ni en stock, ni dans le coût des marchandises. Un transport, une douane ou une manutention lié à ces marchandises se saisit dans « Frais annexes ».</p>}
         <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => setLines(ls => [...ls, newLine()])}><Plus className="w-3.5 h-3.5" /> Ajouter un produit</Button>
       </Card>
 
-      <Card title="Frais annexes">
+      <Card title={<>Frais annexes<InfoTip text="Un frais déjà compris dans le prix est noté pour information, sans être ajouté au coût. L'assurance et l'avance de TVA n'entrent pas dans le coût du stock." /></>}>
         {costs.length > 0 && <div className="overflow-x-auto"><table className="w-full text-sm min-w-[860px]">
           <thead><tr className="text-xs text-gray-500 text-left"><th className="pb-2 font-medium w-52">Nature</th><th className="pb-2 pl-2 font-medium">Libellé</th><th className="pb-2 pl-2 font-medium w-36">Montant</th><th className="pb-2 pl-2 font-medium w-24">Devise</th><th className="pb-2 pl-2 font-medium w-64">Déjà compris dans le prix ? *</th><th className="pb-2 pl-2 font-medium w-28">Coût du stock</th><th className="w-10" /></tr></thead>
           <tbody>{costs.map((c, i) => (
@@ -224,7 +227,6 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
         </table></div>}
         {warnings.map(w => <p key={w} className="flex gap-2 mt-3 p-3 rounded-lg bg-amber-50 text-amber-800 text-sm"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{w}</p>)}
         <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => setCosts(cs => [...cs, { key: ++uid, type: "transport_maritime", label: "", amount: "", currency: f.currency, treatment: "" }])}><Plus className="w-3.5 h-3.5" /> Ajouter un frais</Button>
-        <p className="text-xs text-gray-500 mt-3">Un frais déjà compris dans le prix est noté pour information et n&apos;est jamais ajouté une seconde fois au coût. L&apos;assurance et l&apos;avance de TVA n&apos;entrent pas dans le coût du stock.</p>
       </Card>
 
       <Card title="Notes et conditions">
@@ -256,7 +258,7 @@ export function PurchaseForm({ locale, schema, today, products, suppliers: initi
   )
 }
 
-export function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+export function Card({ title, children, action }: { title: React.ReactNode; children: React.ReactNode; action?: React.ReactNode }) {
   return <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-5"><div className="flex items-center justify-between gap-3 mb-3"><h2 className="font-semibold text-gray-900">{title}</h2>{action}</div>{children}</section>
 }
 export function L({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {

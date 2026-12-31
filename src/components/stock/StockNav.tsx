@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -72,10 +73,11 @@ export default function StockNav({ locale }: { locale: string }) {
   )
 }
 
-export function StockTitle({ title, subtitle, children }: { title: string; subtitle?: React.ReactNode; children?: React.ReactNode }) {
+/** Title of a stock page. `subtitle`: only what is needed to read the data (company, period, restriction). `info`: secondary explanation, behind the information icon. */
+export function StockTitle({ title, subtitle, info, children }: { title: string; subtitle?: React.ReactNode; info?: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold text-gray-900">{title}</h1>{subtitle && <p className="text-sm text-gray-500 mt-0.5">{subtitle}</p>}</div>
+      <div><div className="flex items-center gap-1"><h1 className="text-2xl font-bold text-gray-900">{title}</h1>{info && <InfoTip text={info} />}</div>{subtitle && <p className="text-sm text-gray-500 mt-0.5">{subtitle}</p>}</div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
   )

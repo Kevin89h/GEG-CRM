@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Search } from "lucide-react"
 
-export interface PickProduct { id: string; name: string; code: string | null; reference: string | null; brand: string | null; packaging: string | null; service?: boolean }
+export interface PickProduct { id: string; name: string; code: string | null; reference: string | null; brand: string | null; packaging: string | null; /** not followed in stock */ service?: boolean; type?: string | null }
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
 export const productText = (p: PickProduct) => [p.code, p.name].filter(Boolean).join(" - ")
 

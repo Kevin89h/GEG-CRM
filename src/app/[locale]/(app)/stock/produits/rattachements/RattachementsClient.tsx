@@ -3,6 +3,7 @@
 // Correspondence of the historical lines: old FREE lines of quotes and invoices (no catalogue product) are
 // linked to catalogue fiches in a separate table. The documents are never modified (amounts, VAT, PDF, stock).
 // Actions (link, validate, correct, cancel) only with "produits.gerer"; the server checks everything again.
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { useSticky } from "@/lib/use-sticky"
 import { useParams } from "next/navigation"
@@ -276,12 +277,8 @@ export default function RattachementsClient({ canManageInitial, companyName }: {
     <div>
       <div className="flex items-start gap-3 mb-4">
         <div className="flex-1 min-w-0">
-          <h1 className="text-2xl font-bold text-gray-900">Correspondance des lignes historiques</h1>
-          <p className="text-gray-500 text-sm mt-0.5">
-            Anciennes lignes libres des devis et factures, à relier aux fiches du catalogue
-            <span className="mx-1.5 text-gray-300">·</span>
-            <span className="text-gray-400">Catalogue - {companyName}</span>
-          </p>
+          <div className="flex items-center gap-1"><h1 className="text-2xl font-bold text-gray-900">Correspondance des lignes historiques</h1><InfoTip text="Anciennes lignes libres des devis et des factures, à relier aux fiches du catalogue." /></div>
+          <p className="text-gray-500 text-sm mt-0.5">{companyName}</p>
         </div>
         <button
           onClick={() => { clearMessages(); load() }}

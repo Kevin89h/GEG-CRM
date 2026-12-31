@@ -241,7 +241,7 @@ export async function deliveryShortages(db: Db, lines: { product_id: string | nu
     db.from("warehouses").select("id, name").in("id", whs),
   ])
   const prod = new Map<string, { name: string; product_type: string | null }>((products ?? []).map((p: { id: string; name: string; product_type: string | null }) => [p.id, p]))
-  const stockLines = withProduct.filter(l => !["service", "discount"].includes(prod.get(l.product_id as string)?.product_type ?? ""))
+  const stockLines = withProduct.filter(l => isStocked(prod.get(l.product_id as string)?.product_type))
   // Several lines of the same product and warehouse are added up before comparing
   const need = new Map<string, number>()
   for (const l of stockLines) need.set(`${l.product_id}|${l.warehouse_id}`, (need.get(`${l.product_id}|${l.warehouse_id}`) ?? 0) + Number(l.quantity))
@@ -264,4 +264,5 @@ export function derogationReason(body: { derogation?: { reason?: string; confirm
   if (!d?.confirmed) return null
   const reason = (d.reason ?? "").trim()
   return reason.length >= 10 ? reason : null
-}
+}import { isStocked } from "@/lib/product-labels"
+

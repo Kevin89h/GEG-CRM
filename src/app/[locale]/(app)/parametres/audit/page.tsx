@@ -1,3 +1,4 @@
+import { InfoTip } from "@/components/ui/InfoTip"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -43,8 +44,7 @@ export default async function AuditPage({ params, searchParams }: { params: Prom
 
   return (
     <div>
-      <h1 className="text-xl font-bold text-gray-900">Journal d&apos;audit</h1>
-      <p className="text-sm text-gray-500 mb-4">Toutes les actions enregistrées par la base : qui, quand, société, document, avant → après. Le journal ne peut être ni modifié ni supprimé.</p>
+      <div className="flex items-center gap-1 mb-4"><h1 className="text-xl font-bold text-gray-900">Journal d&apos;audit</h1><InfoTip text="Toutes les actions enregistrées : auteur, date, société, document, valeurs avant et après. Le journal ne peut être ni modifié ni supprimé." /></div>
 
       <form className="flex flex-wrap items-end gap-2 mb-4 bg-white border border-gray-100 rounded-xl p-3">
         <select name="module" defaultValue={sp.module ?? ""} className={field}>

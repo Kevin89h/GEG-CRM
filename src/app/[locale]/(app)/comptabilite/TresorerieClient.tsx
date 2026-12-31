@@ -253,7 +253,6 @@ export default function TresorerieClient({ accounts: initial, transactions: init
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Comptabilité</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Soldes en temps réel</p>
         </div>
         <div className="flex gap-2">
           {canEnter && (

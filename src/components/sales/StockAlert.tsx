@@ -10,7 +10,10 @@ import { formatNumber } from "@/lib/utils"
 
 export interface Availability {
   name: string
+  /** not followed in stock (consumable, service, discount): never checked */
   service: boolean
+  /** label of the article type */
+  type?: string
   total: number
   /** reserved by the other documents */
   autres: number

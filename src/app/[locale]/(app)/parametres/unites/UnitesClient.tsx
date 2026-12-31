@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useState } from "react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
@@ -22,7 +23,7 @@ export default function UnitesClient({ locale, company, initialTab, toConfirm, m
   const total = (t: Tab) => (t === "categories" ? categories : t === "conditionnements" ? packagings : values.filter(v => v.list === t)).filter(x => x.is_active).length
   return (
     <div className="space-y-5">
-      <p className="text-sm text-gray-600">{company}. Listes provisoires, à compléter et à valider par les équipes GEG. Seuls les Admins et Super admins les modifient. Rien n&apos;est supprimé : une valeur désactivée quitte les listes, les fiches qui l&apos;utilisent la gardent.</p>
+      <p className="text-sm text-gray-600">{company} · listes provisoires, à valider par GEG<InfoTip text="Réservé aux Admins et Super admins. Une valeur désactivée quitte les listes ; les fiches qui l'utilisent la gardent." /></p>
       <div className="grid md:grid-cols-[230px_1fr] gap-4 items-start">
         <label className="md:hidden text-sm font-medium text-gray-700">Liste<select className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg bg-white font-normal" value={tab} onChange={e => open(e.target.value as Tab)}>{TABS.map(t => <option key={t} value={t}>{LABEL(t)} ({total(t)})</option>)}</select></label>
         <nav aria-label="Listes du catalogue" className="hidden md:block bg-white rounded-xl border border-gray-200 p-2 text-sm">{TABS.map(t => (

@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Fragment, useState } from "react"
 import { Button } from "@/components/ui/Button"
 import { GRADE, type Category, type GradeList } from "@/lib/catalog-refs"
@@ -39,7 +40,7 @@ export default function CategoriesList({ rows, onChange }: { rows: CategoryRow[]
         <button type="button" className={`${link} w-20 text-left`} disabled={busy} onClick={() => run("PATCH", { id: c.id, is_active: !c.is_active }, x => `${what(x)} « ${x.name} » ${x.is_active ? "réactivée" : "désactivée"}.`)}>{c.is_active ? "Désactiver" : "Réactiver"}</button></>
   return (
     <section className={box} data-testid="categories">
-      <h2 className="text-lg font-semibold text-gray-900">Catégories et sous-catégories</h2><p className="text-gray-500">Ouvrez une catégorie pour gérer ses sous-catégories et ce que demande le formulaire produit. Les types d&apos;article (Marchandise, Consommable, Service, Remise) sont fixes.</p>
+      <h2 className="text-lg font-semibold text-gray-900">Catégories et sous-catégories<InfoTip text="Ouvrez une catégorie pour gérer ses sous-catégories et ce que demande le formulaire produit. Les types d'article sont fixes." /></h2>
       <form className="flex flex-wrap items-end gap-2 mt-2" onSubmit={e => { e.preventDefault(); run("POST", { name }, x => `Catégorie « ${x.name} » ajoutée.`) }}>
         <label className="font-medium text-gray-700">Nouvelle catégorie<input data-testid="cat-name" className={`${input} block w-72`} maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
         <Button type="submit" disabled={busy || !name.trim()}>Ajouter</Button>

@@ -833,7 +833,6 @@ export default function ComptabiliteClient({ locale, isSuperAdmin, fx, clientSta
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900">Comptabilité</h1>
-          <p className="text-gray-500 text-sm mt-0.5">Tableau de bord</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/${locale}/comptabilite/paiements`} className="px-3 py-2 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-1.5">

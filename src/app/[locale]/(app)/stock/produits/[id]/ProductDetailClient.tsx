@@ -201,7 +201,7 @@ export default function ProductDetailClient(props: ProductProps) {
       {props.keptBy && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5" data-testid="merged-banner">Fiche en double, fusionnée{product.merged_at && <> le {dateFr(product.merged_at)}</>} dans <Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/stock/produits/${props.keptBy.id}`}>{[props.keptBy.product_code, props.keptBy.name].filter(Boolean).join(" - ")}</Link>. Son stock et ses réservations sont sur cette fiche. Ses documents et ses anciens mouvements restent consultables ici.</p>}
       {props.former.length > 0 && <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5" data-testid="former-sheets">Regroupe {props.former.length > 1 ? "les anciennes fiches" : "l'ancienne fiche"} {props.former.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/stock/produits/${x.id}?onglet=fiche`}>{x.product_code ?? x.name}</Link></span>)}, avec {props.former.length > 1 ? "leurs mouvements" : "ses mouvements"} d&apos;avant la fusion.</p>}
 
-      {editing ? <ProductEditForm product={product} lists={lists} packagings={packagings} seeBuy={seeBuy} oldPackaging={state === "a_confirmer" ? packaging ?? product.unit?.name ?? null : null} busy={busy} error={error} onError={setError} onSave={save} onCancel={() => { setEditing(false); setError(null) }} /> : <>
+      {editing ? <ProductEditForm blockers={props.blockers} product={product} lists={lists} packagings={packagings} seeBuy={seeBuy} oldPackaging={state === "a_confirmer" ? packaging ?? product.unit?.name ?? null : null} busy={busy} error={error} onError={setError} onSave={save} onCancel={() => { setEditing(false); setError(null) }} /> : <>
       <SheetFigures values={stocked ? availability.totals : null} price={product.product_type === "discount" && product.sell_price == null ? null : product.sell_price == null ? "Non renseigné" : formatCurrency(Number(product.sell_price), product.currency)} onOpen={() => open("stock")} />
 
       <MissingInfo key={report} startOpen={report > 0} toComplete={!!product.to_complete} missing={product.missing_info} canManage={manage} busy={busy} onSave={async b => { const ok = await saveMissing(b); if (ok) setReport(0); return ok }} />
@@ -226,7 +226,7 @@ export default function ProductDetailClient(props: ProductProps) {
               <div className="col-span-full"><Field label="Description">{product.description ? <span className="whitespace-pre-wrap font-normal">{product.description}</span> : <Missing f />}</Field></div>
             </dl>
             {older.length > 0 && <details className="border-t border-gray-100 pt-3" data-testid="historique-fiche"><summary className="text-sm font-medium text-blue-700 cursor-pointer">Informations historiques ({older.length})</summary>
-              <p className="text-xs text-gray-500 mt-2">Anciennes informations conservées. Elles ne sont plus demandées dans le formulaire.</p>
+              <p className="text-xs text-gray-500 mt-2">Conservées, mais absentes du formulaire</p>
               <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 mt-2">{older.map(([l, x]) => <Field key={l} label={l}><span className="whitespace-pre-wrap">{x}</span></Field>)}</dl></details>}
           </section>
           {stocked && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm">

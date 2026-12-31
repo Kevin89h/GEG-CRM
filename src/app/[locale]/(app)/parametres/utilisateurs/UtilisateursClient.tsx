@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useEffect, useMemo, useState } from "react"
 import { Plus, X, Shield, ChevronDown, ChevronUp, Check, Mail, Loader2, RefreshCw, AlertTriangle, UserPlus, Eye, EyeOff, Lock, Ban, Unlock, History, RotateCcw, Minus } from "lucide-react"
 import { Badge } from "@/components/ui/Badge"
@@ -437,7 +438,7 @@ export default function UtilisateursClient({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Utilisateurs & Permissions</h2>
-          <p className="text-sm text-gray-500 mt-0.5">{users.length} utilisateur{users.length !== 1 ? "s" : ""} · droits standards du rôle, ajouts et retraits personnels par société</p>
+          <p className="text-sm text-gray-500 mt-0.5">{users.length} utilisateur{users.length !== 1 ? "s" : ""}<InfoTip text="Chaque compte a les droits de son rôle, plus des ajouts et des retraits personnels par société." /></p>
         </div>
         <button onClick={() => setShowInvite(true)}
           className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-700 transition shadow-sm">

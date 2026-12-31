@@ -1,5 +1,6 @@
 "use client"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -15,9 +16,9 @@ import { TaxFields, taxMissing, type TaxValue } from "@/components/purchase/TaxF
 import { receivedIn, unitMismatch } from "@/lib/product-labels"
 import { Card, L, Row } from "@/components/purchase/PurchaseForm"
 import { formatCurrency } from "@/lib/utils"
-import { COST_TYPES, EXCLUDED_COSTS, STAGE_LABEL, TAX_REGIMES, costLabel, doubleEntryWarnings, incotermWarnings, purchaseStage, type PurchaseStage, type PurchaseTerms, type TaxParam, type purchaseAmounts } from "@/lib/purchase"
+import { COST_TYPES, EXCLUDED_COSTS, STAGE_LABEL, TAX_REGIMES, costLabel, doubleEntryWarnings, incotermWarnings, purchaseStage, type PurchaseStage, type PurchaseTerms, type TaxParam, type purchaseAmounts, OFF_STOCK_LABEL } from "@/lib/purchase"
 
-export interface OrderLine { id: string; productId: string | null; code: string | null; reference: string | null; name: string; description: string; packaging: string | null; unit: string | null; service: boolean; ordered: number; received: number; price: number | null; feePerUnit: number | null; costPerUnit: number | null }
+export interface OrderLine { id: string; productId: string | null; code: string | null; reference: string | null; name: string; description: string; packaging: string | null; unit: string | null; /** not followed in stock */ service: boolean; kind: string; type: string | null; ordered: number; received: number; price: number | null; feePerUnit: number | null; costPerUnit: number | null }
 export interface OrderView {
   id: string; number: string; stage: PurchaseStage; supplier: string; currency: string; companyCurrency: string
   orderDate: string | null; expectedDate: string | null; paymentDue: string | null; supplierReference: string | null; incoterm: string | null; project: string | null
@@ -180,11 +181,11 @@ function Products({ o, locale, money, local, toFees }: { o: OrderView; locale: s
             {o.prices && <><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{money(l.price)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{l.service ? "-" : local(l.feePerUnit)}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap font-semibold">{l.service ? "-" : local(l.costPerUnit)}</td></>}
           </tr>))}</tbody>
       </table></div>
-      {o.stage === "draft" ? <p className="text-sm text-gray-500">Brouillon : sans effet sur le stock ni sur les prévisions. « Modifier » permet de changer tout son contenu.</p>
+      {o.stage === "draft" ? <p className="text-sm text-gray-500">Brouillon : sans effet sur le stock ni sur les prévisions.</p>
         : o.stage !== "cancelled" && <p className="flex gap-2 p-3 rounded-lg bg-blue-50 text-blue-800 text-sm"><Lock className="w-4 h-4 mt-0.5 shrink-0" />Commande validée : fournisseur, devise, produits, quantités, prix et conditions ne sont plus modifiables.</p>}
       {a && <div className="grid md:grid-cols-2 gap-4">
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold text-gray-900 mb-1">Montants fournisseur</h3>
-          <Row label="Marchandises HT" value={money(a.goods)} />{a.services > 0 && <Row label="Prestations HT, hors stock" value={money(a.services)} />}{a.discount > 0 && <Row label={`Remise (${o.discount} %)`} value={`- ${money(a.discount)}`} />}{a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
+          <Row label="Marchandises HT" value={money(a.goods)} />{a.services > 0 && <Row label={OFF_STOCK_LABEL} value={money(a.services)} />}{a.discount > 0 && <Row label={`Remise (${o.discount} %)`} value={`- ${money(a.discount)}`} />}{a.bySupplier > 0 && <Row label="Frais facturés par le fournisseur" value={money(a.bySupplier)} />}
           <Row label={a.rate ? `Taxe (${a.rate} %)` : "Taxe"} value={a.tax == null ? "À préciser" : money(a.tax)} /><Row strong label="Total fournisseur TTC" value={a.ttc == null ? "Régime fiscal à compléter" : money(a.ttc)} /></div>
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold text-gray-900 mb-1">Coût d&apos;entrée en stock</h3>
           <Row label="Marchandises, remise déduite" value={money(a.net)} />
@@ -192,7 +193,7 @@ function Products({ o, locale, money, local, toFees }: { o: OrderView; locale: s
           {o.terms?.included_costs.map((c, i) => <Row key={i} label={`${c.label} (déjà compris dans le prix)`} value={c.amount == null ? "-" : money(c.amount)} />)}
           {a.costTax > 0 && <Row label="TVA non récupérable ajoutée au coût" value={money(a.costTax)} />}
           <Row strong label={o.costsFinal ? "Coût de revient définitif" : "Coût de revient prévu"} value={money(a.stockCost)} />
-          {a.services > 0 && <p className="text-xs text-gray-500 pt-1">Les prestations ({money(a.services)}) sont dues au fournisseur mais n&apos;entrent ni en stock, ni dans ce coût.</p>}
+          {a.services > 0 && <p className="text-xs text-gray-500 pt-1">Les consommables et prestations ({money(a.services)}) sont dus au fournisseur mais n&apos;entrent ni en stock, ni dans ce coût.</p>}
           <button className={`mt-2 text-sm font-medium ${link}`} onClick={toFees}>Gérer les frais annexes</button></div>
       </div>}
     </div>
@@ -232,7 +233,7 @@ function Fees({ o, money, local, editable, needsTax, onError, onFinalise }: { ne
   const [form, setForm] = useState<{ type: string; label: string; amount: string; currency: string; by: "" | "supplier" | "third" } | null>(null)
   const [busy, setBusy] = useState(false)
   const a = o.amounts!
-  const warnings = [...incotermWarnings(o.incoterm, o.costs.map(c => c.type)), ...doubleEntryWarnings(o.lines.filter(l => l.service).map(l => ({ label: l.name, amount: l.ordered * (l.price ?? 0) })), o.costs.filter(c => c.currency === o.currency).map(c => ({ label: c.label || costLabel(c.type), amount: c.amount })))]
+  const warnings = [...incotermWarnings(o.incoterm, o.costs.map(c => c.type)), ...doubleEntryWarnings(o.lines.filter(l => l.type === "service").map(l => ({ label: l.name, amount: l.ordered * (l.price ?? 0) })), o.costs.filter(c => c.currency === o.currency).map(c => ({ label: c.label || costLabel(c.type), amount: c.amount })))]
   async function call(url: string, init: RequestInit) {
     setBusy(true)
     const res = await fetch(url, init).catch(() => null)
@@ -278,9 +279,8 @@ function Fees({ o, money, local, editable, needsTax, onError, onFinalise }: { ne
         <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold mb-1">Calcul du coût de revient</h3>
           <Row label="Marchandises, remise déduite" value={money(a.net)} /><Row label="Frais imputés" value={money(a.inCost)} />{a.gap !== 0 && <Row label="Écart avec la facture définitive" value={money(a.gap)} />}{a.costTax > 0 && <Row label="TVA non récupérable" value={money(a.costTax)} />}<Row strong label={o.costsFinal ? "Coût de revient définitif" : "Coût de revient prévu"} value={money(a.stockCost)} /><Row label="Frais exclus (assurance, avance de TVA)" value={money(a.excluded)} /><Row label="Frais facturés par des tiers" value={money(a.byThird)} />
           <Row label="État des coûts" value={o.costsFinal ? "Définitifs" : "Provisoires"} />{a.otherCurrency > 0 && <p className="text-xs text-gray-500 pt-2">{a.otherCurrency} frais dans une autre devise, converti(s) dans le coût par produit au taux enregistré.</p>}</div>
-        <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold mb-1">Coût de revient unitaire</h3>
-          {o.lines.filter(l => !l.service).map(l => <Row key={l.id} label={`${l.code ?? l.name} : prix ${money(l.price)} + frais ${local(l.feePerUnit)}`} value={l.costPerUnit == null ? "Taux de change manquant" : local(l.costPerUnit)} strong />)}
-          <p className="text-xs text-gray-500 pt-2">Les frais sont répartis entre les produits au prorata de leur valeur : un produit qui représente 30 % des marchandises porte 30 % des frais. Le coût moyen du stock (CUMP) se consulte sur la fiche du produit.</p></div>
+        <div className="border border-gray-200 rounded-lg p-4"><h3 className="font-semibold mb-1">Coût de revient unitaire<InfoTip text="Les frais sont répartis au prorata de la valeur : un produit qui représente 30 % des marchandises porte 30 % des frais. Le coût moyen du stock (CUMP) se lit sur la fiche du produit." /></h3>
+          {o.lines.filter(l => !l.service).map(l => <Row key={l.id} label={`${l.code ?? l.name} : prix ${money(l.price)} + frais ${local(l.feePerUnit)}`} value={l.costPerUnit == null ? "Taux de change manquant" : local(l.costPerUnit)} strong />)}</div>
       </div>
     </div>
   )

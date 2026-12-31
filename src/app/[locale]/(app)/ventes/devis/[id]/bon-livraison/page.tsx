@@ -1,5 +1,6 @@
 import { labelDepots } from "@/lib/depots"
 import { createCompanyClient } from "@/lib/company"
+import { isStocked } from "@/lib/product-labels"
 import { notFound } from "next/navigation"
 import BLPartielClient from "./BLPartielClient"
 
@@ -11,7 +12,7 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
     .from("sales_orders")
     .select(`
       id, number,
-      lines:sales_order_lines(id, description, quantity, qty_delivered, position, product_id, line_type, product:products(name, reference))
+      lines:sales_order_lines(id, description, quantity, qty_delivered, position, product_id, line_type, product:products(name, reference, product_type))
     `)
     .eq("id", id)
     .single()
@@ -37,6 +38,7 @@ export default async function BonLivraisonPage({ params }: { params: Promise<{ l
       product: Array.isArray(l.product)
         ? (l.product[0] as { name: string; reference: string | null } | null) ?? null
         : (l.product as { name: string; reference: string | null } | null),
+      stocked: isStocked((Array.isArray(l.product) ? l.product[0] : l.product as { product_type?: string | null } | null)?.product_type),
       position: Number(l.position) || 0,
     }))
 

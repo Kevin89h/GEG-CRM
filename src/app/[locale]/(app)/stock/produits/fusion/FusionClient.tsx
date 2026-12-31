@@ -70,7 +70,7 @@ export default function FusionClient({ locale, company, currency, sheets, reques
   if (other) used.push(["Autres enregistrements", other])
   return (
     <div className="space-y-4">
-      <StockTitle title="Fusionner deux fiches en double" subtitle={`${company} · réservé aux Admins. Un Admin demande la fusion, un autre la valide. Jamais automatique, jamais entre deux sociétés.`} />
+      <StockTitle title="Fusionner deux fiches en double" subtitle={`${company} · demandée par un Admin, validée par un autre`} info="Une fusion n'est jamais automatique et ne relie jamais deux sociétés." />
       {done && <p role="status" className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">{done.text} {done.keep && link(done.keep, "Ouvrir la fiche conservée")}</p>}
       {requests.length > 0 && <section className={box} data-testid="merge-requests"><h2 className="text-lg font-semibold text-gray-900">Demandes à valider ({requests.length})</h2>
         <ul className="divide-y divide-gray-100">{requests.map(r => <li key={r.id} className="flex flex-wrap items-center gap-3 py-2.5">

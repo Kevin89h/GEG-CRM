@@ -1,5 +1,6 @@
 // Purchase orders: shared vocabulary of the screens, the PDF, the exports and the API (recette parcours 1, 23/12/2026).
 // No server-only import: used on both sides.
+import { isStocked } from "@/lib/product-labels"
 
 /** What the user sees. The database keeps its finer statuses (confirmed, ordered, in_transit): all are "Commandée". */
 export type PurchaseStage = "draft" | "ordered" | "partial" | "received" | "cancelled"
@@ -92,11 +93,13 @@ export function readTerms(payload: unknown): PurchaseTerms {
 export const taxRateOf = (t: PurchaseTerms): number | null =>
   t.tax_regime === "sans_taxe" ? 0 : t.tax_regime === "a_preciser" ? null : t.tax_rate
 
-/** Does this line enter the stock? A sheet that is neither a service nor a discount (same rule as the database: est_marchandise). */
-export const entersStock = (productId: string | null | undefined, type: string | null | undefined) => !!productId && !["service", "discount"].includes(type ?? "")
+/** Does this line enter the stock? Goods only: a consumable is bought and received without any stock (same rule as the database: est_marchandise). */
+export const entersStock = (productId: string | null | undefined, type: string | null | undefined) => !!productId && isStocked(type)
+/** Amounts owed to the supplier for what never enters the stock */
+export const OFF_STOCK_LABEL = "Consommables et prestations HT, hors stock"
 
 /** Amounts of an order, in its currency. Costs in another currency are listed but not mixed in.
- *  "services" (services and lines without a sheet) are owed to the supplier but never enter the cost of the stock. */
+ *  "services" (consumables, services and lines without a sheet) are owed to the supplier but never enter the cost of the stock. */
 export function purchaseAmounts(o: { discountPct: number; currency: string }, lines: { quantity: number; price: number; stock: boolean }[],
   costs: { id: string; type: string; amount: number; currency: string | null }[], terms: PurchaseTerms) {
   const sum = (stock: boolean) => lines.filter(l => l.stock === stock).reduce((s, l) => s + l.quantity * l.price, 0)

@@ -7,6 +7,10 @@ export const isGoods = (type: string | null | undefined) => !["service", "discou
 /** Followed in stock: goods only. « Consommable : article consommé, non suivi en stock » (rule of 10/11/2026, recalled by GEG 31/12/2026) */
 export const isStocked = (type: string | null | undefined) => (type ?? "storable") === "storable"
 
+/** Label of an article that is not followed in stock, on purchases and deliveries (a line without a sheet is never followed either) */
+export const offStockLabel = (productId: string | null | undefined, type: string | null | undefined) =>
+  !productId ? "Ligne sans fiche produit" : type === "consumable" ? "Consommable" : type === "discount" ? "Remise" : "Prestation"
+
 /** One sheet = one packaging (GEG 29/12/2026): 10 drums of 20 L are 10 units of the packaging « 20 L ». */
 export const receivedIn = (packaging: string | null | undefined, goods = true) => (goods && packaging ? `reçus (${packaging})` : "unités reçues")
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "")

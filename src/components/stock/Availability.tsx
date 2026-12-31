@@ -113,9 +113,8 @@ export function AvailabilityBreakdown({ d, locale }: { d: AvailabilityDetail; lo
         <PurchaseList d={d} locale={locale} />
       </section>
       <section>
-        <h3 className="font-semibold text-gray-900 mb-1">Réservé : {n(t.reserve)}</h3>
+        <h3 className="font-semibold text-gray-900 mb-1">Réservé : {n(t.reserve)}<InfoTip text="Une réservation vaut pour toute la société : le dépôt est choisi à la livraison." /></h3>
         <CommitmentList d={d} locale={locale} />
-        <p className="text-xs text-gray-500 mt-1">Une réservation vaut pour toute la société : le dépôt est choisi au moment de la livraison.</p>
       </section>
     </div>
   )

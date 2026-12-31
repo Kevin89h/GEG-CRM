@@ -68,7 +68,7 @@ export default function SingaporeLeadsClient({ leads: initial }: Props) {
         </div>
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Leads Singapore</h1>
-          <p className="text-sm text-gray-500">{leads.length} lead{leads.length !== 1 ? "s" : ""} internationaux</p>
+          <p className="text-sm text-gray-500">{leads.length} lead{leads.length !== 1 ? "s" : ""}</p>
         </div>
       </div>
 

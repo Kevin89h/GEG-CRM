@@ -1012,8 +1012,8 @@ export default function DevisDetailClient({ order, locale, docSettings = {}, inv
                       {(() => {
                         const pid = (l as unknown as { product_id: string }).product_id
                         const status = getStockStatus(pid, Math.max(Number(l.quantity) - Number(l.qty_delivered ?? 0), 0))
-                        // Services are never stock-checked (R5)
-                        if (pid && avail[pid]?.service) return <span className="text-xs px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-medium">Service</span>
+                        // Consumables and services are never stock-checked (R5)
+                        if (pid && avail[pid]?.service) return <span className="text-xs px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-medium" title="Non suivi en stock">{avail[pid].type ?? "Service"}</span>
                         if (!pid || !isDraft || !avail[pid]) return <span className="text-gray-300 text-xs">-</span>
                         if (status === "ok") return <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">✓ {t("stockOk")}</span>
                         if (status === "low") return <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">⚠ {t("stockAwaited")}</span>

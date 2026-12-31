@@ -52,11 +52,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       if (!(PRODUCT_TYPES as readonly string[]).includes(next.product_type ?? "storable")) {
         return NextResponse.json({ error: "Type d'article invalide (marchandise, consommable, service ou remise)" }, { status: 400 })
       }
-      // a sheet that still holds stock cannot become a service or a discount (its stock would disappear from view)
-      if ("product_type" in update && ["service", "discount"].includes(String(update.product_type)) && !["service", "discount"].includes(current.product_type ?? "")) {
-        const { data: held } = await db.from("stock_levels").select("quantity").eq("product_id", id).neq("quantity", 0).limit(1)
-        if ((held ?? []).length) return NextResponse.json({ error: "Cette fiche a encore du stock : elle ne peut pas devenir un service ni une remise" }, { status: 409 })
-      }
+      // goods with stock, reservations or operations in progress never leave the stock follow-up: refused by the database (catalogue_regles_produit)
       const goods = PHYSICAL_TYPES.includes(next.product_type ?? "storable")
       // an OLDER sheet stays editable without choosing a packaging; a new value always comes from the referential (checked by the database)
       if (goods && "unit_id" in update && !update.unit_id && current.unit_id) return NextResponse.json({ error: "Une marchandise a toujours un conditionnement : choisissez-le dans la liste" }, { status: 400 })
