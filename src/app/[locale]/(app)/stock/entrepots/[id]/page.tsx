@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { hasPermission } from "@/lib/access"
 import { fetchAll, joinOne } from "@/lib/fetch-all"
 import { depotLabel, depotPlace } from "@/lib/depots"
-import { isGoods } from "@/lib/product-labels"
+import { isStocked } from "@/lib/product-labels"
 import { loadRegistry } from "@/lib/stock-registry"
 import { loadTodo } from "@/lib/stock-todo"
 import DepotClient, { type DepotProduct, type DepotSession } from "./DepotClient"
@@ -31,15 +31,15 @@ export default async function DepotPage({ params }: { params: Promise<{ locale: 
   ])
   const who = new Map(((profiles ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(p => [p.id, p.full_name || (p.email ?? "").split("@")[0]]))
   const all = levels.map(l => ({ q: Number(l.quantity), p: joinOne(l.product as P | null) })).filter(l => l.p) as { q: number; p: P }[]
-  // same rule as the stock screen: an old quantity left on a service sheet is not a physical unit
-  const products: DepotProduct[] = all.filter(l => isGoods(l.p.product_type)).map(({ q, p }) => ({
+  // same rule as the stock screen: an old quantity left on a sheet not followed in stock is not a physical unit
+  const products: DepotProduct[] = all.filter(l => isStocked(l.p.product_type)).map(({ q, p }) => ({
     id: p.id, code: p.product_code, name: p.name, brand: p.brand, packaging: (p.packaging === "Autre" ? p.packaging_other : p.packaging) ?? null, category: joinOne(p.category as { name: string } | null)?.name ?? null, quantity: q,
   }))
   const recorded = (confirmed?.[0]?.new_values as { address?: string } | null)?.address
   const showCounts = seeCounts || canValidate
   return <DepotClient key={`${w.is_active}`} locale={locale} currency={(company?.currency as string) ?? "GNF"} seeValue={seeValue}
     depot={{ id: w.id, name: w.name, city: w.city, kind: w.kind, active: w.is_active, label: depotLabel(w.name, w.kind), place: depotPlace(w.name, w.city), address: w.address && recorded === w.address ? w.address : null }}
-    products={products} serviceUnits={all.filter(l => !isGoods(l.p.product_type)).reduce((s, l) => s + l.q, 0)}
+    products={products} serviceUnits={all.filter(l => !isStocked(l.p.product_type)).reduce((s, l) => s + l.q, 0)}
     moves={moves.filter(m => m.depotId === id)} todo={todo.filter(t => t.depotIds.includes(id))}
     sessions={showCounts ? sessions.map((s): DepotSession => ({ id: s.id!, number: s.number, kind: s.kind!, period: s.period, status: s.status!, by: who.get(s.created_by ?? "") ?? "-", at: s.created_at!, validatedBy: s.validated_by ? who.get(s.validated_by) ?? null : null, validatedAt: s.validated_at })) : null} />
 }

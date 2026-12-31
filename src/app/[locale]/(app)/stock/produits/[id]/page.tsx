@@ -8,7 +8,7 @@ import { depotLabel, labelDepots } from "@/lib/depots"
 import { loadAvailability } from "@/lib/stock-availability"
 import { loadRegistry } from "@/lib/stock-registry"
 import { lastPurchases } from "@/lib/stock-prices"
-import { isGoods } from "@/lib/product-labels"
+import { isStocked } from "@/lib/product-labels"
 import { shortDash } from "@/lib/utils"
 import ProductDetailClient, { type ProductProps, type ProductSheet } from "./ProductDetailClient"
 
@@ -51,7 +51,7 @@ export default async function ProductDetailPage({ params, searchParams }: { para
     keptBy: keptBy as F | null, former: (former ?? []) as F[],
     canValidatePackaging: MANAGER_ROLES.includes(access?.role ?? ""),
     last: last?.get(id) ?? null,
-    valuation: seeValue && isGoods(product.product_type) ? {
+    valuation: seeValue && isStocked(product.product_type) ? {
       none: !Number(v?.quantity ?? 0) && !availability.totals.transit && availability.depots.every(d => !d.quantity),
       quantity: Number(v?.quantity ?? availability.totals.physique), valued: Number(v?.quantity_valued ?? 0), cump: v?.unit_cost == null ? null : Number(v.unit_cost),
       history: history.map(h => { const m = move.get(h.move_id ?? ""); return { at: h.at, reference: m?.reference ?? null, href: m?.docHref ?? null, type: m?.type ?? null, reception: h.doc_type === "reception", depot: m?.depot ?? null, quantity: Number(h.quantity), unitCost: h.unit_cost == null ? null : Number(h.unit_cost), provisional: !!h.provisional, qtyAfter: h.qty_after == null ? null : Number(h.qty_after), cumpAfter: h.cump_after == null ? null : Number(h.cump_after), note: h.note } }),

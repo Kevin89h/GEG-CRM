@@ -73,7 +73,7 @@ export default function DepotClient({ locale, currency, seeValue, depot, product
       </div>
       {tab === "stock" && <>
         <DataTable name={`depot-${depot.id}-produits`} rows={products} rowKey={p => p.id} columns={productColumns} initialSort={{ key: "name", dir: "asc" }} searchPlaceholder="Code, produit, marque…" empty="Aucun produit en stock ici" />
-        {serviceUnits > 0 && <p className="text-xs text-gray-500">{serviceUnits.toLocaleString("fr")} ancienne(s) unité(s) enregistrée(s) sur des prestations ne sont pas comptées ici.</p>}</>}
+        {serviceUnits > 0 && <p className="text-xs text-gray-500">{serviceUnits.toLocaleString("fr")} ancienne(s) unité(s) enregistrée(s) sur des articles non suivis en stock ne sont pas comptées ici.</p>}</>}
       {tab === "mouvements" && <DataTable name={`depot-${depot.id}-mouvements`} rows={moves} rowKey={r => r.id} columns={moveColumns} initialSort={{ key: "at", dir: "desc" }} searchPlaceholder="Référence, produit, tiers…" empty="Aucun mouvement dans ce dépôt" />}
       {tab === "operations" && <TodoTable name={`depot-${depot.id}-operations`} rows={todo} empty="Aucune opération en cours dans ce dépôt" />}
       {tab === "inventaires" && sessions && <DataTable name={`depot-${depot.id}-inventaires`} rows={sessions} rowKey={s => s.id} initialSort={{ key: "at", dir: "desc" }} empty="Aucun inventaire dans ce dépôt" columns={[

@@ -4,18 +4,19 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { fetchAll, joinOne } from "@/lib/fetch-all"
 import { depotLabel } from "@/lib/depots"
 import { availabilityOf } from "@/lib/stock-availability"
+import { isStocked } from "@/lib/product-labels"
 import StockDashboard, { type StockRow } from "./StockDashboard"
 
-// Stock of the ACTIVE company (D-C), every goods sheet, read completely. The value is only computed and sent to
+// Stock of the ACTIVE company (D-C), every sheet followed in stock, read completely. The value is only computed and sent to
 // holders of "stock.valeur" (AR-16); a stock without a justified cost is "Non valorisé", never 0 (AR-6).
 export default async function StockPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ alertes?: string; depot?: string }> }) {
   const [{ locale }, sp] = await Promise.all([params, searchParams])
   const { db, schema } = await createCompanyClient()
   await requireSchemaPage(schema)
   const seeValue = await hasPermission("stock.valeur")
-  type P = { id: string; name: string; product_code: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; is_active: boolean; category: unknown; min_stock: number | null; min_stock_alert: boolean | null }
+  type P = { id: string; name: string; product_code: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; is_active: boolean; product_type: string | null; category: unknown; min_stock: number | null; min_stock_alert: boolean | null }
   const [products, view, levels, whs, alerts, values, company, name] = await Promise.all([
-    fetchAll<P>(() => db.from("products").select("id, name, product_code, brand, packaging, packaging_other, is_active, min_stock, min_stock_alert, category:product_categories(name)").not("product_type", "in", "(service,discount)").order("name").order("id")),
+    fetchAll<P>(() => db.from("products").select("id, name, product_code, brand, packaging, packaging_other, is_active, product_type, min_stock, min_stock_alert, category:product_categories(name)").not("product_type", "in", "(service,discount)").order("name").order("id")),
     fetchAll<Record<string, unknown>>(() => db.from("stock_disponibilite").select("*").order("product_id")),
     fetchAll<{ product_id: string; warehouse_id: string; quantity: number }>(() => db.from("stock_levels").select("product_id, warehouse_id, quantity").neq("quantity", 0).order("id")),
     fetchAll<{ id: string; name: string; kind: string; is_active: boolean }>(() => db.from("warehouses").select("id, name, kind, is_active").order("name").order("id")),
@@ -27,7 +28,8 @@ export default async function StockPage({ params, searchParams }: { params: Prom
   const V = new Map(view.map(v => [v.product_id as string, availabilityOf(v)])), A = new Map(alerts.map(a => [a.product_id, Number(a.seuil)])), C = new Map(values.map(v => [v.product_id, v]))
   const L = new Map<string, Record<string, number>>()
   for (const l of levels) L.set(l.product_id, { ...L.get(l.product_id), [l.warehouse_id]: Number(l.quantity) })
-  const rows: StockRow[] = products.map(p => {
+  // a consumable is not followed: listed only if a quantity was recorded on it, so that no unit ever disappears from the totals
+  const rows: StockRow[] = products.filter(p => isStocked(p.product_type) || L.has(p.id)).map(p => {
     const a = V.get(p.id) ?? availabilityOf(null), c = C.get(p.id)
     return {
       id: p.id, code: p.product_code, name: p.name, brand: p.brand, packaging: (p.packaging === "Autre" ? p.packaging_other : p.packaging) ?? null, category: joinOne(p.category as { name: string } | null)?.name ?? null, active: p.is_active,

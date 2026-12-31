@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/Button"
 import { usePerms } from "@/components/PermissionsProvider"
 import { SearchSelect } from "@/components/ui/SearchSelect"
-import { DESCRIPTION_EXAMPLE, DESCRIPTION_HINT, isGoods } from "@/lib/product-labels"
+import { DESCRIPTION_EXAMPLE, DESCRIPTION_HINT, isGoods, isStocked } from "@/lib/product-labels"
 import { classementError, type CatalogLists, type Classement } from "@/lib/catalog-refs"
 import { similarItems, type CatalogItem } from "@/lib/similar-items"
 import type { Packaging } from "@/lib/packaging"
@@ -88,7 +88,7 @@ export default function ProductForm({ locale, currency, initialName = "", submit
         </div></section>}
       {!discount && <section><h3 className={title}>Prix indicatifs</h3>
         <div className="grid sm:grid-cols-2 gap-4">
-          {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", goods ? "Repère. Le coût réel vient des réceptions." : "Repère saisi à la main.")}
+          {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", isStocked(cl.product_type) ? "Repère. Le coût réel vient des réceptions." : "Repère saisi à la main.")}
           {money("Prix de vente HT", "sell_price", "currency", "Proposé sur les devis, modifiable à chaque vente.")}
         </div></section>}
       <section><h3 className={title}>Description</h3><textarea aria-label="Description" aria-describedby="new-description-hint" data-testid="new-description" rows={2} className={`${input} placeholder:text-gray-400`} placeholder={DESCRIPTION_EXAMPLE} value={f.description} onChange={e => set("description", e.target.value)} /><span id="new-description-hint" className="block text-xs font-normal text-gray-500 mt-1">{DESCRIPTION_HINT}</span></section>

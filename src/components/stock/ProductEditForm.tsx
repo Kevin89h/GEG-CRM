@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button"
 import { SearchSelect } from "@/components/ui/SearchSelect"
 import ClassementFields from "@/components/stock/ClassementFields"
 import { classementError, type CatalogLists, type Classement } from "@/lib/catalog-refs"
-import { DESCRIPTION_EXAMPLE, DESCRIPTION_HINT, isGoods } from "@/lib/product-labels"
+import { DESCRIPTION_EXAMPLE, DESCRIPTION_HINT, isGoods, isStocked } from "@/lib/product-labels"
 import type { Packaging } from "@/lib/packaging"
 import type { ProductSheet } from "@/app/[locale]/(app)/stock/produits/[id]/ProductDetailClient"
 
@@ -65,7 +65,7 @@ export default function ProductEditForm({ product, lists, packagings, seeBuy, ol
           <p className="self-end pb-1 text-xs font-normal text-gray-500">Une fiche = un conditionnement. Aucune quantité n&apos;est convertie.</p></div></section>}
       {!discount && <section><h3 className={title}>Prix indicatifs</h3>
         <div className="grid sm:grid-cols-2 gap-4">
-          {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", goods ? "Repère. Le coût réel vient des réceptions." : "Repère saisi à la main.")}
+          {seeBuy && money("Prix d'achat HT", "buy_price", "buy_price_currency", isStocked(form.cl.product_type) ? "Repère. Le coût réel vient des réceptions." : "Repère saisi à la main.")}
           {money("Prix de vente HT", "sell_price", "currency", "Proposé sur les devis, modifiable à chaque vente.")}
         </div></section>}
       <section><h3 className={title}>Description</h3><textarea aria-label="Description" aria-describedby="edit-description-hint" data-testid="edit-description" rows={2} className={`${input} placeholder:text-gray-400`} placeholder={DESCRIPTION_EXAMPLE} value={form.description} onChange={e => f("description", e.target.value)} /><span id="edit-description-hint" className={hint}>{DESCRIPTION_HINT}</span></section>

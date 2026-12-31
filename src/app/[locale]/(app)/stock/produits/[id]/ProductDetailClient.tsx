@@ -17,7 +17,7 @@ import { SheetAvailability, SheetFigures } from "@/components/stock/Availability
 import { stockOp } from "@/lib/stock-ops-client"
 import ProductEditForm from "@/components/stock/ProductEditForm"
 import { GRADE, gradeRule, type CatalogLists } from "@/lib/catalog-refs"
-import { TYPE_LABEL, isGoods, packagingState } from "@/lib/product-labels"
+import { TYPE_LABEL, isGoods, isStocked, packagingState } from "@/lib/product-labels"
 import type { Packaging } from "@/lib/packaging"
 import type { AvailabilityDetail } from "@/lib/stock-availability"
 import type { RegistryRow } from "@/lib/stock-registry"
@@ -67,11 +67,12 @@ export default function ProductDetailClient(props: ProductProps) {
   const [min, setMin] = useState(product.min_stock == null ? "" : String(product.min_stock))
   const [alert, setAlert] = useState(product.min_stock_alert !== false)
   const fileRef = useRef<HTMLInputElement>(null), imageRef = useRef<HTMLInputElement>(null)
-  const goods = isGoods(product.product_type)
+  // a consumable is a physical article (brand, packaging) that is not followed in stock: only its former movements, if any, stay readable
+  const goods = isGoods(product.product_type), stocked = isStocked(product.product_type), moved = stocked || (goods && registry.length > 0)
   const packaging = product.packaging === "Autre" ? product.packaging_other : product.packaging
   // a discount has no price of its own: the tab only exists when an older one was stored
   const priced = product.product_type !== "discount" || product.sell_price != null || (seeBuy && product.buy_price != null)
-  const tabs = ([["general", "Aperçu"], ...(priced ? [["prix", valuation ? "Prix et valorisation" : "Prix"]] : []), ...(goods ? [["stock", "Disponibilité"], ["fiche", "Fiche de stock"]] : []), ["documents", documents.length ? `Documents (${documents.length})` : "Documents"]]) as [Tab, string][]
+  const tabs = ([["general", "Aperçu"], ...(priced ? [["prix", valuation ? "Prix et valorisation" : "Prix"]] : []), ...(stocked ? [["stock", "Disponibilité"]] : []), ...(moved ? [["fiche", "Fiche de stock"]] : []), ["documents", documents.length ? `Documents (${documents.length})` : "Documents"]]) as [Tab, string][]
   const [tab, setTab] = useState<Tab>((tabs.find(t => t[0] === props.initialTab)?.[0]) ?? "general")
   const open = (t: Tab) => { setTab(t); window.history.replaceState(null, "", `?onglet=${t}`) }
   async function patch(body: Record<string, unknown>, message: string) {
@@ -168,7 +169,7 @@ export default function ProductDetailClient(props: ProductProps) {
     ...(canDelete ? [{ label: "Supprimer la fiche", icon: <Trash2 className="w-4 h-4" />, danger: true, run: () => setConfirmDelete(true), off: !props.neverUsed && "Déjà utilisée : elle peut seulement être désactivée" }] : []),
   ]
   const link = "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 shadow-sm"
-  const threshold = product.min_stock ?? DEFAULT_THRESHOLD, followed = product.min_stock != null || registry.some(r => !r.depot.startsWith("Livraison directe")), low = goods && followed && availability.totals.physique <= threshold && product.min_stock_alert !== false
+  const threshold = product.min_stock ?? DEFAULT_THRESHOLD, followed = product.min_stock != null || registry.some(r => !r.depot.startsWith("Livraison directe")), low = stocked && followed && availability.totals.physique <= threshold && product.min_stock_alert !== false
 
   return (
     <div className="space-y-4">
@@ -189,7 +190,7 @@ export default function ProductDetailClient(props: ProductProps) {
             <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={e => { if (e.target.files?.[0]) addImage(e.target.files[0]) }} /></>}
         </div>
         {!editing && <div className="relative flex flex-wrap gap-2">
-          {goods && (can("stock.inventaire") || can("stock.inventaire_valider")) && <Link className={link} href={`/${locale}/stock/inventaire`}><ClipboardList className="w-4 h-4" /> Consulter les inventaires</Link>}
+          {stocked && (can("stock.inventaire") || can("stock.inventaire_valider")) && <Link className={link} href={`/${locale}/stock/inventaire`}><ClipboardList className="w-4 h-4" /> Consulter les inventaires</Link>}
           <ActionMenu items={actions} disabled={busy} />
           {manage && <Button onClick={() => { setDone(null); setError(null); setEditing(true) }}><Pencil className="w-4 h-4" /> Modifier la fiche</Button>}
         </div>}
@@ -201,7 +202,7 @@ export default function ProductDetailClient(props: ProductProps) {
       {props.former.length > 0 && <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5" data-testid="former-sheets">Regroupe {props.former.length > 1 ? "les anciennes fiches" : "l'ancienne fiche"} {props.former.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Link className="font-medium text-blue-700 hover:underline" href={`/${locale}/stock/produits/${x.id}?onglet=fiche`}>{x.product_code ?? x.name}</Link></span>)}, avec {props.former.length > 1 ? "leurs mouvements" : "ses mouvements"} d&apos;avant la fusion.</p>}
 
       {editing ? <ProductEditForm product={product} lists={lists} packagings={packagings} seeBuy={seeBuy} oldPackaging={state === "a_confirmer" ? packaging ?? product.unit?.name ?? null : null} busy={busy} error={error} onError={setError} onSave={save} onCancel={() => { setEditing(false); setError(null) }} /> : <>
-      <SheetFigures values={goods ? availability.totals : null} price={product.product_type === "discount" && product.sell_price == null ? null : product.sell_price == null ? "Non renseigné" : formatCurrency(Number(product.sell_price), product.currency)} onOpen={() => open("stock")} />
+      <SheetFigures values={stocked ? availability.totals : null} price={product.product_type === "discount" && product.sell_price == null ? null : product.sell_price == null ? "Non renseigné" : formatCurrency(Number(product.sell_price), product.currency)} onOpen={() => open("stock")} />
 
       <MissingInfo key={report} startOpen={report > 0} toComplete={!!product.to_complete} missing={product.missing_info} canManage={manage} busy={busy} onSave={async b => { const ok = await saveMissing(b); if (ok) setReport(0); return ok }} />
 
@@ -228,7 +229,7 @@ export default function ProductDetailClient(props: ProductProps) {
               <p className="text-xs text-gray-500 mt-2">Anciennes informations conservées. Elles ne sont plus demandées dans le formulaire.</p>
               <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 mt-2">{older.map(([l, x]) => <Field key={l} label={l}><span className="whitespace-pre-wrap">{x}</span></Field>)}</dl></details>}
           </section>
-          {goods && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm">
+          {stocked && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm">
             <h3 className="font-semibold text-gray-900 mb-1">Stock par dépôt</h3>
             {availability.depots.every(d => !d.quantity) ? <p className="text-gray-500">Aucun stock dans les dépôts.</p>
               : <ul className="divide-y divide-gray-100">{availability.depots.map(d => <li key={d.id} className="flex justify-between gap-3 py-1"><span>{d.name}{(d.kind !== "physical" || !d.active) && <span className="block text-xs text-amber-700">{d.kind !== "physical" ? "Non compté dans le physique" : "Inactif, non compté"}</span>}</span><span className="font-medium tabular-nums">{d.quantity.toLocaleString("fr")}</span></li>)}</ul>}
@@ -238,7 +239,7 @@ export default function ProductDetailClient(props: ProductProps) {
 
       {tab === "prix" && <PricesTab productId={product.id} locale={locale} currency={currency} seeBuy={seeBuy} last={last} valuation={valuation} sell={product.sell_price == null ? null : Number(product.sell_price)} sellCurrency={product.currency} buy={product.buy_price == null ? null : Number(product.buy_price)} buyCurrency={product.buy_price_currency ?? product.currency} />}
 
-      {tab === "stock" && goods && (
+      {tab === "stock" && stocked && (
         <div className="grid lg:grid-cols-3 gap-4 items-start">
           <div className="lg:col-span-2"><SheetAvailability d={availability} locale={locale} /></div>
           <div className="space-y-4">
@@ -256,7 +257,7 @@ export default function ProductDetailClient(props: ProductProps) {
         </div>
       )}
 
-      {tab === "fiche" && goods && <StockCard rows={registry} warehouses={warehouses} availability={availability} locale={locale} currency={currency} seeValue={!!valuation} initialDepot={initialDepot} />}
+      {tab === "fiche" && moved && <StockCard rows={registry} warehouses={warehouses} availability={availability} locale={locale} currency={currency} seeValue={!!valuation} initialDepot={initialDepot} />}
 
       {tab === "documents" && (
         <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 space-y-3 text-sm">

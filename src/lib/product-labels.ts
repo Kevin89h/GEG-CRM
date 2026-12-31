@@ -2,7 +2,10 @@
 export const TYPE_LABEL: Record<string, string> = {
   storable: "Marchandise", consumable: "Consommable", service: "Service", discount: "Remise",
 }
+/** Physical article: it has a brand and a packaging */
 export const isGoods = (type: string | null | undefined) => !["service", "discount"].includes(type ?? "storable")
+/** Followed in stock: goods only. « Consommable : article consommé, non suivi en stock » (rule of 10/11/2026, recalled by GEG 31/12/2026) */
+export const isStocked = (type: string | null | undefined) => (type ?? "storable") === "storable"
 
 /** One sheet = one packaging (GEG 29/12/2026): 10 drums of 20 L are 10 units of the packaging « 20 L ». */
 export const receivedIn = (packaging: string | null | undefined, goods = true) => (goods && packaging ? `reçus (${packaging})` : "unités reçues")
