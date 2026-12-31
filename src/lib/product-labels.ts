@@ -17,3 +17,7 @@ export type PackagingState = "ok" | "a_confirmer" | "absent" | "sans"
 export const PACKAGING_STATE: Record<PackagingState, string> = { ok: "Validé", a_confirmer: "À confirmer", absent: "À renseigner", sans: "Sans objet" }
 export const packagingState = (type: string | null | undefined, kind: string | null | undefined, packaging: string | null | undefined, unit: string | null | undefined): PackagingState =>
   !isGoods(type) ? "sans" : kind ? "ok" : packaging || (unit && plain(unit) !== "unite") ? "a_confirmer" : "absent"
+
+// Same wording in the creation form and on the product sheet (GEG 31/12/2026). The example is only a placeholder: never a value.
+export const DESCRIPTION_HINT = "Facultative : seulement si elle apporte une précision utile"
+export const DESCRIPTION_EXAMPLE = "Ex. : Huile moteur pour véhicules lourds"

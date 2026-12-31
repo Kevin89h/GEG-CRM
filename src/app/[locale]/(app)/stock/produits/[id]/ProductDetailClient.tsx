@@ -16,7 +16,7 @@ import { stockOp } from "@/lib/stock-ops-client"
 import { SearchSelect } from "@/components/ui/SearchSelect"
 import ClassementFields from "@/components/stock/ClassementFields"
 import { GRADE, classementError, gradeRule, type CatalogLists, type Classement } from "@/lib/catalog-refs"
-import { TYPE_LABEL, isGoods, packagingState } from "@/lib/product-labels"
+import { DESCRIPTION_EXAMPLE, DESCRIPTION_HINT, TYPE_LABEL, isGoods, packagingState } from "@/lib/product-labels"
 import type { Packaging } from "@/lib/packaging"
 import type { AvailabilityDetail } from "@/lib/stock-availability"
 import type { RegistryRow } from "@/lib/stock-registry"
@@ -96,7 +96,7 @@ export default function ProductDetailClient(props: ProductProps) {
     const before = toForm(product).cl, moved = (Object.keys(before) as (keyof Classement)[]).some(k => before[k] !== form.cl[k]), missing = moved ? classementError(lists.categories, form.cl) : null
     if (missing) { setDone(null); return setError(missing) }
     const json = await patch({
-      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description || null,
+      name: form.name, reference: form.reference || null, merchant_reference: form.merchant_reference || null, description: form.description.trim() ? form.description : null,
       ...(moved ? { ...form.cl, category_id: form.cl.category_id || null, subcategory_id: form.cl.subcategory_id || null, grade: form.cl.grade || null } : {}), brand: form.brand.trim() || null, can_be_sold: form.can_be_sold, can_be_purchased: form.can_be_purchased, sell_price: n(form.sell_price), currency: form.currency, barcode: form.barcode || null,
       tva_vente: n(form.tva_vente), tva_achat: n(form.tva_achat),
       // packaging sent only when a person chose another one (an older sheet stays editable, nothing is converted)
@@ -227,7 +227,7 @@ export default function ProductDetailClient(props: ProductProps) {
             <Field label="Code-barres">{text("barcode")}</Field>
             <Field label="Proposé dans les achats" hint="Si non, la fiche n'apparaît plus dans les commandes fournisseurs">{editing ? <label className="inline-flex gap-2"><input type="checkbox" checked={form.can_be_purchased} onChange={e => f("can_be_purchased", e.target.checked)} /> Oui</label> : product.can_be_purchased === false ? "Non" : "Oui"}</Field>
             <Field label="Destiné à la vente" hint="Information seulement : ne bloque ni une vente ni une sortie de stock">{editing ? <label className="inline-flex gap-2"><input type="checkbox" checked={form.can_be_sold} onChange={e => f("can_be_sold", e.target.checked)} /> Oui</label> : product.can_be_sold === false ? "Non" : "Oui"}</Field>
-            <div className="sm:col-span-2"><Field label="Description">{editing ? <textarea rows={3} className={input} value={form.description} onChange={e => f("description", e.target.value)} /> : product.description ? <span className="whitespace-pre-wrap">{product.description}</span> : <Missing f />}</Field></div>
+            <div className="sm:col-span-2"><Field label="Description" hint={DESCRIPTION_HINT}>{editing ? <textarea aria-label="Description" data-testid="edit-description" rows={3} className={`${input} placeholder:text-gray-400`} placeholder={DESCRIPTION_EXAMPLE} value={form.description} onChange={e => f("description", e.target.value)} /> : product.description ? <span className="whitespace-pre-wrap">{product.description}</span> : <Missing f />}</Field></div>
           </section>
           <div className="space-y-4">
             {goods && <section className="bg-white rounded-xl border border-gray-200 px-5 py-4 text-sm">
