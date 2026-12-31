@@ -40,12 +40,12 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
 
   // ------------------------------------------------------------------ catégories
   const cat = async (n, p = null) => val(db, `select id from ${s}.product_categories where name = $1 and merged_into is null and parent_id is not distinct from $2`, [n, p])
-  const lub = await cat('Lubrifiants'), gra = await cat('Graisses'), pneu = await cat('Pneus'), pre = await cat('Services'), rem = await cat('Autre')
-  const mot = await cat('Huiles moteur', lub), hyd = await cat('Huiles hydrauliques', lub), tra = await cat('Huiles de transmission', lub), flu = await cat('Fluides techniques'), adb = await cat('AdBlue', flu)
+  const lub = await cat('Lubrifiants'), gra = await cat('Graisses'), pneu = await cat('Pneus'), pre = await cat('Services'), rem = await cat('Remises'), aut = await cat('Autre')
+  const mot = await cat('Huiles moteur', lub), hyd = await cat('Huiles hydrauliques', lub), tra = await cat('Huiles de transmission automobile', lub), eng = await cat('Huiles d\'engrenages industrielles', lub), ind = await cat('Huiles industrielles', lub), flu = await cat('Fluides techniques'), adb = await cat('AdBlue', flu)
   await expectRefus(db, T('sous-catégorie en double refusée'), `insert into ${s}.product_categories (name, parent_id) values ('HUILE  MOTEUR', $1)`, [lub], 'Doublon refusé : la sous-catégorie')
   await expectOk(db, T('même nom dans une autre catégorie accepté'), `insert into ${s}.product_categories (name, parent_id) values ('Huiles moteur', $1)`, [await cat('Pneus')])
   await expectRefus(db, T('sous-catégorie de sous-catégorie refusée'), `insert into ${s}.product_categories (name, parent_id) values ('X', $1)`, [mot], 'catégorie principale')
-  report(T('8 catégories et 24 sous-catégories du fichier GEG, plus celle du test'), JSON.stringify(await rows(`select count(*) filter (where parent_id is null)::int c, count(*) filter (where parent_id is not null)::int sc from ${s}.product_categories where merged_into is null and is_active and name <> 'Catégorie des tests'`)) === '[{"c":8,"sc":25}]', JSON.stringify(await rows(`select count(*) filter (where parent_id is null)::int c, count(*) filter (where parent_id is not null)::int sc from ${s}.product_categories where merged_into is null and is_active and name <> 'Catégorie des tests'`)))
+  report(T('9 catégories (dont Remises) et 24 sous-catégories du fichier GEG, plus celle du test'), JSON.stringify(await rows(`select count(*) filter (where parent_id is null)::int c, count(*) filter (where parent_id is not null)::int sc from ${s}.product_categories where merged_into is null and is_active and name <> 'Catégorie des tests'`)) === '[{"c":9,"sc":25}]', JSON.stringify(await rows(`select count(*) filter (where parent_id is null)::int c, count(*) filter (where parent_id is not null)::int sc from ${s}.product_categories where merged_into is null and is_active and name <> 'Catégorie des tests'`)))
   await expectRefus(db, T('sous-catégorie obligatoire sans sous-catégorie refusée'), `update ${s}.product_categories set sub_required = true where id = $1`, [await cat('Autre')], 'Créez d\'abord')
 
   // ------------------------------------------------------------------ fiche
@@ -62,9 +62,22 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectRefus(db, T('service en catégorie de marchandise refusé'), ...f({ product_type: 'service', unit_id: null }), 'ne convient pas')
   await expectOk(db, T('service sans conditionnement accepté'), ...f({ product_type: 'service', unit_id: null, category_id: pre }))
   await expectOk(db, T('remise acceptée'), ...f({ product_type: 'discount', unit_id: null, category_id: rem }))
+  await expectRefus(db, T('remise refusée hors de la catégorie Remises'), ...f({ product_type: 'discount', unit_id: null, category_id: aut }), 'ne convient pas')
+  await expectRefus(db, T('marchandise refusée dans Remises'), ...f({ category_id: rem }), 'ne convient pas')
+  await expectRefus(db, T('Remises ne peut pas recevoir de marchandise'), `update ${s}.product_categories set product_types = array['discount','storable'] where id = $1`, [rem], 'que des remises')
   await expectOk(db, T('consommable accepté'), ...f({ product_type: 'consumable' }))
   report(T('grade écrit librement ramené à la liste'), (await one(db, ...f({ category_id: lub, subcategory_id: mot, grade: '15w40' }))).grade === 'SAE 15W-40')
-  await expectOk(db, T('huile moteur sans grade acceptée (si applicable)'), ...f({ category_id: lub, subcategory_id: mot }))
+  for (const [n, sc] of [['moteur', mot], ['hydraulique', hyd], ['d\'engrenages industrielle', eng]]) {
+    await expectRefus(db, T('huile ' + n + ' sans grade refusée'), ...f({ category_id: lub, subcategory_id: sc }), 'obligatoire pour cette famille')
+    await expectRefus(db, T('huile ' + n + ' : « Non applicable » refusé'), ...f({ category_id: lub, subcategory_id: sc, grade_na: true }), 'obligatoire pour cette famille')
+  }
+  for (const [n, sc] of [['transmission automobile', tra], ['industrielle', ind]]) {
+    await expectRefus(db, T(n + ' sans grade ni « Non applicable » refusée'), ...f({ category_id: lub, subcategory_id: sc }), 'Non applicable')
+    report(T(n + ' : « Non applicable » choisi, accepté'), (await one(db, ...f({ category_id: lub, subcategory_id: sc, grade_na: true }))).grade_na === true)
+  }
+  report(T('huile d\'engrenages industrielle : ISO VG'), (await one(db, ...f({ category_id: lub, subcategory_id: eng, grade: '220' }))).grade === 'ISO VG 220')
+  await expectRefus(db, T('grade SAE refusé sur une huile d\'engrenages industrielle'), ...f({ category_id: lub, subcategory_id: eng, grade: '80W-90' }), 'n\'est pas dans la liste ISO VG')
+  report(T('« Non applicable » effacé dès qu\'un grade est choisi, et hors sujet sur un pneu'), (await one(db, ...f({ category_id: lub, subcategory_id: tra, grade: '75w90', grade_na: true }))).grade_na === false && (await one(db, ...f({ grade_na: true }))).grade_na === false)
   await expectRefus(db, T('grade hors liste refusé'), ...f({ category_id: lub, subcategory_id: mot, grade: '16W-41' }), 'n\'est pas dans la liste SAE')
   await expectRefus(db, T('grade SAE sur une huile hydraulique refusé'), ...f({ category_id: lub, subcategory_id: hyd, grade: '15W-40' }), 'n\'est pas dans la liste ISO VG')
   report(T('huile hydraulique : ISO VG'), (await one(db, ...f({ category_id: lub, subcategory_id: hyd, grade: '46' }))).grade === 'ISO VG 46')
@@ -85,7 +98,7 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectOk(db, T('ancienne fiche incomplète toujours modifiable'), `update ${s}.products set name = 'VIEILLE 2', sell_price = 3, reference = 'R-old' where id = $1`, [old])
 
   // ------------------------------------------------------------------ fusion
-  const prod = async (name, o = {}) => (await one(db, ...f({ name, category_id: await cat('Autre'), ...o }))).id
+  const prod = async (name, o = {}) => (await one(db, ...f({ name, category_id: aut, brand: 'GEG', ...o }))).id
   const K = await prod('Huile K'), D = await prod('Huile D')
   await db.query(`update ${s}.products set sell_price = 10 where id in ($1, $2)`, [K, D])
   await stockIn(db, s, K, g.whA, 10); await stockIn(db, s, D, g.whA, 4); await stockIn(db, s, D, g.whB, 6)
@@ -94,7 +107,7 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   const i1 = await invoice(db, s, g, [[D, 3], [K, 1]]); await db.query(`update ${s}.invoices set status = 'sent' where id = $1`, [i1.id])
   const qd = await quote(db, s, g, [[D, 5]])
   const F = (k, d, { user = U.admin, reason = 'Doublon de saisie', confirm = true, emp = null, prev = false } = {}) => [`select ${s}.fiches_fusionner($1, $2, $3, $4, $5, $6, $7) r`, [k, d, user, reason, confirm, emp, prev]]
-  const pv = async (k, d) => val(db, ...F(k, d, { prev: true }))
+  const pv = async (k, d) => val(db, ...F(k, d, { prev: true })), pv2 = async (k, d) => val(db, ...F(k, d, { prev: true, user: U.admin2 }))
   await expectRefus(db, T('fusion refusée au Manager'), ...F(K, D, { user: U.manager }), 'Seul un Admin')
   await expectRefus(db, T('récapitulatif refusé au Commercial'), ...F(K, D, { user: U.commercial, prev: true }), 'Seul un Admin')
   await expectRefus(db, T('une fiche avec elle-même refusée'), ...F(K, K, { prev: true }), 'deux fiches différentes')
@@ -105,16 +118,50 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   report(T('récapitulatif : CUMP pondéré 130'), Number(p1.valorisation.apres.c) === 130 && Number(p1.valorisation.apres.q) === 20)
   report(T('récapitulatif : 5 réservés sur le doublon, 1 devis brouillon'), p1.reservations.reduce((a, x) => a + Number(x.quantite), 0) === 5 && p1.brouillons.devis === 1)
   report(T('le récapitulatif n\'écrit rien'), await stockAt(db, s, D, g.whA) === 4 && Number(await val(db, `select count(*) from ${s}.product_merges`)) === 0)
-  await expectRefus(db, T('fusion sans raison refusée'), ...F(K, D, { emp: p1.empreinte, reason: ' ' }), 'raison')
-  await expectRefus(db, T('fusion sans confirmation refusée'), ...F(K, D, { emp: p1.empreinte, confirm: false }), 'Confirmez')
-  await expectRefus(db, T('fusion sans récapitulatif refusée'), ...F(K, D), 'ont changé')
+  // premier Admin : la demande
+  const Dm = (k, d, { user = U.admin, reason = 'Doublon de saisie', confirm = true, emp = null } = {}) => [`select ${s}.fusion_demander($1, $2, $3, $4, $5, $6) r`, [k, d, user, reason, confirm, emp]]
+  const Dc = (id, dec, { user = U.admin2, note = null, confirm = true, emp = null } = {}) => [`select ${s}.fusion_decider($1, $2, $3, $4, $5, $6) r`, [id, user, dec, note, confirm, emp]]
+  /** Fusion complète : demandée par un Admin, validée par l'autre */
+  const merge = async (label, k, d) => { const r = await val(db, ...Dm(k, d, { emp: (await pv(k, d)).empreinte })); return expectOk(db, T(label), ...Dc(r.id, 'valider', { emp: (await pv(k, d)).empreinte })) }
+  await expectRefus(db, T('demande refusée au Manager'), ...Dm(K, D, { user: U.manager, emp: p1.empreinte }), 'Seul un Admin')
+  await expectRefus(db, T('demande sans raison refusée'), ...Dm(K, D, { emp: p1.empreinte, reason: ' ' }), 'raison')
+  await expectRefus(db, T('demande sans confirmation refusée'), ...Dm(K, D, { emp: p1.empreinte, confirm: false }), 'Confirmez')
+  await expectRefus(db, T('demande sans récapitulatif refusée'), ...Dm(K, D), 'ont changé')
+  await expectRefus(db, T('fusion directe, sans demande, refusée par la base'), ...F(K, D, { emp: p1.empreinte }), 'Double validation.*autre Admin')
+  const r0 = await val(db, ...Dm(K, D, { emp: p1.empreinte }))
+  report(T('demande enregistrée, rien n\'est fusionné'), /^FUS\//.test(r0.number) && await stockAt(db, s, D, g.whA) === 4 && Number(await val(db, `select count(*) from ${s}.product_merges`)) === 0 && await val(db, `select merged_into from ${s}.products where id = $1`, [D]) === null)
+  await expectRefus(db, T('seconde demande sur la même fiche refusée'), ...Dm(D, K, { emp: (await pv(D, K)).empreinte }), 'déjà dans la demande')
+  await expectRefus(db, T('le demandeur ne valide pas sa propre demande'), ...Dc(r0.id, 'valider', { user: U.admin, emp: p1.empreinte }), 'ne peut pas la valider')
+  await expectRefus(db, T('le demandeur ne contourne pas par la fonction directe'), ...F(K, D, { emp: p1.empreinte }), 'ne peut pas la valider')
+  await expectRefus(db, T('validation refusée au Manager'), ...Dc(r0.id, 'valider', { user: U.manager, emp: p1.empreinte }), 'Seul un Admin')
+  await expectRefus(db, T('refus sans motif refusé'), ...Dc(r0.id, 'refuser'), 'motif')
+  await expectRefus(db, T('un autre Admin n\'annule pas la demande'), ...Dc(r0.id, 'annuler'), 'Vous pouvez la refuser')
+  await expectRefus(db, T('demande de l\'autre société introuvable'), `select ${other}.fusion_decider($1, $2, 'valider', null, true, null)`, [r0.id, U.admin2], 'introuvable')
+  await expectRefus(db, T('demande non modifiable'), `update ${s}.product_merge_requests set reason = 'autre raison' where id = $1`, [r0.id], 'ne se modifie pas')
+  await expectRefus(db, T('demande non supprimable'), `delete from ${s}.product_merge_requests where id = $1`, [r0.id], 'ne se supprime pas')
+  await expectRefus(db, T('demandeur et valideur identiques refusés par la table'), `update ${s}.product_merge_requests set status = 'validee', decided_by = created_by where id = $1`, [r0.id], 'demande_deux_personnes')
+  await expectRefus(db, T('trace de fusion sans demandeur refusée par la table'), `insert into ${s}.product_merges (number, keep_id, drop_id, reason, details, created_by) values ('X', $1, $2, 'r', '{}', $3)`, [K, D, U.admin], 'fusion_deux_personnes')
+  await expectOk(db, T('refus motivé par le second Admin'), ...Dc(r0.id, 'refuser', { note: 'Produits différents' }))
+  await expectRefus(db, T('une demande refusée ne se valide plus'), ...Dc(r0.id, 'valider', { emp: p1.empreinte }), 'déjà traitée')
+  const rA = await val(db, ...Dm(K, D, { emp: (await pv(K, D)).empreinte }))
+  await expectOk(db, T('le demandeur annule sa demande'), ...Dc(rA.id, 'annuler', { user: U.admin }))
+  // identité modifiée entre la demande et la validation
+  const rI = await val(db, ...Dm(K, D, { emp: (await pv(K, D)).empreinte }))
+  await db.exec('savepoint ident'); await db.query(`update ${s}.products set name = 'Huile D bis' where id = $1`, [D])
+  await expectRefus(db, T('fiche renommée depuis la demande : validation refusée'), ...Dc(rI.id, 'valider', { emp: (await pv(K, D)).empreinte }), 'a changé depuis la demande')
+  await db.exec('rollback to savepoint ident')
+  await db.exec('savepoint role'); await db.query(`update public.profiles set role = 'manager' where id = $1`, [U.admin])
+  await expectRefus(db, T('demandeur qui n\'est plus Admin : validation refusée'), ...Dc(rI.id, 'valider', { emp: (await pv2(K, D)).empreinte }), 'n\'est plus Admin')
+  await db.exec('rollback to savepoint role')
   await stockIn(db, s, D, g.whB, 1)
-  await expectRefus(db, T('stock changé depuis le récapitulatif : refus'), ...F(K, D, { emp: p1.empreinte }), 'ont changé')
+  await expectRefus(db, T('stock changé depuis le récapitulatif : refus'), ...Dc(rI.id, 'valider', { emp: p1.empreinte }), 'ont changé')
   await db.query(`select ${s}.cump_initialiser($1, 160, 'test', $2)`, [D, U.admin])
   const p2 = await pv(K, D), issued = JSON.stringify([await rows(`select * from ${s}.invoice_lines where invoice_id = $1 order by id`, [i1.id]), await rows(`select * from ${s}.sales_order_lines where order_id = $1`, [q1.id])])
   const val0 = Number(p2.valorisation.conservee.qv) * Number(p2.valorisation.conservee.c) + Number(p2.valorisation.doublon.qv) * Number(p2.valorisation.doublon.c)
   const mv = await rows(`select id, product_id, quantity from ${s}.stock_moves where product_id = $1 order by id`, [D])
-  const r = await expectOk(db, T('fusion validée'), ...F(K, D, { emp: p2.empreinte }))
+  await expectOk(db, T('fusion validée par le second Admin, malgré un stock qui a vécu depuis la demande'), ...Dc(rI.id, 'valider', { emp: p2.empreinte }))
+  const tr2 = await one(db, `select m.number, m.requested_by, m.created_by, q.status, q.decided_by from ${s}.product_merges m join ${s}.product_merge_requests q on q.id = m.request_id where m.drop_id = $1`, [D])
+  report(T('les deux personnes sont tracées'), tr2.requested_by === U.admin && tr2.created_by === U.admin2 && tr2.decided_by === U.admin2 && tr2.status === 'validee' && tr2.number === rI.number)
   report(T('stock par dépôt consolidé, doublon à zéro'), await stockAt(db, s, K, g.whA) === 14 && await stockAt(db, s, K, g.whB) === 7 && await stockAt(db, s, D, g.whA) === 0 && await stockAt(db, s, D, g.whB) === 0)
   const vk = await one(db, `select * from ${s}.stock_valuation where product_id = $1`, [K]), vd = await one(db, `select * from ${s}.stock_valuation where product_id = $1`, [D])
   report(T('valeur totale inchangée au centime'), Math.abs(Number(vk.quantity_valued) * Number(vk.unit_cost) - val0) < 0.005 && Number(vd.quantity) === 0 && Number(vk.quantity) === 21, `${Number(vk.quantity_valued) * Number(vk.unit_cost)} / ${val0}`)
@@ -129,7 +176,7 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await expectRefus(db, T('fiche fusionnée non modifiable'), `update ${s}.products set name = 'Z' where id = $1`, [D], 'a été fusionnée dans')
   await expectRefus(db, T('fusion écrite à la main refusée'), `update ${s}.products set merged_into = $2 where id = $1`, [m.id, K], 'outil de fusion')
   await expectRefus(db, T('trace de fusion non modifiable'), `update ${s}.product_merges set reason = 'autre'`, [], 'ne se modifie pas')
-  await expectRefus(db, T('double fusion refusée'), ...F(K, D, { emp: p2.empreinte }), 'déjà été fusionnée')
+  await expectRefus(db, T('double fusion refusée'), ...Dm(K, D, { emp: p2.empreinte }), 'déjà été fusionnée')
 
   // suite de la vie des documents émis avant la fusion
   const dn = (await val(db, `select ${s}.livraison_preparer($1, 'BL-F${s}', $2)`, [i1.id, U.manager])).id
@@ -146,8 +193,8 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   report(T('facturer un devis confirmé avant la fusion : ligne sur la fiche conservée'), await val(db, `select product_id from ${s}.invoice_lines where invoice_id = $1`, [i2.id]) === K)
   report(T('stock_disponibilite juste après les opérations'), Number((await dispo(db, s, K)).physique) === 18 && Number((await dispo(db, s, K)).reserve) === 2)
   // chaîne de fusions
-  const Z = await prod('Huile Z'), pz = await pv(Z, K)
-  await expectOk(db, T('fusion en chaîne (D dans K, puis K dans Z)'), ...F(Z, K, { emp: pz.empreinte }))
+  const Z = await prod('Huile Z')
+  await merge('fusion en chaîne (D dans K, puis K dans Z)', Z, K)
   report(T('chaîne aplatie : D et K mènent à Z'), await val(db, `select count(*)::int from ${s}.products where merged_into = $1`, [Z]) === 2 && await val(db, `select ${s}.fiche_active($1)`, [D]) === Z)
   report(T('stock et réservations toujours justes'), await stockAt(db, s, Z, g.whA) === 11 && await stockAt(db, s, Z, g.whB) === 7 && Number((await dispo(db, s, Z)).reserve) === 2)
   // refus
@@ -157,11 +204,26 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
   await no('conditionnements différents : fusion impossible', Z, B, /Conditionnements différents/)
   await no('carton 12 x 1 L et bidon 1 L : fusion impossible', C12, B1, /Conditionnements différents/)
   await no('marchandise et service : fusion impossible', Z, Svc, /type d'article/)
+  // compatibilité et informations d'identification
+  const con = await prod('Conso', { product_type: 'consumable' }), other2 = await prod('Autre marque', { brand: 'SHELL' }), nob = await prod('Sans marque', { brand: null })
+  await no('marchandise et consommable : fusion impossible', Z, con, /type d'article/)
+  await no('marques différentes : fusion impossible', Z, other2, /Marques différentes/)
+  await no('marque absente : fusion impossible', Z, nob, /doublon PRD-\d+ : marque/)
+  await no('marque absente sur la fiche à conserver : fusion impossible', nob, Z, /à conserver PRD-\d+ : marque/)
+  const oil = (n, o) => prod(n, { category_id: lub, ...o }), m1 = await oil('Moteur 1', { subcategory_id: mot, grade: '15W-40' }), m2 = await oil('Moteur 2', { subcategory_id: mot, grade: '5W-30' }), m3 = await oil('Moteur 3', { subcategory_id: mot, grade: '15W-40' })
+  await no('grades différents : fusion impossible', m1, m2, /Grades différents/)
+  report(T('mêmes marque, type, grade et conditionnement : fusion possible'), (await pv(m1, m3)).possible)
+  const t1 = await oil('Boîte 1', { subcategory_id: tra, grade: '75W-90' }), t2 = await oil('Boîte 2', { subcategory_id: tra, grade_na: true })
+  await no('grade d\'un côté, non applicable de l\'autre : fusion impossible', t1, t2, /non applicable sur l'autre/)
+  const gn = await prod('Huile GEG 15W40 vrac')
+  await no('grade lisible dans le nom mais absent de la fiche : fusion impossible', Z, gn, /grade \(le nom indique « 15W40 »\)/)
+  await no('ancienne fiche incomplète : tout ce qui manque est nommé', Z, old, /catégorie, conditionnement de la liste.*Marques différentes/)
+  report(T('catégories différentes : à vérifier, sans bloquer seule'), (await pv(Z, m1)).avertissements.some(x => /catégorie/.test(x)))
   const X = await prod('X'); await stockIn(db, s, X, g.whA, 5)
   const tr = await val(db, `insert into ${s}.stock_transfers (from_warehouse_id, to_warehouse_id, created_by) values ($1, $2, $3) returning id`, [g.whA, g.whB, U.manager])
   await db.query(`insert into ${s}.stock_transfer_lines (transfer_id, product_id, quantity) values ($1, $2, 2)`, [tr, X])
   await no('transfert non terminé : fusion impossible', Z, X, /transfert/)
-  await expectRefus(db, T('fusion bloquée refusée aussi à la validation'), ...F(Z, X, { emp: (await pv(Z, X)).empreinte }), 'Fusion impossible.*Rien n')
+  await expectRefus(db, T('fusion bloquée refusée dès la demande'), ...Dm(Z, X, { emp: (await pv(Z, X)).empreinte }), 'Fusion impossible.*Aucune demande')
   // coûts provisoires
   const Y = await prod('Y')
   const po = await val(db, `insert into ${s}.purchase_orders (number, status, supplier_name, currency, order_date) values ('PO-F', 'draft', 'F', 'GNF', current_date) returning id`)
@@ -174,8 +236,30 @@ for (const s of ['geg_guinee', 'geg_singapore']) {
     await no('coûts provisoires d\'un stock restant : fusion impossible', Z, Y, /provisoires \(PO-F\)/)
   }
 }
+// ------------------------------------------------------------------ même identifiant technique dans les deux sociétés (245 fiches copiées)
+{
+  const empreinte = async s => { const o = {}; for (const { t } of await rows(`select table_name t from information_schema.tables where table_schema = $1 and table_type = 'BASE TABLE' order by 1`, [s])) o[t] = await val(db, `select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from ${s}.${t} x`); return o }
+  const twins = []
+  for (const n of ['Jumelle 1', 'Jumelle 2']) {
+    const id = await val(db, 'select gen_random_uuid()'); twins.push(id)
+    for (const s of ['geg_guinee', 'geg_singapore']) await db.query(`insert into ${s}.products (id, name, product_type, unit_id, category_id, brand) select $1, $2, 'storable', $3, id, 'GEG' from ${s}.product_categories where name = 'Pneus' and parent_id is null`, [id, n, ids[s].unit])
+  }
+  for (const [s, o] of [['geg_guinee', 'geg_singapore'], ['geg_singapore', 'geg_guinee']]) {
+    await db.exec('savepoint jumelles')
+    await stockIn(db, s, twins[1], ids[s].whA, 7)
+    const before = await empreinte(o), seen = await empreinte(s)
+    await db.query(`update ${s}.products set name = 'Jumelle modifiée', sell_price = 99, is_active = true where id = $1`, [twins[0]])
+    const p = await val(db, `select ${s}.fiches_fusionner($1, $2, $3, null, false, null, true)`, [twins[0], twins[1], U.admin])
+    const r = await val(db, `select ${s}.fusion_demander($1, $2, $3, 'Même pneu saisi deux fois', true, $4)`, [twins[0], twins[1], U.admin, p.empreinte])
+    await db.query(`select ${s}.fusion_decider($1, $2, 'valider', null, true, $3)`, [r.id, U.admin2, (await val(db, `select ${s}.fiches_fusionner($1, $2, $3, null, false, null, true)`, [twins[0], twins[1], U.admin2])).empreinte])
+    const after = await empreinte(o), mine = await empreinte(s)
+    report(`Identifiant commun, modification et fusion dans ${s} : les ${Object.keys(before).length} tables de ${o} identiques au caractère près`, JSON.stringify(before) === JSON.stringify(after), Object.keys(before).filter(t => before[t] !== after[t]).join())
+    report(`Contrôle du contrôle : ${s}, elle, a bien changé`, ['products', 'stock_levels', 'product_merges'].every(t => seen[t] !== mine[t]))
+    await db.exec('rollback to savepoint jumelles')
+  }
+}
 for (const [k, ok] of [['admin', true], ['superadmin', true], ['manager', false], ['commercial', false]]) report(`${k} ${ok ? 'peut' : 'ne peut pas'} fusionner`, (await val(db, `select 'catalogue.fusion' = any (public.effective_permissions($1, 'geg_guinee'))`, [U[k]])) === ok)
-report('Tables réservées au serveur', Number(await val(db, `select count(*) from information_schema.role_table_grants where table_name in ('catalog_values', 'product_merges') and grantee in ('anon', 'authenticated')`)) === 0)
+report('Tables réservées au serveur', Number(await val(db, `select count(*) from information_schema.role_table_grants where table_name in ('catalog_values', 'product_merges', 'product_merge_requests') and grantee in ('anon', 'authenticated')`)) === 0)
 const ko = results.filter(r => !r.ok)
 console.log(`\n${results.length - ko.length}/${results.length} OK`)
 process.exit(ko.length ? 1 : 0)

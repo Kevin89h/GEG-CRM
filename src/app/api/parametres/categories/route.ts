@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const db = await open(req), b = await req.json()
-    const update = Object.fromEntries(["name", "is_active", "product_types", "grade_list", "grade_required", "sub_required"].filter(k => k in b).map(k => [k, b[k]]))
+    const update = Object.fromEntries(["name", "is_active", "product_types", "grade_list", "grade_required", "grade_exempt", "sub_required"].filter(k => k in b).map(k => [k, b[k]]))
     if (!Object.keys(update).length) return NextResponse.json({ error: "Rien à modifier" }, { status: 400 })
     const { data, error } = await db.from("product_categories").update(update).eq("id", b.id).is("merged_into", null).select(COLS).maybeSingle()
     if (error) return NextResponse.json(dbErrorBody(error), { status: 409 })

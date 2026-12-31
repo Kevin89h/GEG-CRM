@@ -84,14 +84,14 @@ function AccountPicker({ accounts, value, onSelect, onCreateNew }: {
         className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-lg bg-white cursor-text min-h-[36px] min-w-0 flex-1 sm:flex-none sm:min-w-[280px]"
       >
         {selected && !open ? (
-          <span className="text-sm text-blue-700 font-medium flex-1">{selected.name}</span>
+          <span className="text-sm text-blue-700 font-medium flex-1 min-w-0">{selected.name}</span>
         ) : (
           <input
             autoFocus={open}
             value={query}
             onChange={e => { setQuery(e.target.value); setOpen(true) }}
             placeholder={t("tapezPourTrouverUnClient")}
-            className="flex-1 text-sm outline-none bg-transparent placeholder-gray-400"
+            className="flex-1 min-w-0 text-sm outline-none bg-transparent placeholder-gray-400"
           />
         )}
         {selected && !open && (
@@ -103,7 +103,7 @@ function AccountPicker({ accounts, value, onSelect, onCreateNew }: {
       </div>
 
       {open && (
-        <div className="absolute z-50 top-full left-0 mt-1 w-full min-w-[min(320px,80vw)] bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
+        <div className="absolute z-50 top-full right-0 sm:right-auto sm:left-0 mt-1 w-full min-w-[min(320px,80vw)] bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
           <div className="max-h-56 overflow-y-auto">
             {filtered.length === 0 && query && (
               <p className="px-4 py-2 text-sm text-gray-400">{t("aucunResultatPour", { query })}</p>
@@ -482,16 +482,16 @@ export default function NouveauDevisClient({
             {/* Col droite */}
             <div className="space-y-3">
               <div className="flex items-center gap-4">
-                <label className="w-40 shrink-0 text-gray-600">{t("expiration")}</label>
+                <label className="w-28 sm:w-40 shrink-0 text-gray-600">{t("expiration")}</label>
                 <input
                   type="date" value={form.valid_until}
                   onChange={e => setF("valid_until", e.target.value)}
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="min-w-0 flex-1 sm:flex-none px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div className="flex items-start gap-4">
-                <label className="w-40 shrink-0 text-gray-600 pt-1.5">{t("conditionsDePaiement")}</label>
+                <label className="w-28 sm:w-40 shrink-0 text-gray-600 pt-1.5">{t("conditionsDePaiement")}</label>
                 <div className="flex flex-col gap-2 min-w-0 flex-1 sm:flex-none sm:min-w-[200px]">
                   <select
                     value={PAYMENT_TERMS.some(pt => pt.value === form.payment_terms) ? form.payment_terms : "__custom__"}
@@ -516,7 +516,7 @@ export default function NouveauDevisClient({
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="w-40 shrink-0 text-gray-600">{t("devise")}</label>
+                <label className="w-28 sm:w-40 shrink-0 text-gray-600">{t("devise")}</label>
                 <select
                   value={form.currency}
                   onChange={e => setF("currency", e.target.value as Currency)}
@@ -530,7 +530,7 @@ export default function NouveauDevisClient({
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="w-40 shrink-0 text-gray-600">Projet</label>
+                <label className="w-28 sm:w-40 shrink-0 text-gray-600">Projet</label>
                 <select
                   value={form.project_code}
                   onChange={e => setF("project_code", e.target.value)}
@@ -544,7 +544,7 @@ export default function NouveauDevisClient({
               </div>
 
               <div className="flex items-center gap-4">
-                <label className="w-40 shrink-0 text-gray-600">Commission client</label>
+                <label className="w-28 sm:w-40 shrink-0 text-gray-600">Commission client</label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number" min="0" max="100" step="0.1"

@@ -51,7 +51,7 @@ export async function POST(req: NextRequest)  {
     // The PRD code is given by the database (never reused, never typed). Brand, category, sub-category and grade are checked there too.
     const { data, error } = await db.from("products").insert([{
       ...identity, reference: typeof body.reference === "string" ? body.reference.trim() || null : null, description: body.description || null,
-      category_id: body.category_id, subcategory_id: body.subcategory_id || null, grade: body.grade || null,
+      category_id: body.category_id, subcategory_id: body.subcategory_id || null, grade: body.grade || null, grade_na: body.grade_na === true,
       buy_price, buy_price_currency: currencyOf(body.buy_price_currency), sell_price, currency: currencyOf(body.currency),
       // no VAT rate on a new sheet: the column default (18) is no rule. The rate comes from the document and the tax settings of the company.
       tva_vente: null, tva_achat: null,

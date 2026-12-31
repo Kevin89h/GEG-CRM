@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const ALLOWED_FIELDS = [
-      "name", "reference", "merchant_reference", "description", "category_id", "subcategory_id", "grade", "unit_id",
+      "name", "reference", "merchant_reference", "description", "category_id", "subcategory_id", "grade", "grade_na", "unit_id",
       "product_type", "can_be_sold", "can_be_purchased",
       "sell_price", "currency", "buy_price", "buy_price_currency",
       "tva_vente", "tva_achat", "barcode", "sku", "origin", "internal_notes", "is_active",

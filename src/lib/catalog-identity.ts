@@ -17,7 +17,7 @@ export const MANAGER_ROLES = ["manager", "admin", "super_admin"]
 
 export const PACKAGING_COLS = "id, name, kind, capacity, measure, unit_count, is_active"
 export const VALUE_COLS = "id, list, name, cle, label, capacity, measure, family, factor, is_active"
-export const CATEGORY_COLS = "id, name, parent_id, product_types, grade_list, grade_required, sub_required, is_active"
+export const CATEGORY_COLS = "id, name, parent_id, product_types, grade_list, grade_required, grade_exempt, sub_required, is_active"
 /** Categories and sub-categories: the active ones, or all of them for the settings */
 export const loadCategories = (db: Db, all = false) => fetchAll<Category>(() => { const q = db.from("product_categories").select(CATEGORY_COLS).is("merged_into", null); return (all ? q : q.eq("is_active", true)).order("name").order("id") })
 export const loadValues = (db: Db, all = false) => fetchAll<CatalogValue>(() => { const q = db.from("catalog_values").select(VALUE_COLS); return (all ? q : q.eq("is_active", true)).order("name").order("id") })

@@ -29,13 +29,13 @@ export interface ProductSheet {
   id: string; name: string; image_url: string | null; product_code: string | null; reference: string | null; merchant_reference: string | null; sku: string | null; origin: string | null
   internal_notes: string | null; description: string | null; buy_price: number | null; buy_price_currency: string | null; sell_price: number | null; currency: string; is_active: boolean
   can_be_sold: boolean | null; can_be_purchased: boolean | null; product_type: string | null; brand: string | null; packaging: string | null; packaging_other: string | null; packaging_status: string | null; to_complete: boolean | null; missing_info: string | null
-  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; subcategory: Ref | null; grade: string | null; merged_into: string | null; merged_at: string | null; unit: (Ref & { kind?: string | null }) | null
+  barcode: string | null; tva_vente: number | null; tva_achat: number | null; min_stock: number | null; min_stock_alert: boolean | null; category: Ref | null; subcategory: Ref | null; grade: string | null; grade_na: boolean; merged_into: string | null; merged_at: string | null; unit: (Ref & { kind?: string | null }) | null
 }
 interface Former { id: string; product_code: string | null; name: string; merged_at?: string | null }
 interface Doc { id: string; type: string; name: string; url: string; file_size: number | null; created_at: string }
 export interface ProductProps {
   product: ProductSheet; availability: AvailabilityDetail; registry: RegistryRow[]; warehouses: { id: string; name: string; kind: string; is_active: boolean }[]; lists: CatalogLists; packagings: Packaging[]; documents: Doc[]
-  locale: string; currency: string; keptBy: Former | null; former: Former[]; canValidatePackaging: boolean; neverUsed: boolean; blockers: string[]; last: LastPurchase | null; valuation: Valuation | null; initialTab: string; initialDepot: string
+  locale: string; schema: string; currency: string; keptBy: Former | null; former: Former[]; canValidatePackaging: boolean; neverUsed: boolean; blockers: string[]; last: LastPurchase | null; valuation: Valuation | null; initialTab: string; initialDepot: string
 }
 type Tab = "general" | "prix" | "stock" | "fiche" | "documents"
 const DOC_TYPES = [{ value: "technical_sheet", label: "Fiche technique" }, { value: "safety_data_sheet", label: "Fiche de données de sécurité" }, { value: "other", label: "Autre document" }]
@@ -49,7 +49,7 @@ const Missing = ({ f }: { f?: boolean }) => <span className="text-gray-400">{f ?
 
 const toForm = (p: ProductSheet) => ({
   name: p.name, reference: p.reference ?? "", merchant_reference: p.merchant_reference ?? "", sku: p.sku ?? "", origin: p.origin ?? "", internal_notes: p.internal_notes ?? "", description: p.description ?? "",
-  cl: { product_type: p.product_type ?? "storable", category_id: p.category?.id ?? "", subcategory_id: p.subcategory?.id ?? "", grade: p.grade ?? "" } as Classement, unit_id: p.unit?.id ?? "", brand: p.brand ?? "",
+  cl: { product_type: p.product_type ?? "storable", category_id: p.category?.id ?? "", subcategory_id: p.subcategory?.id ?? "", grade: p.grade ?? "", grade_na: !!p.grade_na } as Classement, unit_id: p.unit?.id ?? "", brand: p.brand ?? "",
   can_be_sold: p.can_be_sold ?? true, can_be_purchased: p.can_be_purchased ?? true, sell_price: String(p.sell_price ?? ""), currency: p.currency, buy_price: String(p.buy_price ?? ""), buy_price_currency: p.buy_price_currency ?? p.currency,
   tva_vente: String(p.tva_vente ?? ""), tva_achat: String(p.tva_achat ?? ""), barcode: p.barcode ?? "",
 })
@@ -117,16 +117,18 @@ export default function ProductDetailClient(props: ProductProps) {
     setBusy(false)
     if (r.ok) { setDone("Seuil enregistré."); router.refresh() } else setError(r.error)
   }
-  async function store(file: File, path: string, upsert: boolean) {
+  // one folder per company: 245 sheets have the same id in both companies, their photos and documents must never meet
+  const folder = `${props.schema}/${product.id}`
+  async function store(file: File, path: string) {
     const bucket = createClient().storage.from("product-documents")
-    const { error: e } = await bucket.upload(path, file, { upsert })
+    const { error: e } = await bucket.upload(path, file, { upsert: false })
     if (e) throw new Error(e.message)
     return bucket.getPublicUrl(path).data.publicUrl
   }
   async function addDocument(file: File) {
     setBusy(true); setError(null); setDone(null)
     try {
-      const url = await store(file, `${product.id}/${Date.now()}-${file.name.normalize("NFD").replace(/[^\w.-]+/g, "_")}`, false)
+      const url = await store(file, `${folder}/${Date.now()}-${file.name.normalize("NFD").replace(/[^\w.-]+/g, "_")}`)
       const res = await fetch(`/api/stock/produits/${product.id}/documents`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: docType, name: file.name, url, file_size: file.size }) })
       const doc = await res.json()
       if (!res.ok) throw new Error(doc.error)
@@ -136,7 +138,7 @@ export default function ProductDetailClient(props: ProductProps) {
   async function addImage(file: File) {
     setBusy(true); setError(null)
     try {
-      const url = await store(file, `${product.id}/image.${file.name.split(".").pop() ?? "jpg"}`, true)
+      const url = await store(file, `${folder}/photo-${Date.now()}.${(file.name.split(".").pop() ?? "jpg").replace(/[^\w]/g, "")}`)
       if (await patch({ image_url: url }, "Photo enregistrée.")) setProduct(p => ({ ...p, image_url: url }))
     } catch (e) { setError(`Photo non enregistrée : ${e instanceof Error ? e.message : "erreur"}`) } finally { setBusy(false) }
   }
@@ -215,7 +217,7 @@ export default function ProductDetailClient(props: ProductProps) {
               <Field label="Type d'article">{TYPE_LABEL[product.product_type ?? "storable"]}</Field>
               <Field label="Catégorie">{product.category?.name ?? <Missing f />}</Field>
               {(product.subcategory || lists.categories.some(c => c.parent_id === product.category?.id)) && <Field label="Sous-catégorie">{product.subcategory?.name ?? <Missing f />}</Field>}
-              {(product.grade || rule) && <Field label={rule ? GRADE[rule.list].label : "Grade"}>{product.grade ?? <Missing />}</Field>}</>}
+              {(product.grade || rule) && <Field label={rule ? GRADE[rule.list].label : "Grade"}>{product.grade ?? (product.grade_na ? "Non applicable" : <Missing />)}</Field>}</>}
             {isGoods(editing ? form.cl.product_type : product.product_type) && <Field label="Conditionnement" hint={editing ? "Une fiche = un conditionnement. Aucune quantité n'est convertie" : "Stock, achats et ventes se comptent en nombre de conditionnements"}>
               {editing ? <select className={input} data-testid="packaging-select" value={form.unit_id} onChange={e => f("unit_id", e.target.value)}>
                 {!product.unit?.kind && <option value={product.unit?.id ?? ""}>{state === "a_confirmer" ? `Ancienne valeur « ${packaging ?? product.unit?.name} », à confirmer` : "À renseigner"}</option>}{product.unit?.kind && !packagings.some(p => p.id === product.unit!.id) && <option value={product.unit.id}>{product.unit.name} (désactivé)</option>}{packagings.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>

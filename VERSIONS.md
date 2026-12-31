@@ -5,6 +5,7 @@ le détail technique est dans l'historique Git (`git log`). Rien n'est affiché 
 
 | Version | Date | Contenu | Code |
 |---|---|---|---|
+| 1.4 | 31/12/2026 | Parcours 1, lot 3, finalisation : grade obligatoire lorsqu'il s'applique, catégorie « Remises » sans stock, fusion demandée par un Admin et validée par un autre, contrôles de compatibilité et d'identification renforcés, photos et documents rangés par société, nouveau devis corrigé sur téléphone | tag `recette-1.4` |
 | 1.3 | 30/12/2026 | Parcours 1, lot 3 : formulaire produit réorganisé, listes du catalogue gérées par les Admins et préremplies avec le fichier GEG, grades selon la famille, conditionnements en champs séparés, fusion des fiches en double réservée aux Admins, type unique « Ajustement de stock » avec son origine | tag `recette-1.3` |
 | 1.2.1 | 30/12/2026 | Message d'accès refusé : il nomme la page, plus le module entier | tag `recette-1.2.1` |
 | 1.2 | 30/12/2026 | Parcours 1, lot 2 : barre de retour commune, filtres conservés, navigation Stock avec icônes, dépôts en cartes et fiche de dépôt, ajustements de stock réservés aux Admins et validés par un autre Admin, opérations à traiter, tableau du catalogue, TVA de la fiche, tirets courts, version affichée | tag `recette-1.2` |

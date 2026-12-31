@@ -1,4 +1,5 @@
 import { createCompanyClient } from "@/lib/company"
+import { hasPermission } from "@/lib/access"
 import { fetchAll, fetchByIds, joinOne } from "@/lib/fetch-all"
 import { depotLabel, labelDepots } from "@/lib/depots"
 import { loadPickProducts } from "@/lib/stock-pick"
@@ -59,7 +60,7 @@ export default async function OperationsPage({ params, searchParams }: { params:
   ]
   const stock: Record<string, Record<string, number>> = {}
   for (const l of levels) (stock[l.product_id] ??= {})[l.warehouse_id] = Number(l.quantity)
-  const tab = sp.onglet ?? "a-traiter", todo = await loadTodo(db, locale)
+  const tab = sp.onglet ?? "a-traiter", todo = await loadTodo(db, locale, await hasPermission("catalogue.fusion"))
   return <OperationsClient key={`${tab}|${sp.nouveau ?? ""}|${sp.piece ?? ""}|${sp.depot ?? ""}`} todoCount={todo.length} todo={<TodoTable name="operations-a-traiter" rows={todo} empty="Rien à traiter : aucune opération en cours ni en attente de validation" />} initialDepot={whs.some(w => w.id === sp.depot && w.is_active && w.kind === "physical") ? sp.depot! : ""} tab={tab} openNew={sp.nouveau === "1"} initialProduct={products.some(p => p.id === sp.produit) ? sp.produit! : ""} piece={sp.piece ?? null}
     warehouses={labelDepots(whs.filter(w => w.is_active && w.kind === "physical")).map(w => ({ id: w.id, name: w.name }))} products={products} stock={stock} ops={ops} />
 }

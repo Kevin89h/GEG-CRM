@@ -70,7 +70,7 @@ export async function unit(db, s) {
 export async function categorieDefaut(db) {
   for (const s of ['geg_guinee', 'geg_singapore']) {
     if (!await val(db, `select 1 from information_schema.columns where table_schema = $1 and table_name = 'product_categories' and column_name = 'product_types'`, [s])) continue
-    const id = await val(db, `insert into ${s}.product_categories (name, product_types) select 'Catégorie des tests', array['storable','consumable','service','discount']
+    const id = await val(db, `insert into ${s}.product_categories (name, product_types) select 'Catégorie des tests', array['storable','consumable','service']
       where not exists (select 1 from ${s}.product_categories where name = 'Catégorie des tests') returning id`)
     if (id) await db.exec(`alter table ${s}.products alter column category_id set default '${id}'`)
   }

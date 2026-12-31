@@ -29,7 +29,7 @@ export default function CategoriesList({ rows, onChange }: { rows: CategoryRow[]
   const grade = (c: CategoryRow, none: string) => (
     <label className="inline-flex items-center gap-2 text-gray-700">Grade<select aria-label={`Grade, ${c.name}`} className={`${input} !mt-0 !py-1`} disabled={busy} value={c.grade_list ?? ""} onChange={e => run("PATCH", { id: c.id, grade_list: e.target.value || null, grade_required: c.grade_required }, saved)}>
       <option value="">{none}</option>{(Object.keys(GRADE) as GradeList[]).map(g => <option key={g} value={g}>{GRADE[g].setting}</option>)}</select></label>)
-  const required = (c: CategoryRow, k: "grade_required" | "sub_required", text: string) => (
+  const required = (c: CategoryRow, k: "grade_required" | "grade_exempt" | "sub_required", text: string) => (
     <label className="inline-flex items-center gap-1.5 text-gray-700"><input type="checkbox" disabled={busy} checked={c[k]} onChange={e => run("PATCH", { id: c.id, [k]: e.target.checked }, saved)} /> {text}</label>)
   const line = (c: CategoryRow) => edit?.id === c.id
     ? <form className="flex-1 flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); run("PATCH", { id: c.id, name: edit.name }, x => `${what(x)} renommée « ${x.name} ».`) }}>
@@ -56,10 +56,10 @@ export default function CategoriesList({ rows, onChange }: { rows: CategoryRow[]
           {on && <div className="mt-3 rounded-lg bg-gray-50 px-4 py-3 space-y-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <span className="text-gray-700">Types d&apos;article :</span>{Object.entries(TYPE_LABEL).map(([k, v]) => { const t = c.product_types ?? []; return <label key={k} className="inline-flex items-center gap-1.5"><input type="checkbox" disabled={busy} checked={t.includes(k)} onChange={e => run("PATCH", { id: c.id, product_types: e.target.checked ? [...t, k] : t.filter(x => x !== k) }, saved)} /> {v}</label> })}
-              {grade(c, "Aucun")}{c.grade_list && required(c, "grade_required", "Grade obligatoire")}{required(c, "sub_required", "Sous-catégorie obligatoire")}
+              {grade(c, "Aucun")}{c.grade_list && required(c, "grade_required", "Grade obligatoire")}{c.grade_required && required(c, "grade_exempt", "« Non applicable » permis")}{required(c, "sub_required", "Sous-catégorie obligatoire")}
             </div>
             <ul className="divide-y divide-gray-200">{subs.map(s => (
-              <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">{edit?.id !== s.id && <><span className={`w-full font-medium ${s.is_active ? "text-gray-800" : "text-gray-400"}`}>{s.name}{!s.is_active && " (désactivée)"}</span>{grade(s, "Comme la catégorie")}{s.grade_list && required(s, "grade_required", "Obligatoire")}</>}{line(s)}</li>))}</ul>
+              <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">{edit?.id !== s.id && <><span className={`w-full font-medium ${s.is_active ? "text-gray-800" : "text-gray-400"}`}>{s.name}{!s.is_active && " (désactivée)"}</span>{grade(s, "Comme la catégorie")}{s.grade_list && required(s, "grade_required", "Obligatoire")}{s.grade_required && required(s, "grade_exempt", "« Non applicable » permis")}</>}{line(s)}</li>))}</ul>
             <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); run("POST", { name: sub, parent_id: c.id }, x => `Sous-catégorie « ${x.name} » ajoutée dans « ${c.name} ».`) }}>
               <label className="font-medium text-gray-700">Nouvelle sous-catégorie<input data-testid="sub-name" className={`${input} block w-64`} maxLength={60} value={sub} onChange={e => setSub(e.target.value)} /></label><Button size="sm" type="submit" disabled={busy || !sub.trim()}>Ajouter</Button></form>
           </div>}

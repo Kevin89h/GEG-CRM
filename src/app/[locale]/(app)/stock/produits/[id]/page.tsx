@@ -42,7 +42,7 @@ export default async function ProductDetailPage({ params, searchParams }: { para
   const v = valuation.data as { quantity: number; quantity_valued: number; unit_cost: number | null } | null
   const move = new Map(registry.map(r => [r.id, r]))
   const props: ProductProps = {
-    locale, currency: (company.data?.currency as string) ?? "GNF",
+    locale, schema, currency: (company.data?.currency as string) ?? "GNF",
     product: (seeBuy ? { ...product, subcategory } : { ...product, subcategory, buy_price: null, buy_price_currency: null, sku: null, internal_notes: null }) as ProductSheet,
     availability, registry, lists, packagings, documents: documents ?? [], warehouses: labelDepots(warehouses),
     neverUsed: !Object.keys(usages ?? {}).length, blockers: ((running ?? []) as { label: string; quantity: number }[]).map(b => `${b.label.replace(/« (.+) »/, (_, n) => `« ${depotLabel(n)} »`)} : ${Number(b.quantity).toLocaleString("fr")}`),
